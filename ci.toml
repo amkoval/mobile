@@ -1,0 +1,6 @@
+name = "ai-hub-phone"
+checks = [
+    ["pnpm", "install", "--frozen-lockfile"],
+    ["pnpm", "run", "typecheck"],
+    ["pnpm", "run", "test"],
+]
