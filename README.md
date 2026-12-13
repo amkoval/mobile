@@ -1,6 +1,6 @@
-# AI Hub: phone server
+# Mobile: AI Hub phone server
 
-A small MCP server that runs in Termux on the requester's Android phone and acts on it: places calls, opens YouTube or YouTube Music, sends media keys and sets the volume. Claude and ChatGPT never reach it directly. The [hub connector](../claude-mcp/) offers the same tools and forwards each call to this server over the tailnet. Objective: [AI Hub](../../objective.md).
+A small MCP server that runs in Termux on the requester's Android phone and acts on it: places calls, opens YouTube or YouTube Music, sends media keys and sets the volume. Claude and ChatGPT never reach it directly. The [hub connector](https://github.com/amkoval/akm/tree/main/objectives/ai-hub/src/claude-mcp) offers the same tools and forwards each call to this server over the tailnet. Objective: [AI Hub](https://github.com/amkoval/akm/blob/main/objectives/ai-hub/objective.md) in [akm](https://github.com/amkoval/akm).
 
 ```
 Claude / ChatGPT ──https (Funnel)──► hub connector on the home server ──tailnet──► phone server in Termux ──► Android
@@ -48,12 +48,12 @@ Termux:API has no media keys, so `phone_media` goes through one of two helpers (
 ## Set up on the phone
 
 1. Install from F-Droid (all from the same source): Termux, Termux:API, Termux:Boot. Install Tailscale from the Play Store and sign in to the tailnet. For media keys, Tasker.
-2. In Termux: `pkg install -y git gh && gh auth login`, then clone the repository with a sparse checkout of `objectives/ai-hub/src/phone`.
+2. In Termux: `pkg install -y git gh && gh auth login`, then `gh repo clone amkoval/mobile ~/mobile && cd ~/mobile`.
 3. `bash scripts/setup-termux.sh` installs Node.js, the packages, the token and the Termux:Boot script.
 4. Android settings: Termux "Display over other apps"; Termux:API phone and contacts permissions (asked on first use); battery "Unrestricted" for Termux, Termux:API and Tailscale; open Termux:Boot once.
 5. `bash scripts/start.sh &` starts it now; after a reboot Termux:Boot starts it.
 
-On the home server, `AI_HUB_PHONE_URL` (`http://<phone>.<tailnet>.ts.net:8790/mcp`) and the token file go into the hub's settings; see the [connector README](../claude-mcp/README.md#phone).
+On the home server, `AI_HUB_PHONE_URL` (`http://<phone>.<tailnet>.ts.net:8790/mcp`) and the token file go into the hub's settings; see the [connector README](https://github.com/amkoval/akm/blob/main/objectives/ai-hub/src/claude-mcp/README.md#phone).
 
 ## Test
 
@@ -63,4 +63,4 @@ pnpm test        # every tool over Streamable HTTP with a fake Termux
 pnpm typecheck
 ```
 
-The source is TypeScript that Node runs directly (type stripping, Node 22.18+), so the phone needs no build step.
+The tool names and arguments must match the hub connector's `src/phone/gateway.ts` in akm. The source is TypeScript that Node runs directly (type stripping, Node 22.18+), so the phone needs no build step.
