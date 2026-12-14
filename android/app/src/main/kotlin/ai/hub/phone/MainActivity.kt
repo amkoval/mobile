@@ -52,7 +52,10 @@ class MainActivity : Activity() {
         button("3. Battery: don't optimize") {
             startActivity(Intent(AndroidSettings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS, Uri.parse("package:$packageName")))
         }
-        button("Test: show battery") {
+        button("4. Allow notification access (playback check)") {
+            startActivity(Intent(AndroidSettings.ACTION_NOTIFICATION_LISTENER_SETTINGS))
+        }
+        button("Test: show status") {
             thread { val out = Actions(AndroidDevice(this)).run("phone_status", JsonObject(emptyMap())); runOnUiThread { say(out.text) } }
         }
         status = TextView(this).apply { textSize = 14f; setPadding(0, pad, 0, 0) }.also(column::addView)
@@ -133,6 +136,7 @@ class MainActivity : Activity() {
                 if (android.os.Build.VERSION.SDK_INT >= 33) ", notifications: ${ok(perm(Manifest.permission.POST_NOTIFICATIONS))}" else "",
             "Display over other apps: ${ok(AndroidSettings.canDrawOverlays(this))}",
             "Battery unrestricted: ${ok(power.isIgnoringBatteryOptimizations(packageName))}",
+            "Notification access (playback check): ${ok(AndroidDevice(this).mediaSessions() != null)}",
             settings.lastStatus.takeIf { it.isNotEmpty() }?.let { "Last command: $it" } ?: "",
         )
         status.text = lines.filter { it.isNotEmpty() }.joinToString("\n")

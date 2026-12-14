@@ -14,7 +14,12 @@ import kotlinx.serialization.json.put
  * phone_status), with the same arguments as its src/phone/gateway.ts. The hub validated the
  * arguments already; they are checked again here.
  */
-class Actions(private val device: Device) {
+class Actions(
+    private val device: Device,
+    /** How long phone_play waits for the player to report playback. */
+    private val confirmMs: Long = 6_000,
+    private val sleep: (Long) -> Unit = { Thread.sleep(it) },
+) {
     fun run(tool: String, args: JsonObject): Outcome =
         try {
             when (tool) {
@@ -71,13 +76,17 @@ class Actions(private val device: Device) {
         if (!url.isNullOrBlank()) {
             val parsed = try { URI(url) } catch (e: Exception) { throw ActionError("\"$url\" is not a link.") }
             if (parsed.scheme != "https" && parsed.scheme != "http") throw ActionError("Only http and https links can be opened.")
+            val before = playingTitle(app.packageName)
             device.openUrl(url, app.packageName)
-            return Outcome(true, "Opened $url.", buildJsonObject { put("url", url); put("app", app.wire) })
+            val check = confirmPlayback(app.packageName, before)
+            return Outcome(true, "Opened $url.${check.text}", buildJsonObject { put("url", url); put("app", app.wire); check.put(this) })
         }
         if (query.isNullOrBlank()) throw ActionError("Give a link or a search query.")
         if (app == PlayApp.YOUTUBE_MUSIC) {
+            val before = playingTitle(app.packageName)
             device.playFromSearch(query, app.packageName!!)
-            return Outcome(true, "Playing \"$query\" in YouTube Music.", buildJsonObject { put("query", query); put("app", app.wire) })
+            val check = confirmPlayback(app.packageName, before)
+            return Outcome(true, "Asked YouTube Music to play \"$query\".${check.text}", buildJsonObject { put("query", query); put("app", app.wire); check.put(this) })
         }
         val search = "https://www.youtube.com/results?search_query=" + URLEncoder.encode(query, "UTF-8")
         device.openUrl(search, if (app == PlayApp.DEFAULT) null else PlayApp.YOUTUBE.packageName)
@@ -103,17 +112,79 @@ class Actions(private val device: Device) {
     private fun status(): Outcome {
         val b = device.battery()
         val charging = when (b.charging) { true -> "charging"; false -> "not charging"; null -> "unknown" }
-        return Outcome(true, "Phone is online, battery ${b.percent ?: "?"}% ($charging).", buildJsonObject {
+        val sessions = device.mediaSessions()
+        val playing = sessions?.firstOrNull { it.playing }
+        val media = when {
+            sessions == null -> "media unknown (allow notification access in the AI Hub app)"
+            playing != null -> "playing ${describe(playing)}"
+            else -> "nothing playing"
+        }
+        return Outcome(true, "Phone is online, battery ${b.percent ?: "?"}% ($charging), $media.", buildJsonObject {
             put("online", true)
             put("battery", b.percent?.let(::JsonPrimitive) ?: JsonNull)
             put("charging", b.charging?.let(::JsonPrimitive) ?: JsonNull)
+            put("media_access", sessions != null)
+            put("playing", if (sessions == null) JsonNull else JsonPrimitive(playing != null))
+            if (playing != null) sessionJson(playing)
         })
     }
 
+    /** What phone_play learned about playback; `playing` is null when the app cannot see media sessions. */
+    private class Check(val text: String, val playing: Boolean?, val session: MediaSession?) {
+        fun put(o: kotlinx.serialization.json.JsonObjectBuilder) {
+            o.put("playing", playing?.let(::JsonPrimitive) ?: JsonNull)
+            session?.let { o.sessionJson(it) }
+        }
+    }
+
+    private fun matches(s: MediaSession, packageName: String?) = s.playing && (packageName == null || s.packageName == packageName)
+
+    private fun playingTitle(packageName: String?): String? =
+        device.mediaSessions()?.firstOrNull { matches(it, packageName) }?.title
+
+    /**
+     * Waits until the player reports that it plays, so the reply says what the phone does rather than what it was
+     * asked. A new title wins; the same title as before counts only at the end (the same song asked again).
+     */
+    private fun confirmPlayback(packageName: String?, before: String?): Check {
+        var waited = 0L
+        while (true) {
+            val sessions = device.mediaSessions()
+                ?: return Check(" Playback not checked: allow notification access in the AI Hub app.", null, null)
+            val fresh = sessions.firstOrNull { matches(it, packageName) && (before == null || it.title != before) }
+            if (fresh != null) return Check(" Playing now: ${describe(fresh)}.", true, fresh)
+            if (waited >= confirmMs) {
+                val same = sessions.firstOrNull { matches(it, packageName) }
+                if (same != null) return Check(" Playing now: ${describe(same)}.", true, same)
+                return Check(
+                    " Not playing after ${confirmMs / 1000} s: the phone may be locked, or the app shows an ad or a prompt.",
+                    false,
+                    null,
+                )
+            }
+            sleep(STEP_MS)
+            waited += STEP_MS
+        }
+    }
+
+    private fun describe(s: MediaSession): String {
+        val what = listOfNotNull(s.title, s.artist).joinToString(" - ").ifEmpty { "something" }
+        return "\"$what\" in ${appName(s.packageName)}"
+    }
+
     companion object {
+        private const val STEP_MS = 500L
         private val PHONE_NUMBER = Regex("^\\+?[0-9*#]{3,20}$")
         fun digits(number: String): String = number.replace(Regex("[\\s().-]"), "")
+        fun appName(packageName: String): String =
+            PlayApp.entries.firstOrNull { it.packageName == packageName }?.let { if (it == PlayApp.YOUTUBE) "YouTube" else "YouTube Music" } ?: packageName
     }
+}
+
+private fun kotlinx.serialization.json.JsonObjectBuilder.sessionJson(s: MediaSession) {
+    put("media_app", s.packageName)
+    put("title", s.title?.let(::JsonPrimitive) ?: JsonNull)
+    put("artist", s.artist?.let(::JsonPrimitive) ?: JsonNull)
 }
 
 private fun JsonObject.string(key: String): String? = (this[key] as? JsonPrimitive)?.takeIf { it.isString }?.content

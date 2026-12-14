@@ -11,6 +11,9 @@ data class Battery(val percent: Int?, val charging: Boolean?)
 
 data class Volume(val level: Int, val max: Int)
 
+/** One active media session on the phone, as Android's MediaSessionManager reports it. */
+data class MediaSession(val packageName: String, val title: String?, val artist: String?, val playing: Boolean)
+
 /** What the phone reports back for one command. */
 data class Outcome(val ok: Boolean, val text: String, val data: JsonObject? = null)
 
@@ -46,4 +49,6 @@ interface Device {
     fun musicVolume(): Volume
     fun setMusicVolume(level: Int)
     fun battery(): Battery
+    /** The active media sessions, or null when the app has no notification access and cannot see them. */
+    fun mediaSessions(): List<MediaSession>?
 }

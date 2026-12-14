@@ -36,6 +36,17 @@
             </intent-filter>
         </activity>
 
+        <!-- With notification access, the app can see what the media apps play. -->
+        <service
+            android:name=".MediaListener"
+            android:exported="true"
+            android:label="AI Hub playback check"
+            android:permission="android.permission.BIND_NOTIFICATION_LISTENER_SERVICE">
+            <intent-filter>
+                <action android:name="android.service.notification.NotificationListenerService" />
+            </intent-filter>
+        </service>
+
         <service
             android:name=".HubMessagingService"
             android:exported="false">

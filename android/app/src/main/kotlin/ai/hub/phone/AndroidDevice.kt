@@ -1,8 +1,12 @@
 package ai.hub.phone
 
+import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
 import android.media.AudioManager
+import android.media.MediaMetadata
+import android.media.session.MediaSessionManager
+import android.media.session.PlaybackState
 import android.net.Uri
 import android.os.BatteryManager
 import android.os.SystemClock
@@ -14,6 +18,7 @@ import ai.hub.phone.core.Battery
 import ai.hub.phone.core.Contact
 import ai.hub.phone.core.Device
 import ai.hub.phone.core.MediaCommand
+import ai.hub.phone.core.MediaSession
 import ai.hub.phone.core.Volume
 
 /** The actions on Android itself: no Termux, Tasker or root needed. */
@@ -81,6 +86,24 @@ class AndroidDevice(private val context: Context) : Device {
         val bm = context.getSystemService(BatteryManager::class.java)
         val percent = bm.getIntProperty(BatteryManager.BATTERY_PROPERTY_CAPACITY).takeIf { it in 0..100 }
         return Battery(percent, bm.isCharging)
+    }
+
+    override fun mediaSessions(): List<MediaSession>? {
+        val manager = context.getSystemService(MediaSessionManager::class.java) ?: return null
+        val controllers = try {
+            manager.getActiveSessions(ComponentName(context, MediaListener::class.java))
+        } catch (e: SecurityException) {
+            return null // no notification access
+        }
+        return controllers.map { c ->
+            val meta = c.metadata
+            MediaSession(
+                packageName = c.packageName,
+                title = meta?.getString(MediaMetadata.METADATA_KEY_TITLE),
+                artist = meta?.getString(MediaMetadata.METADATA_KEY_ARTIST),
+                playing = c.playbackState?.state == PlaybackState.STATE_PLAYING,
+            )
+        }
     }
 
     private fun start(intent: Intent) {
