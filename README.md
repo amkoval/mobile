@@ -1,6 +1,39 @@
-# Mobile: AI Hub phone server
+# Mobile: AI Hub phone
 
-A small MCP server that runs in Termux on the requester's Android phone and acts on it: places calls, opens YouTube or YouTube Music, sends media keys and sets the volume. Claude and ChatGPT never reach it directly. The [hub connector](https://github.com/amkoval/akm/tree/main/objectives/ai-hub/src/claude-mcp) offers the same tools and forwards each call to this server over the tailnet. Objective: [AI Hub](https://github.com/amkoval/akm/blob/main/objectives/ai-hub/objective.md) in [akm](https://github.com/amkoval/akm).
+## Receiver app (android/, preferred)
+
+A small native Android app that acts on the phone when AI Hub asks: places calls, opens YouTube or YouTube Music, sends media keys, sets the volume and reports the battery. It needs no Termux, Tasker, root or Tailscale, and the phone accepts no inbound connection:
+
+```
+Claude / ChatGPT ──https──► hub connector (Vercel) ──FCM push──► AI Hub app ──► Android
+                                   ▲                                 │
+                                   └──── POST /phone/result ─────────┘
+```
+
+- The hub's `phone_*` tools write `phone_commands/{id}` in Firestore and send a high-priority FCM data message. The app runs it (`android/core/Actions.kt`, same tools and arguments as the hub's `src/phone/gateway.ts`) and posts the result back over HTTPS with the phone key.
+- A command lives 25 s. FCM drops it after that, the app refuses it, and the hub refuses a late answer, so a "call Anna" never fires later.
+- Each command shows a notification for a few seconds, which keeps Android from demoting the app's high-priority pushes.
+
+### Install
+
+1. Download `ai-hub-phone.apk` from the [android-latest release](https://github.com/amkoval/mobile/releases/tag/android-latest) on the phone and install it (allow installing from the browser once). Later builds install over it.
+2. Open **AI Hub**, enter the hub URL and the phone key (or open an `aihub://pair?url=…&key=…` link), tap **Connect to the hub**.
+3. Tap the three permission buttons: calls, contacts and notifications; display over other apps (needed to open YouTube or the dialer from the background); battery not optimized.
+4. Ask Claude "check my phone" (`phone_status`).
+
+### Build and test
+
+```sh
+cd android
+./gradlew :core:test            # platform-free logic, any JDK 17+
+./gradlew :app:assembleRelease  # needs the Android SDK; CI does this
+```
+
+CI (`.github/workflows/android.yml`) runs both and publishes the APK as the `android-latest` release on `main`. Builds are signed with the committed `android/app/debug.keystore` (password `android`) so each one installs over the last. Firebase client values are in `android/firebase.properties`.
+
+## Termux phone server (older, tailnet)
+
+The first version: a small MCP server that runs in Termux on the requester's Android phone and acts on it: places calls, opens YouTube or YouTube Music, sends media keys and sets the volume. Claude and ChatGPT never reach it directly. The [hub connector](https://github.com/amkoval/akm/tree/main/objectives/ai-hub/src/claude-mcp) offers the same tools and forwards each call to this server over the tailnet. Objective: [AI Hub](https://github.com/amkoval/akm/blob/main/objectives/ai-hub/objective.md) in [akm](https://github.com/amkoval/akm).
 
 ```
 Claude / ChatGPT ──https (Funnel)──► hub connector on the home server ──tailnet──► phone server in Termux ──► Android
