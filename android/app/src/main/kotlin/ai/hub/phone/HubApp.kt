@@ -21,14 +21,21 @@ class HubApp : Application() {
                     .build(),
             )
         }
-        getSystemService(NotificationManager::class.java).createNotificationChannel(
+        val nm = getSystemService(NotificationManager::class.java)
+        nm.createNotificationChannel(
             NotificationChannel(CHANNEL, "AI Hub commands", NotificationManager.IMPORTANCE_LOW).apply {
                 description = "Shows each command from AI Hub for a few seconds"
+            },
+        )
+        nm.createNotificationChannel(
+            NotificationChannel(NOTICES, "AI Hub notifications", NotificationManager.IMPORTANCE_HIGH).apply {
+                description = "Messages from AI Hub, such as a finished task or a reminder"
             },
         )
     }
 
     companion object {
         const val CHANNEL = "commands"
+        const val NOTICES = "notices"
     }
 }

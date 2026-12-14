@@ -24,4 +24,9 @@ class CommandsTest {
         assertEquals(Received.Ignore, Commands.parse(base + ("tool" to "rm"), 1000))
         assertEquals(Received.Ignore, Commands.parse(base - "expires_at", 1000))
     }
+
+    @Test fun parsesANotice() {
+        assertEquals(Received.Notice("n1", "AI Hub", "Build done"), Commands.parse(mapOf("type" to "ai_hub_notice", "id" to "n1", "text" to "Build done"), 0))
+        assertEquals(Received.Ignore, Commands.parse(mapOf("type" to "ai_hub_notice", "text" to ""), 0))
+    }
 }

@@ -12,6 +12,7 @@ Claude / ChatGPT ──https──► hub connector (Vercel) ──FCM push─�
 
 - The hub's `phone_*` tools write `phone_commands/{id}` in Firestore and send a high-priority FCM data message. The app runs it (`android/core/Actions.kt`, same tools and arguments as the hub's `src/phone/gateway.ts`) and posts the result back over HTTPS with the phone key.
 - A command lives 25 s. FCM drops it after that, the app refuses it, and the hub refuses a late answer, so a "call Anna" never fires later.
+- Notices from AI Hub (`notify_user` with `push`, task notices from the home bridge) show as "AI Hub notifications", a high-importance notification channel.
 - Each command shows a notification for a few seconds, which keeps Android from demoting the app's high-priority pushes.
 
 ### Install

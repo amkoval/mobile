@@ -21,6 +21,7 @@ class HubMessagingService : FirebaseMessagingService() {
         val pairing = settings.pairing ?: return
         when (val received = Commands.parse(message.data, System.currentTimeMillis())) {
             is Received.Ignore -> return
+            is Received.Notice -> notice(received)
             is Received.Expired -> {
                 Log.i(TAG, "skipped expired command ${received.id}")
                 settings.lastStatus = "Skipped a command that arrived too late"
@@ -47,6 +48,22 @@ class HubMessagingService : FirebaseMessagingService() {
         } catch (e: Exception) {
             Log.w(TAG, "could not register the new token", e)
         }
+    }
+
+    private fun notice(n: Received.Notice) {
+        val nm = getSystemService(NotificationManager::class.java)
+        val open = android.app.PendingIntent.getActivity(
+            this, 0, android.content.Intent(this, MainActivity::class.java), android.app.PendingIntent.FLAG_IMMUTABLE,
+        )
+        val notification = Notification.Builder(this, HubApp.NOTICES)
+            .setSmallIcon(android.R.drawable.stat_notify_chat)
+            .setContentTitle(n.title)
+            .setContentText(n.text)
+            .setStyle(Notification.BigTextStyle().bigText(n.text))
+            .setContentIntent(open)
+            .setAutoCancel(true)
+            .build()
+        runCatching { nm.notify(n.id.hashCode(), notification) }
     }
 
     private fun show(id: String, text: String) {
