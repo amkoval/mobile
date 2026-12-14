@@ -1,0 +1,42 @@
+name: android
+on:
+  push:
+    branches: [main, "claude/**"]
+    paths: ["android/**", ".github/workflows/android.yml"]
+  pull_request:
+    paths: ["android/**", ".github/workflows/android.yml"]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    permissions:
+      contents: write # the android-latest release with the APK
+    defaults:
+      run:
+        working-directory: android
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        with:
+          distribution: temurin
+          java-version: 21
+      - uses: gradle/actions/setup-gradle@e8fca55a592a1b6a1217db26eec54c8faaf5aceb # v6.5.0
+      - name: Test and build
+        run: ./gradlew --no-daemon :core:test :app:assembleRelease
+      - run: cp app/build/outputs/apk/release/app-release.apk "$RUNNER_TEMP/ai-hub-phone.apk"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: ai-hub-phone
+          path: ${{ runner.temp }}/ai-hub-phone.apk
+      - name: Publish the android-latest release
+        if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release delete android-latest --yes --cleanup-tag || true
+          gh release create android-latest "$RUNNER_TEMP/ai-hub-phone.apk" \
+            --target "$GITHUB_SHA" --title "AI Hub phone app (build $GITHUB_RUN_NUMBER)" \
+            --notes "Built from $GITHUB_SHA. Install on the phone; each build installs over the last."

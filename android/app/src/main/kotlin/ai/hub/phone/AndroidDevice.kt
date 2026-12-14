@@ -1,0 +1,89 @@
+package ai.hub.phone
+
+import android.content.Context
+import android.content.Intent
+import android.media.AudioManager
+import android.net.Uri
+import android.os.BatteryManager
+import android.os.SystemClock
+import android.provider.ContactsContract
+import android.provider.MediaStore
+import android.view.KeyEvent
+import ai.hub.phone.core.ActionError
+import ai.hub.phone.core.Battery
+import ai.hub.phone.core.Contact
+import ai.hub.phone.core.Device
+import ai.hub.phone.core.MediaCommand
+import ai.hub.phone.core.Volume
+
+/** The actions on Android itself: no Termux, Tasker or root needed. */
+class AndroidDevice(private val context: Context) : Device {
+    private val audio = context.getSystemService(AudioManager::class.java)
+
+    override fun contacts(): List<Contact> {
+        val out = mutableListOf<Contact>()
+        val columns = arrayOf(ContactsContract.CommonDataKinds.Phone.DISPLAY_NAME, ContactsContract.CommonDataKinds.Phone.NUMBER)
+        context.contentResolver.query(ContactsContract.CommonDataKinds.Phone.CONTENT_URI, columns, null, null, null)?.use { c ->
+            while (c.moveToNext()) {
+                val name = c.getString(0) ?: continue
+                val number = c.getString(1) ?: continue
+                out += Contact(name, number)
+            }
+        }
+        return out
+    }
+
+    override fun placeCall(number: String) {
+        start(Intent(Intent.ACTION_CALL, Uri.fromParts("tel", number, null)))
+    }
+
+    override fun openUrl(url: String, packageName: String?) {
+        val intent = Intent(Intent.ACTION_VIEW, Uri.parse(url)).apply { packageName?.let { setPackage(it) } }
+        try {
+            start(intent)
+        } catch (e: android.content.ActivityNotFoundException) {
+            // The app is not installed: let Android choose.
+            if (packageName == null) throw ActionError("No app on the phone opens $url.")
+            start(Intent(Intent.ACTION_VIEW, Uri.parse(url)))
+        }
+    }
+
+    override fun playFromSearch(query: String, packageName: String) {
+        try {
+            start(Intent(MediaStore.INTENT_ACTION_MEDIA_PLAY_FROM_SEARCH).setPackage(packageName).putExtra(android.app.SearchManager.QUERY, query))
+        } catch (e: android.content.ActivityNotFoundException) {
+            throw ActionError("YouTube Music is not installed on the phone.")
+        }
+    }
+
+    override fun mediaKey(command: MediaCommand) {
+        val code = when (command) {
+            MediaCommand.PLAY -> KeyEvent.KEYCODE_MEDIA_PLAY
+            MediaCommand.PAUSE -> KeyEvent.KEYCODE_MEDIA_PAUSE
+            MediaCommand.PLAY_PAUSE -> KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE
+            MediaCommand.NEXT -> KeyEvent.KEYCODE_MEDIA_NEXT
+            MediaCommand.PREVIOUS -> KeyEvent.KEYCODE_MEDIA_PREVIOUS
+            MediaCommand.STOP -> KeyEvent.KEYCODE_MEDIA_STOP
+        }
+        // Goes to the active media session, as a headset button would.
+        val now = SystemClock.uptimeMillis()
+        audio.dispatchMediaKeyEvent(KeyEvent(now, now, KeyEvent.ACTION_DOWN, code, 0))
+        audio.dispatchMediaKeyEvent(KeyEvent(now, now, KeyEvent.ACTION_UP, code, 0))
+    }
+
+    override fun musicVolume() = Volume(audio.getStreamVolume(AudioManager.STREAM_MUSIC), audio.getStreamMaxVolume(AudioManager.STREAM_MUSIC))
+
+    override fun setMusicVolume(level: Int) {
+        audio.setStreamVolume(AudioManager.STREAM_MUSIC, level, 0)
+    }
+
+    override fun battery(): Battery {
+        val bm = context.getSystemService(BatteryManager::class.java)
+        val percent = bm.getIntProperty(BatteryManager.BATTERY_PROPERTY_CAPACITY).takeIf { it in 0..100 }
+        return Battery(percent, bm.isCharging)
+    }
+
+    private fun start(intent: Intent) {
+        context.startActivity(intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+    }
+}

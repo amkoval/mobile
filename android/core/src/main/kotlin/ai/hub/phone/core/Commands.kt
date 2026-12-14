@@ -1,0 +1,33 @@
+package ai.hub.phone.core
+
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonObject
+
+/** One command from the hub's push (data message fields, all strings). */
+data class Command(val id: String, val tool: String, val args: JsonObject, val expiresAtMs: Long)
+
+sealed interface Received {
+    data class Run(val command: Command) : Received
+    /** Too late: the hub has given up, so running it now (such as a call) would surprise the user. */
+    data class Expired(val id: String) : Received
+    /** Not a command of ours, or malformed. */
+    data object Ignore : Received
+}
+
+object Commands {
+    const val TYPE = "ai_hub_command"
+
+    fun parse(data: Map<String, String>, nowMs: Long): Received {
+        if (data["type"] != TYPE) return Received.Ignore
+        val id = data["id"]?.takeIf { it.isNotBlank() && it.length <= 128 } ?: return Received.Ignore
+        val tool = data["tool"]?.takeIf { it.startsWith("phone_") } ?: return Received.Ignore
+        val expires = data["expires_at"]?.toLongOrNull() ?: return Received.Ignore
+        val args = try {
+            Json.parseToJsonElement(data["args"] ?: "{}") as? JsonObject
+        } catch (e: Exception) {
+            null
+        } ?: return Received.Ignore
+        if (nowMs > expires) return Received.Expired(id)
+        return Received.Run(Command(id, tool, args, expires))
+    }
+}

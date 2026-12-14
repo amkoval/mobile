@@ -1,0 +1,116 @@
+package ai.hub.phone.core
+
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertFalse
+import kotlin.test.assertTrue
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.put
+
+class FakeDevice : Device {
+    val did = mutableListOf<String>()
+    var contactList = listOf(
+        Contact("Anna", "+380 50 111-22-33"),
+        Contact("Anna Maria", "+380501112244"),
+        Contact("Bob Smith", "+1 (555) 010-0000"),
+        Contact("Bob Smith", "+15550100000"),
+        Contact("Bob Stone", "+15550109999"),
+    )
+    var volume = Volume(7, 15)
+
+    override fun contacts() = contactList
+    override fun placeCall(number: String) { did += "call $number" }
+    override fun openUrl(url: String, packageName: String?) { did += "open $url ${packageName ?: "-"}" }
+    override fun playFromSearch(query: String, packageName: String) { did += "search $query $packageName" }
+    override fun mediaKey(command: MediaCommand) { did += "media ${command.wire}" }
+    override fun musicVolume() = volume
+    override fun setMusicVolume(level: Int) { did += "volume $level" }
+    override fun battery() = Battery(81, false)
+}
+
+private fun args(vararg pairs: Pair<String, Any>): JsonObject = buildJsonObject {
+    for ((k, v) in pairs) when (v) {
+        is String -> put(k, v)
+        is Number -> put(k, v)
+        else -> error("type")
+    }
+}
+
+class ActionsTest {
+    private val device = FakeDevice()
+    private val actions = Actions(device)
+
+    @Test fun callsANumberWithoutFormatting() {
+        val out = actions.run("phone_call", args("number" to "+380 (50) 123-45-67"))
+        assertTrue(out.ok, out.text)
+        assertEquals(listOf("call +380501234567"), device.did)
+    }
+
+    @Test fun exactContactNameWinsOverPartialMatches() {
+        val out = actions.run("phone_call", args("contact" to "anna"))
+        assertTrue(out.ok, out.text)
+        assertEquals("Calling Anna (+380501112233).", out.text)
+        assertEquals(JsonPrimitive("Anna"), out.data!!["contact"])
+    }
+
+    @Test fun sameNumberTwiceIsOneMatch() {
+        val out = actions.run("phone_call", args("contact" to "Bob Smith"))
+        assertTrue(out.ok, out.text)
+        assertEquals(listOf("call +15550100000"), device.did)
+    }
+
+    @Test fun severalNumbersAskWhichOne() {
+        val out = actions.run("phone_call", args("contact" to "bob"))
+        assertFalse(out.ok)
+        assertTrue(out.text.startsWith("Several contacts match \"bob\""), out.text)
+        assertTrue(device.did.isEmpty())
+    }
+
+    @Test fun refusesWhatIsNotANumberAndUnknownContacts() {
+        assertFalse(actions.run("phone_call", args("number" to "call;rm")).ok)
+        assertEquals("No contact matches \"Zed\".", actions.run("phone_call", args("contact" to "Zed")).text)
+        assertFalse(actions.run("phone_call", args()).ok)
+        assertTrue(device.did.isEmpty())
+    }
+
+    @Test fun opensLinksInYouTubeByDefaultAndRefusesOtherSchemes() {
+        assertTrue(actions.run("phone_play", args("url" to "https://youtu.be/abc")).ok)
+        assertFalse(actions.run("phone_play", args("url" to "intent://evil")).ok)
+        assertEquals(listOf("open https://youtu.be/abc com.google.android.youtube"), device.did)
+    }
+
+    @Test fun queriesSearchYouTubeOrPlayInMusic() {
+        actions.run("phone_play", args("query" to "lo fi beats"))
+        actions.run("phone_play", args("query" to "Okean Elzy", "app" to "youtube_music"))
+        actions.run("phone_play", args("query" to "x", "app" to "default"))
+        assertEquals(
+            listOf(
+                "open https://www.youtube.com/results?search_query=lo+fi+beats com.google.android.youtube",
+                "search Okean Elzy com.google.android.apps.youtube.music",
+                "open https://www.youtube.com/results?search_query=x -",
+            ),
+            device.did,
+        )
+    }
+
+    @Test fun mediaVolumeAndStatus() {
+        assertTrue(actions.run("phone_media", args("command" to "next")).ok)
+        assertFalse(actions.run("phone_media", args("command" to "explode")).ok)
+        assertEquals("Media volume set to 8 of 15.", actions.run("phone_volume", args("percent" to 50)).text)
+        assertEquals("Media volume set to 15 of 15.", actions.run("phone_volume", args("percent" to 150)).text)
+        assertEquals(listOf("media next", "volume 8", "volume 15"), device.did)
+        assertEquals("Phone is online, battery 81% (not charging).", actions.run("phone_status", args()).text)
+    }
+
+    @Test fun unknownToolAndMissingPermissionAreReported() {
+        assertTrue(actions.run("phone_fly", args()).text.contains("update the app"))
+        val denied = Actions(object : Device by device {
+            override fun placeCall(number: String) = throw SecurityException("CALL_PHONE")
+        })
+        val out = denied.run("phone_call", args("number" to "+380501234567"))
+        assertFalse(out.ok)
+        assertTrue(out.text.contains("permission is missing"), out.text)
+    }
+}

@@ -1,0 +1,49 @@
+package ai.hub.phone.core
+
+import kotlinx.serialization.json.JsonObject
+
+/** A failure the chat app shows to the user. */
+class ActionError(message: String) : Exception(message)
+
+data class Contact(val name: String, val number: String)
+
+data class Battery(val percent: Int?, val charging: Boolean?)
+
+data class Volume(val level: Int, val max: Int)
+
+/** What the phone reports back for one command. */
+data class Outcome(val ok: Boolean, val text: String, val data: JsonObject? = null)
+
+enum class MediaCommand(val wire: String) {
+    PLAY("play"), PAUSE("pause"), PLAY_PAUSE("play_pause"), NEXT("next"), PREVIOUS("previous"), STOP("stop");
+
+    companion object {
+        fun parse(value: String?): MediaCommand =
+            entries.firstOrNull { it.wire == value } ?: throw ActionError("Unknown media command \"$value\".")
+    }
+}
+
+enum class PlayApp(val wire: String, val packageName: String?) {
+    YOUTUBE("youtube", "com.google.android.youtube"),
+    YOUTUBE_MUSIC("youtube_music", "com.google.android.apps.youtube.music"),
+    DEFAULT("default", null);
+
+    companion object {
+        fun parse(value: String?): PlayApp =
+            if (value == null) YOUTUBE else entries.firstOrNull { it.wire == value } ?: throw ActionError("Unknown app \"$value\".")
+    }
+}
+
+/** What Android does for the actions; the app implements it, tests fake it. */
+interface Device {
+    fun contacts(): List<Contact>
+    fun placeCall(number: String)
+    /** Opens a link, in `packageName` when given. */
+    fun openUrl(url: String, packageName: String?)
+    /** MEDIA_PLAY_FROM_SEARCH in the given app: plays the best match. */
+    fun playFromSearch(query: String, packageName: String)
+    fun mediaKey(command: MediaCommand)
+    fun musicVolume(): Volume
+    fun setMusicVolume(level: Int)
+    fun battery(): Battery
+}
