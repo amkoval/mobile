@@ -148,11 +148,20 @@ class Actions(
      */
     private fun confirmPlayback(packageName: String?, before: String?): Check {
         var waited = 0L
+        var nudged = false
         while (true) {
             val sessions = device.mediaSessions()
                 ?: return Check(" Playback not checked: allow notification access in the AI Hub app.", null, null)
             val fresh = sessions.firstOrNull { matches(it, packageName) && (before == null || it.title != before) }
             if (fresh != null) return Check(" Playing now: ${describe(fresh)}.", true, fresh)
+            // The player opened the video but sits paused (autoplay held back, the link opened
+            // over the same video): press play once. Only for its own session, never for another app.
+            if (!nudged && waited >= nudgeAfterMs(confirmMs) && packageName != null &&
+                sessions.any { it.packageName == packageName && !it.playing } && sessions.none { matches(it, packageName) }
+            ) {
+                device.mediaKey(MediaCommand.PLAY)
+                nudged = true
+            }
             if (waited >= confirmMs) {
                 val same = sessions.firstOrNull { matches(it, packageName) }
                 if (same != null) return Check(" Playing now: ${describe(same)}.", true, same)
@@ -174,6 +183,8 @@ class Actions(
 
     companion object {
         private const val STEP_MS = 500L
+        /** When phone_play presses play on a paused player: 2.5 s, or half the wait if that is shorter. */
+        fun nudgeAfterMs(confirmMs: Long): Long = minOf(2_500L, confirmMs / 2)
         private val PHONE_NUMBER = Regex("^\\+?[0-9*#]{3,20}$")
         fun digits(number: String): String = number.replace(Regex("[\\s().-]"), "")
         fun appName(packageName: String): String =

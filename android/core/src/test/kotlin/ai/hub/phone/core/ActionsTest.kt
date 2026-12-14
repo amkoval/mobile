@@ -136,6 +136,21 @@ class ActionsTest {
         assertEquals(JsonPrimitive(false), out.data!!["playing"])
     }
 
+    @Test fun playPressesPlayOnceWhenThePlayerStaysPaused() {
+        val paused = MediaSession(yt, "Boulevard of Broken Dreams", "Green Day", false)
+        // Paused for the first 3 looks (0, 0.5, 1 s); the play key at 1 s (half of 2 s) starts it.
+        device.sessionSteps = listOf(listOf(paused), listOf(paused), listOf(paused), listOf(paused), listOf(paused.copy(playing = true)))
+        val out = actions.run("phone_play", args("url" to "https://www.youtube.com/watch?v=Soa3gO7tL-c"))
+        assertTrue(out.text.endsWith("Playing now: \"Boulevard of Broken Dreams - Green Day\" in YouTube."), out.text)
+        assertEquals(1, device.did.count { it == "media play" })
+    }
+
+    @Test fun playNeverPressesPlayForAnotherApp() {
+        device.sessionSteps = listOf(listOf(MediaSession("com.spotify.music", "Other", null, false)))
+        actions.run("phone_play", args("url" to "https://youtu.be/abc"))
+        assertFalse(device.did.contains("media play"))
+    }
+
     @Test fun sameSongAgainCountsAsPlayingAtTheEnd() {
         device.sessionSteps = listOf(listOf(MediaSession(yt, "Song", null, true)))
         val out = actions.run("phone_play", args("url" to "https://youtu.be/abc"))
