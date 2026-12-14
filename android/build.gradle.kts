@@ -1,5 +1,14 @@
-// KGP sits in the root class loader, so the core module and the Android app's built-in Kotlin
-// use the same version. AGP is applied in app/ only, so the core builds without Google's Maven.
-plugins {
-    kotlin("jvm") version "2.5.0" apply false
+// AGP and KGP must sit in the same (root) class loader. AGP is only put on the classpath when
+// the Android SDK is there (see settings.gradle.kts), so the core also builds without Google Maven.
+buildscript {
+    repositories {
+        google()
+        mavenCentral()
+    }
+    dependencies {
+        classpath("org.jetbrains.kotlin:kotlin-gradle-plugin:2.5.0")
+        if (rootProject.findProject(":app") != null || gradle.startParameter.taskNames.any { it.startsWith(":app") }) {
+            classpath("com.android.tools.build:gradle:9.5.0")
+        }
+    }
 }

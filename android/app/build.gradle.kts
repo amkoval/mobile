@@ -1,7 +1,7 @@
 import java.util.Properties
 
 plugins {
-    id("com.android.application") version "9.5.0"
+    id("com.android.application")
 }
 
 val firebase = Properties().apply { rootProject.file("firebase.properties").inputStream().use(::load) }
