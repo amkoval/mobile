@@ -80,8 +80,12 @@ class MainActivity : Activity() {
     }
 
     private fun connect() {
+        // A whole pairing link pasted into either field works too (Telegram shows it as plain text).
+        val pasted = listOf(url.text.toString(), key.text.toString()).map { it.trim() }
+            .firstNotNullOfOrNull { t -> Regex("aihub://pair\\S+").find(t)?.value }
         val pairing = try {
-            Pairing(Pairing.normalize(url.text.toString()), key.text.toString().trim())
+            if (pasted != null) Pairing.fromLink(pasted).also { url.setText(it.hubUrl); key.setText(it.key) }
+            else Pairing(Pairing.normalize(url.text.toString()), key.text.toString().trim())
         } catch (e: IllegalArgumentException) {
             say(e.message ?: "Check the URL and key."); return
         }
