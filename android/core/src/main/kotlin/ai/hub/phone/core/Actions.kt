@@ -2,6 +2,7 @@ package ai.hub.phone.core
 
 import java.net.URI
 import java.net.URLEncoder
+import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
@@ -10,7 +11,7 @@ import kotlinx.serialization.json.doubleOrNull
 import kotlinx.serialization.json.put
 
 /**
- * The phone tools of the hub connector (phone_call, phone_play, phone_media, phone_volume,
+ * The phone tools of the hub connector (phone_call, phone_contacts, phone_play, phone_media, phone_volume,
  * phone_status), with the same arguments as its src/phone/gateway.ts. The hub validated the
  * arguments already; they are checked again here.
  */
@@ -24,6 +25,7 @@ class Actions(
         try {
             when (tool) {
                 "phone_call" -> call(args.string("number"), args.string("contact"))
+                "phone_contacts" -> contacts(args.string("query"))
                 "phone_play" -> play(args.string("url"), args.string("query"), PlayApp.parse(args.string("app")))
                 "phone_media" -> media(MediaCommand.parse(args.string("command")))
                 "phone_volume" -> volume(args.number("percent") ?: throw ActionError("Give the volume in percent."))
@@ -38,37 +40,63 @@ class Actions(
             Outcome(false, "The phone failed: ${e.javaClass.simpleName}: ${e.message}")
         }
 
-    /** Contacts whose name contains every word of the query, one per distinct number; an exact name wins. */
-    fun findContacts(query: String): List<Contact> {
-        val words = query.lowercase().split(Regex("\\s+")).filter { it.isNotEmpty() }
-        val seen = HashSet<String>()
-        val found = device.contacts().filter { c ->
-            val name = c.name.lowercase()
-            words.all { name.contains(it) } && seen.add("${c.name}|${digits(c.number)}")
+    /** Contacts that fit the query, one per distinct number (see ContactMatch). */
+    fun findContacts(query: String): List<Contact> = ContactMatch.find(device.contacts(), query)
+
+    /** Which number to call for the matches, or null when the user has to choose. */
+    private fun pick(matches: List<Contact>): Contact? {
+        if (matches.isEmpty()) return null
+        if (matches.map { digits(it.number) }.toSet().size == 1) return matches[0]
+        if (matches.map { it.id ?: it.name }.toSet().size > 1) return null
+        matches.filter { it.primary }.singleOrNull()?.let { return it }
+        return matches.filter { it.label.equals("mobile", ignoreCase = true) }.singleOrNull()
+    }
+
+    private fun describe(c: Contact) = "${c.name}${c.label?.let { ", $it" } ?: ""}"
+
+    private fun contactJson(c: Contact) = buildJsonObject {
+        put("name", c.name)
+        put("number", digits(c.number))
+        put("label", c.label?.let(::JsonPrimitive) ?: JsonNull)
+        put("primary", c.primary)
+    }
+
+    private fun contacts(query: String?): Outcome {
+        if (query.isNullOrBlank()) throw ActionError("Give a contact name.")
+        val matches = findContacts(query)
+        val pick = pick(matches)
+        val text = when {
+            matches.isEmpty() -> "No contact matches \"$query\"."
+            pick != null -> "Found ${describe(pick)}: ${digits(pick.number)}."
+            else -> "${matches.size} numbers match \"$query\": " +
+                matches.take(MAX_LISTED).joinToString("; ") { "${describe(it)}: ${digits(it.number)}" } + "."
         }
-        val exact = found.filter { it.name.equals(query.trim(), ignoreCase = true) }
-        return exact.ifEmpty { found }
+        return Outcome(true, text, buildJsonObject {
+            put("matches", JsonArray(matches.take(MAX_LISTED).map(::contactJson)))
+            put("pick", pick?.let(::contactJson) ?: JsonNull)
+        })
     }
 
     private fun call(numberArg: String?, contact: String?): Outcome {
         var number = numberArg?.let(::digits)
-        var name: String? = null
+        var who: Contact? = null
         if (number.isNullOrEmpty()) {
             if (contact.isNullOrBlank()) throw ActionError("Give a phone number or a contact name.")
             val matches = findContacts(contact)
             if (matches.isEmpty()) throw ActionError("No contact matches \"$contact\".")
-            if (matches.map { digits(it.number) }.toSet().size > 1) {
-                val list = matches.take(10).joinToString("; ") { "${it.name}: ${it.number}" }
-                throw ActionError("Several contacts match \"$contact\": $list. Ask which one and call again with the number.")
+            val pick = pick(matches) ?: run {
+                val list = matches.take(MAX_LISTED).joinToString("; ") { "${describe(it)}: ${digits(it.number)}" }
+                throw ActionError("Several numbers match \"$contact\": $list. Nothing was dialed. Ask which one and call again with the number.")
             }
-            name = matches[0].name
-            number = digits(matches[0].number)
+            who = pick
+            number = digits(pick.number)
         }
         if (!PHONE_NUMBER.matches(number)) throw ActionError("\"$number\" is not a phone number.")
         device.placeCall(number)
-        return Outcome(true, "Calling ${if (name != null) "$name ($number)" else number}.", buildJsonObject {
+        return Outcome(true, "Calling ${if (who != null) "${describe(who)} ($number)" else number}.", buildJsonObject {
             put("number", number)
-            put("contact", name?.let(::JsonPrimitive) ?: JsonNull)
+            put("contact", who?.name?.let(::JsonPrimitive) ?: JsonNull)
+            put("label", who?.label?.let(::JsonPrimitive) ?: JsonNull)
         })
     }
 
@@ -185,6 +213,7 @@ class Actions(
         private const val STEP_MS = 500L
         /** When phone_play presses play on a paused player: 2.5 s, or half the wait if that is shorter. */
         fun nudgeAfterMs(confirmMs: Long): Long = minOf(2_500L, confirmMs / 2)
+        private const val MAX_LISTED = 10
         private val PHONE_NUMBER = Regex("^\\+?[0-9*#]{3,20}$")
         fun digits(number: String): String = number.replace(Regex("[\\s().-]"), "")
         fun appName(packageName: String): String =

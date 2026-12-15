@@ -5,7 +5,19 @@ import kotlinx.serialization.json.JsonObject
 /** A failure the chat app shows to the user. */
 class ActionError(message: String) : Exception(message)
 
-data class Contact(val name: String, val number: String)
+/**
+ * One phone number of a contact. `id` groups the numbers of one person (Android's contact id);
+ * `label` is "mobile", "home", "work" and so on, or the user's own label; `primary` is the
+ * number the user marked as default.
+ */
+data class Contact(
+    val name: String,
+    val number: String,
+    val label: String? = null,
+    val primary: Boolean = false,
+    val id: String? = null,
+    val nicknames: List<String> = emptyList(),
+)
 
 data class Battery(val percent: Int?, val charging: Boolean?)
 

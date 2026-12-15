@@ -69,7 +69,7 @@ class ActionsTest {
     @Test fun severalNumbersAskWhichOne() {
         val out = actions.run("phone_call", args("contact" to "bob"))
         assertFalse(out.ok)
-        assertTrue(out.text.startsWith("Several contacts match \"bob\""), out.text)
+        assertTrue(out.text.startsWith("Several numbers match \"bob\""), out.text)
         assertTrue(device.did.isEmpty())
     }
 

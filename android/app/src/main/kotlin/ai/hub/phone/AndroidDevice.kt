@@ -11,6 +11,7 @@ import android.net.Uri
 import android.os.BatteryManager
 import android.os.SystemClock
 import android.provider.ContactsContract
+import android.provider.ContactsContract.CommonDataKinds.Phone
 import android.provider.MediaStore
 import android.view.KeyEvent
 import ai.hub.phone.core.ActionError
@@ -26,16 +27,50 @@ class AndroidDevice(private val context: Context) : Device {
     private val audio = context.getSystemService(AudioManager::class.java)
 
     override fun contacts(): List<Contact> {
+        val resolver = context.contentResolver
+        val nicknames = HashMap<String, MutableList<String>>()
+        val nickColumns = arrayOf(ContactsContract.Data.CONTACT_ID, ContactsContract.CommonDataKinds.Nickname.NAME)
+        resolver.query(
+            ContactsContract.Data.CONTENT_URI, nickColumns,
+            "${ContactsContract.Data.MIMETYPE} = ?", arrayOf(ContactsContract.CommonDataKinds.Nickname.CONTENT_ITEM_TYPE), null,
+        )?.use { c ->
+            while (c.moveToNext()) {
+                val id = c.getString(0) ?: continue
+                val nick = c.getString(1)?.takeIf { it.isNotBlank() } ?: continue
+                nicknames.getOrPut(id) { mutableListOf() } += nick
+            }
+        }
         val out = mutableListOf<Contact>()
-        val columns = arrayOf(ContactsContract.CommonDataKinds.Phone.DISPLAY_NAME, ContactsContract.CommonDataKinds.Phone.NUMBER)
-        context.contentResolver.query(ContactsContract.CommonDataKinds.Phone.CONTENT_URI, columns, null, null, null)?.use { c ->
+        val columns = arrayOf(
+            Phone.DISPLAY_NAME, Phone.NUMBER, Phone.TYPE, Phone.LABEL, Phone.IS_SUPER_PRIMARY, Phone.IS_PRIMARY, Phone.CONTACT_ID,
+        )
+        resolver.query(Phone.CONTENT_URI, columns, null, null, null)?.use { c ->
             while (c.moveToNext()) {
                 val name = c.getString(0) ?: continue
                 val number = c.getString(1) ?: continue
-                out += Contact(name, number)
+                val id = c.getString(6)
+                out += Contact(
+                    name = name,
+                    number = number,
+                    label = label(c.getInt(2), c.getString(3)),
+                    primary = c.getInt(4) != 0 || c.getInt(5) != 0,
+                    id = id,
+                    nicknames = id?.let { nicknames[it] }.orEmpty(),
+                )
             }
         }
         return out
+    }
+
+    private fun label(type: Int, custom: String?): String? = when (type) {
+        Phone.TYPE_MOBILE -> "mobile"
+        Phone.TYPE_HOME -> "home"
+        Phone.TYPE_WORK -> "work"
+        Phone.TYPE_WORK_MOBILE -> "work mobile"
+        Phone.TYPE_MAIN -> "main"
+        Phone.TYPE_CUSTOM -> custom?.takeIf { it.isNotBlank() }?.lowercase()
+        Phone.TYPE_OTHER -> "other"
+        else -> null
     }
 
     override fun placeCall(number: String) {
