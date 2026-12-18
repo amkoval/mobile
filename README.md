@@ -30,7 +30,7 @@ cd android
 ./gradlew :app:assembleRelease  # needs the Android SDK; CI does this
 ```
 
-CI (`.github/workflows/android.yml`) runs both and publishes the APK as the `android-latest` release on `main`. Builds are signed with the committed `android/app/debug.keystore` (password `android`) so each one installs over the last. Firebase client values are in `android/firebase.properties`.
+CI (`.github/workflows/android.yml`) runs both and publishes the APK as the `android-latest` release on `main`. Builds are signed with a shared test key (password `android`) so each one installs over the last. The key is not in the repository: CI takes it from the secret `ANDROID_TEST_KEYSTORE_BASE64`, a local build from `~/.android/akm-test.keystore`; without it the SDK's own debug key signs and the APK does not install over the published ones. Firebase client values are in `android/firebase.properties`.
 
 ## Termux phone server (older, tailnet)
 

@@ -32,14 +32,23 @@ android {
 
     buildFeatures { buildConfig = true }
 
-    // One fixed, committed debug key (the well-known "android" password), so every CI build
-    // installs over the last one on the phone. The repository is private; nothing is published.
+    // One shared test key (the well-known "android" password, the same key as the akm test builds), so every
+    // build installs over the last one on the phone. It is not in this repository: CI decodes the secret
+    // ANDROID_TEST_KEYSTORE_BASE64 into the file that ANDROID_TEST_KEYSTORE names; locally it is
+    // ~/.android/akm-test.keystore. Without either, the SDK's own debug key signs, and the APK does not install
+    // over the published builds.
+    val testKeyStore = file(
+        System.getenv("ANDROID_TEST_KEYSTORE")?.takeIf { it.isNotEmpty() }
+            ?: "${System.getProperty("user.home")}/.android/akm-test.keystore"
+    )
     signingConfigs {
         getByName("debug") {
-            storeFile = file("debug.keystore")
-            storePassword = "android"
-            keyAlias = "androiddebugkey"
-            keyPassword = "android"
+            if (testKeyStore.isFile) {
+                storeFile = testKeyStore
+                storePassword = "android"
+                keyAlias = "androiddebugkey"
+                keyPassword = "android"
+            }
         }
     }
     buildTypes {

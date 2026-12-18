@@ -24,6 +24,16 @@ jobs:
           distribution: temurin
           java-version: 21
       - uses: gradle/actions/setup-gradle@e8fca55a592a1b6a1217db26eec54c8faaf5aceb # v6.5.0
+      # The shared test key is a secret, not a file of the repository (app/build.gradle.kts). Pull requests from
+      # forks get no secrets: their APK is signed with the SDK's own debug key and not published.
+      - name: Test signing key
+        if: github.event_name != 'pull_request'
+        env:
+          KEY: ${{ secrets.ANDROID_TEST_KEYSTORE_BASE64 }}
+        run: |
+          [ -n "$KEY" ] || { echo "::error::the secret ANDROID_TEST_KEYSTORE_BASE64 is missing"; exit 1; }
+          printf '%s' "$KEY" | base64 -d > "$RUNNER_TEMP/android-test.keystore"
+          echo "ANDROID_TEST_KEYSTORE=$RUNNER_TEMP/android-test.keystore" >> "$GITHUB_ENV"
       - name: Fetch the wake-word engine and model
         run: bash scripts/fetch-wake-word.sh
       - name: Test and build
