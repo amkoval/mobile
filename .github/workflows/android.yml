@@ -37,7 +37,13 @@ jobs:
       - name: Fetch the wake-word engine and model
         run: bash scripts/fetch-wake-word.sh
       - name: Test and build
-        run: ./gradlew --no-daemon :core:test :app:assembleRelease
+        run: ./gradlew --no-daemon :core:test :app:testDebugUnitTest :app:assembleRelease
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with:
+          name: screenshots
+          path: android/app/build/screenshots
+          if-no-files-found: ignore
       - run: cp app/build/outputs/apk/release/app-release.apk "$RUNNER_TEMP/ai-hub-phone.apk"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:

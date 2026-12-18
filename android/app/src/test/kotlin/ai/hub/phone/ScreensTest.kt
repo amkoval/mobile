@@ -1,0 +1,138 @@
+package ai.hub.phone
+
+import android.Manifest
+import android.app.Activity
+import android.app.Application
+import android.graphics.Bitmap
+import android.graphics.Canvas
+import android.os.Looper
+import android.view.View
+import android.view.ViewGroup
+import android.widget.TextView
+import ai.hub.phone.core.Pairing
+import org.junit.After
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.Robolectric
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.RuntimeEnvironment
+import org.robolectric.Shadows.shadowOf
+import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
+import java.io.File
+
+/** Opens each screen, checks what it shows and saves a picture of it to build/screenshots. */
+@RunWith(RobolectricTestRunner::class)
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
+@Config(sdk = [35], application = Application::class, qualifiers = "w411dp-h891dp-420dpi")
+class ScreensTest {
+    private val app: Application = RuntimeEnvironment.getApplication()
+
+    @After
+    fun reset() {
+        WakeState.set(false, "")
+        shadowOf(Looper.getMainLooper()).idle()
+    }
+
+    private fun grant(vararg permissions: String) = shadowOf(app).grantPermissions(*permissions)
+
+    private fun <T : Activity> screen(type: Class<T>, name: String): T {
+        val activity = Robolectric.buildActivity(type).setup().get()
+        shadowOf(Looper.getMainLooper()).idle()
+        picture(activity, name)
+        checkLabels(activity)
+        return activity
+    }
+
+    private fun picture(activity: Activity, name: String) {
+        val view = activity.window.decorView
+        val bitmap = Bitmap.createBitmap(view.width, view.height, Bitmap.Config.ARGB_8888)
+        view.draw(Canvas(bitmap))
+        val file = File("build/screenshots/$name.png").apply { parentFile!!.mkdirs() }
+        file.outputStream().use { bitmap.compress(Bitmap.CompressFormat.PNG, 100, it) }
+    }
+
+    private fun views(root: View): List<View> = listOf(root) + if (root is ViewGroup) (0 until root.childCount).flatMap { views(root.getChildAt(it)) } else emptyList()
+
+    private fun Activity.all() = views(window.decorView)
+
+    /** Every label is fully visible: none is cut off or broken inside a word. */
+    private fun checkLabels(activity: Activity) = activity.all().filterIsInstance<TextView>().filter { it.isShown && it.layout != null && it.text.isNotEmpty() }.forEach { view ->
+        val layout = view.layout
+        assertTrue("\"${view.text}\" does not fit its height", layout.height <= view.height - view.paddingTop - view.paddingBottom)
+        for (line in 0 until layout.lineCount - 1) {
+            val end = layout.getLineEnd(line)
+            assertTrue("\"${view.text}\" breaks inside a word", !(view.text[end - 1].isLetter() && view.text[end].isLetter()))
+        }
+    }
+
+    private fun Activity.texts() = all().filterIsInstance<TextView>().map { it.text.toString() }
+
+    @Test
+    fun homeShowsOneMainButtonAndHidesTheRest() {
+        val home = screen(MainActivity::class.java, "home-off")
+        val main = home.all().filterIsInstance<ListenButton>().single()
+        assertEquals("Start listening", main.contentDescription)
+        val others = home.all().filter { it.isClickable && it !is ListenButton }
+        assertEquals(4, others.size)
+        assertTrue(others.all { it.width * it.height < main.width * main.height })
+        val check = others.single { (it as? TextView)?.text == "Check phone status" }
+        assertTrue(check.width > home.window.decorView.width * 0.8)
+        assertTrue(home.texts().containsAll(listOf("Permissions", "Configuration", "Logs")))
+        assertFalse(home.texts().any { it == "Microphone" || it == "Hub URL" || it == "Share" })
+    }
+
+    @Test
+    fun homeFollowsTheListeningService() {
+        Settings(app).pairing = Pairing("https://ai-hub.example", "k".repeat(32))
+        WakeState.set(true, "Listening for \"Hey Hub, stop\"")
+        val home = screen(MainActivity::class.java, "home-listening")
+        val main = home.all().filterIsInstance<ListenButton>().single()
+        assertEquals("Stop listening", main.contentDescription)
+        WakeState.set(false, "Stopped: nothing played for 10 min")
+        shadowOf(Looper.getMainLooper()).idle()
+        assertEquals("Start listening", main.contentDescription)
+        assertTrue(home.texts().contains("Stopped: nothing played for 10 min"))
+    }
+
+    @Test
+    @Config(qualifiers = "w320dp-h568dp-xhdpi")
+    fun homeOnASmallPhone() {
+        screen(MainActivity::class.java, "home-small")
+    }
+
+    @Test
+    fun permissionsMarkWhatIsGranted() {
+        grant(Manifest.permission.RECORD_AUDIO, Manifest.permission.READ_CONTACTS)
+        val rows = screen(PermissionsActivity::class.java, "permissions").all().mapNotNull { it.contentDescription?.toString() }
+        assertTrue(rows.any { it.startsWith("Microphone, allowed") })
+        assertTrue(rows.any { it.startsWith("Contacts, allowed") })
+        assertTrue(rows.any { it.startsWith("Phone calls, not allowed") })
+    }
+
+    @Test
+    fun configurationHoldsTheSettings() {
+        val texts = screen(ConfigActivity::class.java, "configuration").texts()
+        assertTrue(texts.containsAll(listOf("Hub URL", "Phone key", "Connect", "Microphone source", "Sensitivity", "Confirmation tone")))
+    }
+
+    @Test
+    fun logsHoldTheLogActions() {
+        WakeLog.add(app, "started (app button): source VOICE_RECOGNITION, threshold 0.25")
+        WakeLog.add(app, "HEARD \"Hey Hub, stop\" #1: pause paused via session com.example.player in 120 ms")
+        val logs = screen(LogsActivity::class.java, "logs")
+        assertTrue(logs.texts().containsAll(listOf("Refresh", "Share", "Clear")))
+        assertTrue(logs.texts().any { "HEARD" in it })
+    }
+
+    @Test
+    fun launcherIcon() {
+        val size = 432
+        val bitmap = Bitmap.createBitmap(size, size, Bitmap.Config.ARGB_8888)
+        app.getDrawable(R.mipmap.ic_launcher)!!.apply { setBounds(0, 0, size, size) }.draw(Canvas(bitmap))
+        File("build/screenshots/icon.png").apply { parentFile!!.mkdirs() }.outputStream().use { bitmap.compress(Bitmap.CompressFormat.PNG, 100, it) }
+    }
+}

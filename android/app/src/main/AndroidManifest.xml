@@ -18,9 +18,9 @@
     <application
         android:name=".HubApp"
         android:allowBackup="false"
-        android:icon="@android:drawable/sym_def_app_icon"
+        android:icon="@mipmap/ic_launcher"
         android:label="AI Hub"
-        android:theme="@android:style/Theme.Material.Light.NoActionBar"
+        android:theme="@style/AppTheme"
         android:usesCleartextTraffic="false">
 
         <activity
@@ -31,6 +31,13 @@
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
+        </activity>
+        <activity android:name=".PermissionsActivity" android:exported="false" />
+        <activity android:name=".LogsActivity" android:exported="false" />
+        <activity
+            android:name=".ConfigActivity"
+            android:exported="true"
+            android:launchMode="singleTop">
             <!-- aihub://pair?url=<hub>&key=<phone key> fills in the pairing. -->
             <intent-filter>
                 <action android:name="android.intent.action.VIEW" />

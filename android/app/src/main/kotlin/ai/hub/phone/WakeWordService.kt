@@ -66,13 +66,14 @@ class WakeWordService : Service() {
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         if (intent?.action == ACTION_STOP) {
-            stopListening("stopped by the user")
+            stopListening(STOPPED_BY_USER)
             return START_NOT_STICKY
         }
         if (running) return START_NOT_STICKY
         val via = intent?.getStringExtra(EXTRA_VIA) ?: "unknown"
         if (checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
             WakeLog.add(this, "not started ($via): microphone permission missing")
+            WakeState.set(false, "The microphone is not allowed")
             stopSelf()
             return START_NOT_STICKY
         }
@@ -84,10 +85,12 @@ class WakeWordService : Service() {
             }
         } catch (e: Exception) {
             WakeLog.add(this, "not started ($via): Android refused the microphone service: ${e.javaClass.simpleName}: ${e.message}")
+            WakeState.set(false, "Android refused the microphone; see Logs")
             stopSelf()
             return START_NOT_STICKY
         }
         running = true
+        WakeState.set(true, "Starting…")
         hits = 0
         startedAt = SystemClock.elapsedRealtime()
         batteryAtStart = battery()
@@ -103,6 +106,7 @@ class WakeWordService : Service() {
 
     override fun onDestroy() {
         running = false
+        if (WakeState.now.listening) WakeState.set(false, "")
         worker?.join(2_000)
         commands.shutdownNow()
         super.onDestroy()
@@ -114,6 +118,7 @@ class WakeWordService : Service() {
             WakeLog.add(this, "stopped: $reason; listened ${"%.1f".format(minutes)} min, heard $hits, battery ${batteryAtStart ?: "?"}% → ${battery() ?: "?"}%")
         }
         running = false
+        WakeState.set(false, if (reason == STOPPED_BY_USER) "" else "Stopped: $reason")
         stopForeground(STOP_FOREGROUND_REMOVE)
         stopSelf()
     }
@@ -420,7 +425,7 @@ class WakeWordService : Service() {
     private fun notification(text: String): Notification {
         val stop = PendingIntent.getService(this, 1, Intent(this, WakeWordService::class.java).setAction(ACTION_STOP), PendingIntent.FLAG_IMMUTABLE)
         return Notification.Builder(this, HubApp.WAKE)
-            .setSmallIcon(android.R.drawable.ic_btn_speak_now)
+            .setSmallIcon(R.drawable.ic_mark)
             .setContentTitle("AI Hub listens for \"Hey Hub\" commands")
             .setContentText(text)
             .setOngoing(true)
@@ -429,6 +434,9 @@ class WakeWordService : Service() {
     }
 
     private fun update(text: String) {
+        // A command can finish after listening stopped; its notification would then stay behind.
+        if (!running) return
+        WakeState.set(true, text)
         runCatching { getSystemService(NotificationManager::class.java).notify(NOTIFICATION_ID, notification(text)) }
     }
 
@@ -444,6 +452,7 @@ class WakeWordService : Service() {
         /** Stops after this long with nothing playing and the microphone not taken by another app. */
         private const val STOP_AFTER_IDLE_MS = 10 * 60_000L
         private const val TONE_VOLUME = 80
+        private const val STOPPED_BY_USER = "stopped by the user"
 
         /** Starts listening from the app's own screen. */
         fun start(context: Context, via: String) {
@@ -453,6 +462,7 @@ class WakeWordService : Service() {
             } catch (e: Exception) {
                 Log.w(TAG, "could not start", e)
                 WakeLog.add(context, "not started ($via): ${e.javaClass.simpleName}: ${e.message}")
+                WakeState.set(false, "Could not start; see Logs")
             }
         }
 
@@ -465,7 +475,7 @@ class WakeWordService : Service() {
             val tap = Intent(context, WakeWordService::class.java).setAction(ACTION_START).putExtra(EXTRA_VIA, "notification tap")
             val pending = PendingIntent.getForegroundService(context, 2, tap, PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
             val n = Notification.Builder(context, HubApp.NOTICES)
-                .setSmallIcon(android.R.drawable.ic_btn_speak_now)
+                .setSmallIcon(R.drawable.ic_mark)
                 .setContentTitle("Tap to listen for \"Hey Hub\" commands")
                 .setContentText("Say \"Hey Hub\" and stop, pause, play, next or previous. It waits while an assistant uses the microphone.")
                 .setContentIntent(pending)

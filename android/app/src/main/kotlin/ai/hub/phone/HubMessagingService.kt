@@ -61,7 +61,7 @@ class HubMessagingService : FirebaseMessagingService() {
             this, 0, android.content.Intent(this, MainActivity::class.java), android.app.PendingIntent.FLAG_IMMUTABLE,
         )
         val notification = Notification.Builder(this, HubApp.NOTICES)
-            .setSmallIcon(android.R.drawable.stat_notify_chat)
+            .setSmallIcon(R.drawable.ic_mark)
             .setContentTitle(n.title)
             .setContentText(n.text)
             .setStyle(Notification.BigTextStyle().bigText(n.text))
@@ -74,7 +74,7 @@ class HubMessagingService : FirebaseMessagingService() {
     private fun show(id: String, text: String) {
         val nm = getSystemService(NotificationManager::class.java)
         val notification = Notification.Builder(this, HubApp.CHANNEL)
-            .setSmallIcon(android.R.drawable.stat_notify_sync)
+            .setSmallIcon(R.drawable.ic_mark)
             .setContentTitle("AI Hub")
             .setContentText(text)
             .setAutoCancel(true)

@@ -32,6 +32,9 @@ android {
 
     buildFeatures { buildConfig = true }
 
+    // The screen tests draw the real views, so they need the resources.
+    testOptions { unitTests { isIncludeAndroidResources = true } }
+
     // One shared test key (the well-known "android" password, the same key as the akm test builds), so every
     // build installs over the last one on the phone. It is not in this repository: CI decodes the secret
     // ANDROID_TEST_KEYSTORE_BASE64 into the file that ANDROID_TEST_KEYSTORE names; locally it is
@@ -70,4 +73,7 @@ dependencies {
     implementation("com.google.firebase:firebase-messaging")
     // sherpa-onnx keyword spotting (Apache 2.0), fetched by scripts/fetch-wake-word.sh.
     implementation(files("libs/sherpa-onnx.aar"))
+
+    testImplementation("junit:junit:4.13.2")
+    testImplementation("org.robolectric:robolectric:4.16")
 }
