@@ -59,12 +59,14 @@ class MainActivity : Activity() {
             thread { val out = Actions(AndroidDevice(this)).run("phone_status", JsonObject(emptyMap())); runOnUiThread { say(out.text) } }
         }
 
-        label("Wake word test: \"${WakeWordEngine.PHRASE}\"").textSize = 18f
+        label("Wake word test").textSize = 18f
+        label("Say \"${WakeWordEngine.PHRASE}\": stop and pause pause the music, play resumes it, next and previous change the track. " +
+            "A short beep confirms; a low tone means the player did not react. While an assistant uses the microphone, listening waits.").textSize = 14f
         button("5. Allow microphone") {
             if (checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED) say("The microphone is already allowed.")
             else requestPermissions(arrayOf(Manifest.permission.RECORD_AUDIO), 2)
         }
-        button("Start listening") { WakeWordService.start(this, "app button"); say("Listening started; close this screen and play music.") }
+        button("Start listening") { WakeWordService.start(this, "app button"); say("Listening started; close this screen and play music. It stops after 10 minutes with nothing playing.") }
         button("Stop listening") { WakeWordService.stop(this); say("Listening stopped.") }
         val source = button("") {}
         fun showSource() { source.text = "Microphone source: ${settings.wakeSource} (tap to switch)" }
@@ -81,10 +83,14 @@ class MainActivity : Activity() {
             showThreshold(); say("Applies the next time listening starts.")
         }
         showThreshold()
-        val openClaude = button("") {}
-        fun showOpenClaude() { openClaude.text = "After the word, open Claude: ${if (settings.wakeOpenClaude) "on" else "off"} (tap to switch)" }
-        openClaude.setOnClickListener { settings.wakeOpenClaude = !settings.wakeOpenClaude; showOpenClaude() }
-        showOpenClaude()
+        val tone = button("") {}
+        fun showTone() { tone.text = "Confirmation tone: ${if (settings.wakeTone) "on" else "off"} (tap to switch)" }
+        tone.setOnClickListener { settings.wakeTone = !settings.wakeTone; showTone() }
+        showTone()
+        val handBack = button("") {}
+        fun showHandBack() { handBack.text = "After stop or pause, open: ${settings.wakeHandBack.label} (tap to change)" }
+        handBack.setOnClickListener { settings.wakeHandBack = settings.wakeHandBack.next(); showHandBack() }
+        showHandBack()
         val afterPlay = button("") {}
         fun showAfterPlay() { afterPlay.text = "Offer listening after phone_play: ${if (settings.wakeAfterPlay) "on" else "off"} (tap to switch)" }
         afterPlay.setOnClickListener { settings.wakeAfterPlay = !settings.wakeAfterPlay; showAfterPlay() }

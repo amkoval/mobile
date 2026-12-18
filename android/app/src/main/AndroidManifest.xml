@@ -8,7 +8,7 @@
     <!-- Lets the app open YouTube or the dialer while it is in the background. -->
     <uses-permission android:name="android.permission.SYSTEM_ALERT_WINDOW" />
     <uses-permission android:name="android.permission.REQUEST_IGNORE_BATTERY_OPTIMIZATIONS" />
-    <!-- Wake word test ("Hey Hub, stop"): the microphone, in a foreground service while music plays. -->
+    <!-- Wake word test ("Hey Hub, stop / pause / play / next / previous"): the microphone, in a foreground service while music plays. -->
     <uses-permission android:name="android.permission.RECORD_AUDIO" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MICROPHONE" />

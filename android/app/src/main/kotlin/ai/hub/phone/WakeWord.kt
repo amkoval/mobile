@@ -1,6 +1,7 @@
 package ai.hub.phone
 
 import android.content.Context
+import ai.hub.phone.core.WakeWords
 import com.k2fsa.sherpa.onnx.FeatureConfig
 import com.k2fsa.sherpa.onnx.KeywordSpotter
 import com.k2fsa.sherpa.onnx.KeywordSpotterConfig
@@ -12,8 +13,9 @@ import java.util.Date
 import java.util.Locale
 
 /**
- * "Hey Hub, stop" with sherpa-onnx keyword spotting (English gigaspeech zipformer, about 5 MB).
- * The keyword is in assets/kws/keywords.txt, written in the model's word pieces.
+ * "Hey Hub, stop / pause / play / next / previous" with sherpa-onnx keyword spotting (English gigaspeech
+ * zipformer, about 5 MB). The keywords are in assets/kws/keywords.txt, written in the model's word pieces;
+ * [accept] returns the name after `@`, such as HEY_HUB_STOP, which [WakeWords] maps to a media command.
  */
 class WakeWordEngine(context: Context, threshold: Float) {
     private val spotter = KeywordSpotter(
@@ -58,7 +60,7 @@ class WakeWordEngine(context: Context, threshold: Float) {
 
     companion object {
         const val SAMPLE_RATE = 16_000
-        const val PHRASE = "Hey Hub, stop"
+        const val PHRASE = WakeWords.PHRASES
     }
 }
 
