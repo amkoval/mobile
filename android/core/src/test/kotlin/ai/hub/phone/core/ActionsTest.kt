@@ -100,6 +100,43 @@ class ActionsTest {
         )
     }
 
+    private fun song(title: String, playing: Boolean = true) = MediaSession("com.google.android.apps.youtube.music", title, "Artist", playing)
+
+    @Test fun pauseIsConfirmedByThePlayer() {
+        device.sessionSteps = listOf(listOf(song("One")), listOf(song("One")), listOf(song("One", playing = false)))
+        val out = actions.run("phone_media", args("command" to "pause"))
+        assertTrue(out.ok, out.text)
+        assertEquals("Paused \"One - Artist\" in YouTube Music.", out.text)
+        assertEquals(JsonPrimitive(true), out.data!!["confirmed"])
+        assertEquals(JsonPrimitive(false), out.data!!["playing"])
+    }
+
+    @Test fun pauseThatDoesNotTakeIsAFailure() {
+        device.sessionSteps = listOf(listOf(song("One")))
+        val out = actions.run("phone_media", args("command" to "pause"))
+        assertFalse(out.ok, out.text)
+        assertTrue(out.text.contains("still plays"), out.text)
+    }
+
+    @Test fun nextWaitsForANewTitle() {
+        device.sessionSteps = listOf(listOf(song("One")), listOf(song("One")), listOf(song("Two")))
+        val out = actions.run("phone_media", args("command" to "next"))
+        assertTrue(out.ok, out.text)
+        assertEquals("Playing now: \"Two - Artist\" in YouTube Music.", out.text)
+    }
+
+    @Test fun playThatDoesNotStartIsAFailure() {
+        device.sessionSteps = listOf(listOf(song("One", playing = false)))
+        assertFalse(actions.run("phone_media", args("command" to "play")).ok)
+    }
+
+    @Test fun mediaWithoutNotificationAccessIsNotChecked() {
+        device.sessionSteps = listOf(null)
+        val out = actions.run("phone_media", args("command" to "pause"))
+        assertTrue(out.ok, out.text)
+        assertTrue(out.text.contains("Not checked"), out.text)
+    }
+
     @Test fun mediaVolumeAndStatus() {
         assertTrue(actions.run("phone_media", args("command" to "next")).ok)
         assertFalse(actions.run("phone_media", args("command" to "explode")).ok)

@@ -19,6 +19,8 @@ class Actions(
     private val device: Device,
     /** How long phone_play waits for the player to report playback. */
     private val confirmMs: Long = 6_000,
+    /** How long phone_media waits for the player to report the new state. */
+    private val mediaConfirmMs: Long = 2_000,
     private val sleep: (Long) -> Unit = { Thread.sleep(it) },
 ) {
     fun run(tool: String, args: JsonObject): Outcome =
@@ -125,9 +127,55 @@ class Actions(
         )
     }
 
+    /**
+     * Sends the media key, then waits until the player's own playback state shows the result, so the reply says
+     * what the phone does ("Paused ...") rather than that a key was sent. A pause or stop that the player does not
+     * report within [mediaConfirmMs] is a failure, so the assistant does not tell the user the music stopped.
+     */
     private fun media(command: MediaCommand): Outcome {
+        val before = device.mediaSessions()
+        val wasPlaying = before?.firstOrNull { it.playing }
         device.mediaKey(command)
-        return Outcome(true, "Sent ${command.wire} to the media player.", buildJsonObject { put("command", command.wire) })
+        if (before == null) {
+            return Outcome(true, "Sent ${command.wire} to the media player. Not checked: allow notification access in the AI Hub app.", buildJsonObject {
+                put("command", command.wire); put("playing", JsonNull); put("confirmed", JsonNull)
+            })
+        }
+        val wantsStopped = command == MediaCommand.PAUSE || command == MediaCommand.STOP ||
+            (command == MediaCommand.PLAY_PAUSE && wasPlaying != null)
+        var waited = 0L
+        while (true) {
+            val sessions = device.mediaSessions() ?: emptyList()
+            val playing = sessions.firstOrNull { it.playing }
+            val done = when {
+                wantsStopped -> playing == null
+                command == MediaCommand.NEXT || command == MediaCommand.PREVIOUS ->
+                    playing != null && (wasPlaying == null || playing.title != wasPlaying.title || playing.packageName != wasPlaying.packageName)
+                else -> playing != null
+            }
+            if (done || waited >= mediaConfirmMs) return mediaOutcome(command, wantsStopped, wasPlaying, playing, done, waited)
+            sleep(MEDIA_STEP_MS)
+            waited += MEDIA_STEP_MS
+        }
+    }
+
+    private fun mediaOutcome(command: MediaCommand, wantsStopped: Boolean, was: MediaSession?, now: MediaSession?, done: Boolean, waitedMs: Long): Outcome {
+        val text = when {
+            wantsStopped && done -> if (was != null) "Paused ${describe(was)}." else "Nothing is playing now."
+            wantsStopped -> "Sent ${command.wire}, but ${describe(now!!)} still plays after ${mediaConfirmMs / 1000} s."
+            done -> "Playing now: ${describe(now!!)}."
+            command == MediaCommand.NEXT || command == MediaCommand.PREVIOUS ->
+                if (now == null) "Sent ${command.wire}, but nothing is playing." else "Sent ${command.wire}; still playing ${describe(now)}."
+            else -> "Sent ${command.wire}, but nothing plays after ${mediaConfirmMs / 1000} s: the phone may be locked, or the player needs a tap."
+        }
+        val ok = done || !(wantsStopped || command == MediaCommand.PLAY)
+        return Outcome(ok, text, buildJsonObject {
+            put("command", command.wire)
+            put("playing", now != null)
+            put("confirmed", done)
+            put("waited_ms", waitedMs)
+            if (now != null) sessionJson(now) else if (was != null && wantsStopped) sessionJson(was.copy(playing = false))
+        })
     }
 
     private fun volume(percent: Double): Outcome {
@@ -211,6 +259,7 @@ class Actions(
 
     companion object {
         private const val STEP_MS = 500L
+        private const val MEDIA_STEP_MS = 100L
         /** When phone_play presses play on a paused player: 2.5 s, or half the wait if that is shorter. */
         fun nudgeAfterMs(confirmMs: Long): Long = minOf(2_500L, confirmMs / 2)
         private const val MAX_LISTED = 10
