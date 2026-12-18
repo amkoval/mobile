@@ -58,6 +58,42 @@ class MainActivity : Activity() {
         button("Test: show status") {
             thread { val out = Actions(AndroidDevice(this)).run("phone_status", JsonObject(emptyMap())); runOnUiThread { say(out.text) } }
         }
+
+        label("Wake word test: \"${WakeWordEngine.PHRASE}\"").textSize = 18f
+        button("5. Allow microphone") {
+            if (checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED) say("The microphone is already allowed.")
+            else requestPermissions(arrayOf(Manifest.permission.RECORD_AUDIO), 2)
+        }
+        button("Start listening") { WakeWordService.start(this, "app button"); say("Listening started; close this screen and play music.") }
+        button("Stop listening") { WakeWordService.stop(this); say("Listening stopped.") }
+        val source = button("") {}
+        fun showSource() { source.text = "Microphone source: ${settings.wakeSource} (tap to switch)" }
+        source.setOnClickListener {
+            settings.wakeSource = if (settings.wakeSource == "VOICE_RECOGNITION") "VOICE_COMMUNICATION" else "VOICE_RECOGNITION"
+            showSource(); say("Applies the next time listening starts.")
+        }
+        showSource()
+        val threshold = button("") {}
+        fun showThreshold() { threshold.text = "Threshold: ${settings.wakeThreshold} (lower hears more; tap to change)" }
+        threshold.setOnClickListener {
+            val steps = listOf(0.15f, 0.2f, 0.25f, 0.3f, 0.4f)
+            settings.wakeThreshold = steps[(steps.indexOf(settings.wakeThreshold) + 1) % steps.size]
+            showThreshold(); say("Applies the next time listening starts.")
+        }
+        showThreshold()
+        val openClaude = button("") {}
+        fun showOpenClaude() { openClaude.text = "After the word, open Claude: ${if (settings.wakeOpenClaude) "on" else "off"} (tap to switch)" }
+        openClaude.setOnClickListener { settings.wakeOpenClaude = !settings.wakeOpenClaude; showOpenClaude() }
+        showOpenClaude()
+        val afterPlay = button("") {}
+        fun showAfterPlay() { afterPlay.text = "Offer listening after phone_play: ${if (settings.wakeAfterPlay) "on" else "off"} (tap to switch)" }
+        afterPlay.setOnClickListener { settings.wakeAfterPlay = !settings.wakeAfterPlay; showAfterPlay() }
+        showAfterPlay()
+        button("Show test log") { say(WakeLog.read(this).lines().takeLast(60).reversed().joinToString("\n").ifBlank { "The test log is empty." }) }
+        button("Share test log") {
+            startActivity(Intent.createChooser(Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, WakeLog.read(this)), "Share the wake word test log"))
+        }
+        button("Clear test log") { WakeLog.clear(this); say("Test log cleared.") }
         status = TextView(this).apply { textSize = 14f; setPadding(0, pad, 0, 0) }.also(column::addView)
 
         setContentView(ScrollView(this).apply { addView(column, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT)) })
@@ -137,6 +173,7 @@ class MainActivity : Activity() {
             "Display over other apps: ${ok(AndroidSettings.canDrawOverlays(this))}",
             "Battery unrestricted: ${ok(power.isIgnoringBatteryOptimizations(packageName))}",
             "Notification access (playback check): ${ok(AndroidDevice(this).mediaSessions() != null)}",
+            "Microphone (wake word test): ${ok(perm(Manifest.permission.RECORD_AUDIO))}",
             settings.lastStatus.takeIf { it.isNotEmpty() }?.let { "Last command: $it" } ?: "",
         )
         status.text = lines.filter { it.isNotEmpty() }.joinToString("\n")

@@ -32,9 +32,15 @@ class HubApp : Application() {
                 description = "Messages from AI Hub, such as a finished task or a reminder"
             },
         )
+        nm.createNotificationChannel(
+            NotificationChannel(WAKE, "AI Hub wake word", NotificationManager.IMPORTANCE_LOW).apply {
+                description = "Shows while AI Hub listens for \"Hey Hub, stop\""
+            },
+        )
     }
 
     companion object {
+        const val WAKE = "wake"
         const val CHANNEL = "commands"
         const val NOTICES = "notices"
     }

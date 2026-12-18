@@ -24,6 +24,8 @@ jobs:
           distribution: temurin
           java-version: 21
       - uses: gradle/actions/setup-gradle@e8fca55a592a1b6a1217db26eec54c8faaf5aceb # v6.5.0
+      - name: Fetch the wake-word engine and model
+        run: bash scripts/fetch-wake-word.sh
       - name: Test and build
         run: ./gradlew --no-daemon :core:test :app:assembleRelease
       - run: cp app/build/outputs/apk/release/app-release.apk "$RUNNER_TEMP/ai-hub-phone.apk"

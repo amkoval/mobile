@@ -21,7 +21,14 @@ android {
         buildConfigField("String", "FIREBASE_APP_ID", quoted("appId"))
         buildConfigField("String", "FIREBASE_API_KEY", quoted("apiKey"))
         buildConfigField("String", "FIREBASE_SENDER_ID", quoted("senderId"))
+        // The wake-word engine's native code: the phone is 64-bit ARM; the other ABIs would add ~30 MB.
+        ndk { abiFilters += listOf("arm64-v8a") }
     }
+
+    // Model files of the wake-word engine, fetched by scripts/fetch-wake-word.sh (not in Git).
+    sourceSets["main"].assets.srcDir("build/kws-assets")
+    // ONNX models are already compact; storing them uncompressed lets the engine read them directly.
+    androidResources { noCompress += listOf("onnx") }
 
     buildFeatures { buildConfig = true }
 
@@ -52,4 +59,6 @@ dependencies {
     implementation(project(":core"))
     implementation(platform("com.google.firebase:firebase-bom:35.3.0"))
     implementation("com.google.firebase:firebase-messaging")
+    // sherpa-onnx keyword spotting (Apache 2.0), fetched by scripts/fetch-wake-word.sh.
+    implementation(files("libs/sherpa-onnx.aar"))
 }

@@ -8,6 +8,10 @@
     <!-- Lets the app open YouTube or the dialer while it is in the background. -->
     <uses-permission android:name="android.permission.SYSTEM_ALERT_WINDOW" />
     <uses-permission android:name="android.permission.REQUEST_IGNORE_BATTERY_OPTIMIZATIONS" />
+    <!-- Wake word test ("Hey Hub, stop"): the microphone, in a foreground service while music plays. -->
+    <uses-permission android:name="android.permission.RECORD_AUDIO" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MICROPHONE" />
 
     <uses-feature android:name="android.hardware.telephony" android:required="false" />
 
@@ -47,6 +51,10 @@
             </intent-filter>
         </service>
 
+        <service
+            android:name=".WakeWordService"
+            android:exported="false"
+            android:foregroundServiceType="microphone" />
         <service
             android:name=".HubMessagingService"
             android:exported="false">

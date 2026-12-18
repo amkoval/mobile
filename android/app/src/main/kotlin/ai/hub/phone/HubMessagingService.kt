@@ -32,6 +32,11 @@ class HubMessagingService : FirebaseMessagingService() {
                 // A visible notice keeps FCM from demoting the app's high-priority pushes.
                 show(command.id, outcome.text)
                 settings.lastStatus = "${command.tool}: ${outcome.text}"
+                if (command.tool == "phone_play" && outcome.ok && settings.wakeAfterPlay &&
+                    checkSelfPermission(android.Manifest.permission.RECORD_AUDIO) == android.content.pm.PackageManager.PERMISSION_GRANTED
+                ) {
+                    WakeWordService.offer(this)
+                }
                 try {
                     HubClient(pairing).postResult(command.id, outcome)
                 } catch (e: Exception) {
