@@ -3,6 +3,8 @@ package ai.hub.phone
 import android.content.Context
 import ai.hub.phone.core.HandBack
 import ai.hub.phone.core.Pairing
+import ai.hub.phone.core.Playlist
+import ai.hub.phone.core.Playlists
 
 /** Hub URL and phone key, in the app's private storage. */
 class Settings(context: Context) {
@@ -17,6 +19,11 @@ class Settings(context: Context) {
         set(value) {
             prefs.edit().putString("hub_url", value?.hubUrl).putString("phone_key", value?.key).apply()
         }
+
+    /** The user's playlists, by the names they are asked for. */
+    var playlists: List<Playlist>
+        get() = Playlists.fromJson(prefs.getString("playlists", null) ?: "[]")
+        set(value) = prefs.edit().putString("playlists", Playlists.toJson(value)).apply()
 
     var lastStatus: String
         get() = prefs.getString("last_status", "") ?: ""

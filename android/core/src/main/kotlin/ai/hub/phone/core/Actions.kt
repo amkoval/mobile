@@ -11,7 +11,7 @@ import kotlinx.serialization.json.doubleOrNull
 import kotlinx.serialization.json.put
 
 /**
- * The phone tools of the hub connector (phone_call, phone_contacts, phone_play, phone_media, phone_volume,
+ * The phone tools of the hub connector (phone_call, phone_contacts, phone_play, phone_playlists, phone_media, phone_volume,
  * phone_status), with the same arguments as its src/phone/gateway.ts. The hub validated the
  * arguments already; they are checked again here.
  */
@@ -28,7 +28,8 @@ class Actions(
             when (tool) {
                 "phone_call" -> call(args.string("number"), args.string("contact"))
                 "phone_contacts" -> contacts(args.string("query"))
-                "phone_play" -> play(args.string("url"), args.string("query"), PlayApp.parse(args.string("app")))
+                "phone_play" -> args.string("playlist")?.takeIf { it.isNotBlank() }?.let(::playPlaylist) ?: play(args.string("url"), args.string("query"), PlayApp.parse(args.string("app")))
+                "phone_playlists" -> playlists()
                 "phone_media" -> media(MediaCommand.parse(args.string("command")))
                 "phone_volume" -> volume(args.number("percent") ?: throw ActionError("Give the volume in percent."))
                 "phone_status" -> status()
@@ -99,6 +100,34 @@ class Actions(
             put("number", number)
             put("contact", who?.name?.let(::JsonPrimitive) ?: JsonNull)
             put("label", who?.label?.let(::JsonPrimitive) ?: JsonNull)
+        })
+    }
+
+    private fun names(lists: List<Playlist>) = lists.take(MAX_PLAYLISTS).joinToString(", ") { it.name }
+
+    private fun playlists(): Outcome {
+        val saved = device.playlists()
+        return Outcome(true, if (saved.isEmpty()) NO_PLAYLISTS else "Saved playlists: ${names(saved)}.", buildJsonObject {
+            put("playlists", JsonArray(saved.take(MAX_PLAYLISTS).map { JsonPrimitive(it.name) }))
+        })
+    }
+
+    /** Starts one of the user's saved playlists, from its first song. */
+    private fun playPlaylist(spoken: String): Outcome {
+        val saved = device.playlists()
+        if (saved.isEmpty()) throw ActionError(NO_PLAYLISTS)
+        val found = Playlists.find(saved, spoken)
+        if (found.isEmpty()) throw ActionError("No saved playlist matches \"$spoken\". Saved playlists: ${names(saved)}.")
+        val list = found.singleOrNull() ?: throw ActionError("Which playlist: ${names(found)}? Nothing was started; ask and call again with one name.")
+        val first = device.playlistInfo(list.id)?.first ?: list.first
+        val url = list.playUrl(first)
+        val before = playingTitle(list.app.packageName)
+        device.openUrl(url, list.app.packageName)
+        val check = confirmPlayback(list.app.packageName, before)
+        // YouTube shows nothing about a private playlist, so the player got no song to start with.
+        val hint = if (check.playing == false && first == null) " If the playlist is private, set it to Unlisted in YouTube so it can start by itself." else ""
+        return Outcome(true, "Started the playlist \"${list.name}\".${check.text}$hint", buildJsonObject {
+            put("playlist", list.name); put("url", url); put("app", list.app.wire); check.put(this)
         })
     }
 
@@ -263,6 +292,8 @@ class Actions(
         /** When phone_play presses play on a paused player: 2.5 s, or half the wait if that is shorter. */
         fun nudgeAfterMs(confirmMs: Long): Long = minOf(2_500L, confirmMs / 2)
         private const val MAX_LISTED = 10
+        private const val MAX_PLAYLISTS = 50
+        private const val NO_PLAYLISTS = "No playlists are saved yet. In YouTube or YouTube Music, open the playlist, tap Share and choose AI Hub."
         private val PHONE_NUMBER = Regex("^\\+?[0-9*#]{3,20}$")
         fun digits(number: String): String = number.replace(Regex("[\\s().-]"), "")
         fun appName(packageName: String): String =

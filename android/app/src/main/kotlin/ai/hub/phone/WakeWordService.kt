@@ -470,6 +470,12 @@ class WakeWordService : Service() {
             context.startService(Intent(context, WakeWordService::class.java).setAction(ACTION_STOP))
         }
 
+        /** Offers listening once music was started, when the user wants that and the microphone is allowed. */
+        fun offerAfterPlay(context: Context) {
+            val allowed = context.checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED
+            if (allowed && Settings(context).wakeAfterPlay && !WakeState.now.listening) offer(context)
+        }
+
         /** After phone_play: a notification whose tap starts listening (a tap lets Android open the microphone). */
         fun offer(context: Context) {
             val tap = Intent(context, WakeWordService::class.java).setAction(ACTION_START).putExtra(EXTRA_VIA, "notification tap")

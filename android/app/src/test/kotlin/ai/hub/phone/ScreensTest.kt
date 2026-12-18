@@ -2,14 +2,19 @@ package ai.hub.phone
 
 import android.Manifest
 import android.app.Activity
+import android.app.AlertDialog
 import android.app.Application
+import android.content.Intent
 import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.os.Looper
 import android.view.View
 import android.view.ViewGroup
+import android.widget.EditText
 import android.widget.TextView
 import ai.hub.phone.core.Pairing
+import ai.hub.phone.core.PlayApp
+import ai.hub.phone.core.Playlist
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -22,6 +27,7 @@ import org.robolectric.RuntimeEnvironment
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
+import org.robolectric.shadows.ShadowAlertDialog
 import java.io.File
 
 /** Opens each screen, checks what it shows and saves a picture of it to build/screenshots. */
@@ -77,10 +83,11 @@ class ScreensTest {
         val main = home.all().filterIsInstance<ListenButton>().single()
         assertEquals("Start listening", main.contentDescription)
         val others = home.all().filter { it.isClickable && it !is ListenButton }
-        assertEquals(4, others.size)
+        assertEquals(5, others.size)
         assertTrue(others.all { it.width * it.height < main.width * main.height })
-        val check = others.single { (it as? TextView)?.text == "Check phone status" }
-        assertTrue(check.width > home.window.decorView.width * 0.8)
+        val row = others.filter { (it as? TextView)?.text in listOf("My playlists", "Phone status") }
+        assertEquals(2, row.size)
+        assertTrue(row.sumOf { it.width } > home.window.decorView.width * 0.8)
         assertTrue(home.texts().containsAll(listOf("Permissions", "Configuration", "Logs")))
         assertFalse(home.texts().any { it == "Microphone" || it == "Hub URL" || it == "Share" })
     }
@@ -126,6 +133,30 @@ class ScreensTest {
         val logs = screen(LogsActivity::class.java, "logs")
         assertTrue(logs.texts().containsAll(listOf("Refresh", "Share", "Clear")))
         assertTrue(logs.texts().any { "HEARD" in it })
+    }
+
+    @Test
+    fun playlistsShowWhatIsSaved() {
+        Settings(app).playlists = listOf(
+            Playlist("Workout", "PLworkout", PlayApp.YOUTUBE_MUSIC),
+            Playlist("Evening jazz", "PLjazz", PlayApp.YOUTUBE),
+        )
+        val shown = screen(PlaylistsActivity::class.java, "playlists")
+        assertTrue(shown.texts().containsAll(listOf("Workout", "Evening jazz", "Add by link")))
+        val described = shown.all().mapNotNull { it.contentDescription?.toString() }
+        assertTrue(described.containsAll(listOf("Play Workout in YouTube Music", "Remove Evening jazz")))
+    }
+
+    @Test
+    fun aSharedPlaylistIsSavedOnlyAfterTheUserConfirms() {
+        val share = Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, "https://music.youtube.com/playlist?list=PLshared&si=x")
+        Robolectric.buildActivity(PlaylistsActivity::class.java, share).setup()
+        val dialog = ShadowAlertDialog.getLatestAlertDialog()
+        assertTrue(Settings(app).playlists.isEmpty())
+        views(dialog.window!!.decorView).filterIsInstance<EditText>().single().setText("Gym")
+        dialog.getButton(AlertDialog.BUTTON_POSITIVE).performClick()
+        shadowOf(Looper.getMainLooper()).idle()
+        assertEquals(listOf("Gym" to PlayApp.YOUTUBE_MUSIC), Settings(app).playlists.map { it.name to it.app })
     }
 
     @Test

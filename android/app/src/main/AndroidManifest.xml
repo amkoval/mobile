@@ -34,6 +34,17 @@
         </activity>
         <activity android:name=".PermissionsActivity" android:exported="false" />
         <activity android:name=".LogsActivity" android:exported="false" />
+        <!-- Share a playlist from YouTube or YouTube Music to save it; the screen asks before it saves. -->
+        <activity
+            android:name=".PlaylistsActivity"
+            android:exported="true"
+            android:launchMode="singleTop">
+            <intent-filter android:label="Save playlist">
+                <action android:name="android.intent.action.SEND" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <data android:mimeType="text/plain" />
+            </intent-filter>
+        </activity>
         <activity
             android:name=".ConfigActivity"
             android:exported="true"

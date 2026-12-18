@@ -63,4 +63,8 @@ interface Device {
     fun battery(): Battery
     /** The active media sessions, or null when the app has no notification access and cannot see them. */
     fun mediaSessions(): List<MediaSession>?
+    /** The playlists the user saved in the app. */
+    fun playlists(): List<Playlist> = emptyList()
+    /** Title and first video of a playlist from YouTube; null when it does not say (private, or offline). */
+    fun playlistInfo(id: String): PlaylistInfo? = null
 }

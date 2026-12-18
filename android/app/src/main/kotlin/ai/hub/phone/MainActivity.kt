@@ -16,7 +16,7 @@ import ai.hub.phone.core.Actions
 import kotlinx.serialization.json.JsonObject
 import kotlin.concurrent.thread
 
-/** Home: the large listening switch, the phone check, and the ways to permissions, configuration and logs. */
+/** Home: the large listening switch, the playlists, the phone check, and the ways to permissions, configuration and logs. */
 class MainActivity : Activity() {
     private lateinit var listen: ListenButton
     private lateinit var headline: TextView
@@ -49,7 +49,14 @@ class MainActivity : Activity() {
         result = text("", 14f, Palette.text).apply { background = rounded(Palette.card, 16, Palette.line); setPadding(dp(16), dp(12), dp(16), dp(12)); visibility = View.GONE }
         column.addView(result)
         column.gap(12)
-        column.addView(action("Check phone status", primary = false) { checkPhone() }.apply { minHeight = dp(60) })
+        val actions = LinearLayout(this)
+        fun add(name: String, primary: Boolean, onClick: () -> Unit) = actions.addView(
+            action(name, primary, onClick).apply { minHeight = dp(60) },
+            LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f).apply { if (actions.childCount > 0) marginStart = dp(10) },
+        )
+        add("My playlists", true) { open(PlaylistsActivity::class.java) }
+        add("Phone status", false) { checkPhone() }
+        column.addView(actions)
         column.gap(12)
 
         val tiles = LinearLayout(this)

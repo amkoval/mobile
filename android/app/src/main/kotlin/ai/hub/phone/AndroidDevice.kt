@@ -20,7 +20,12 @@ import ai.hub.phone.core.Contact
 import ai.hub.phone.core.Device
 import ai.hub.phone.core.MediaCommand
 import ai.hub.phone.core.MediaSession
+import ai.hub.phone.core.Playlist
+import ai.hub.phone.core.PlaylistInfo
+import ai.hub.phone.core.Playlists
 import ai.hub.phone.core.Volume
+import java.net.HttpURLConnection
+import java.net.URL
 
 /** The actions on Android itself: no Termux, Tasker or root needed. */
 class AndroidDevice(private val context: Context) : Device {
@@ -139,6 +144,21 @@ class AndroidDevice(private val context: Context) : Device {
                 playing = c.playbackState?.state == PlaybackState.STATE_PLAYING,
             )
         }
+    }
+
+    override fun playlists(): List<Playlist> = Settings(context).playlists
+
+    override fun playlistInfo(id: String): PlaylistInfo? = try {
+        val connection = URL("https://www.youtube.com/feeds/videos.xml?playlist_id=" + Uri.encode(id)).openConnection() as HttpURLConnection
+        connection.connectTimeout = 3_000
+        connection.readTimeout = 3_000
+        try {
+            if (connection.responseCode == 200) Playlists.parseFeed(connection.inputStream.bufferedReader().use { it.readText() }) else null
+        } finally {
+            connection.disconnect()
+        }
+    } catch (e: java.io.IOException) {
+        null
     }
 
     private fun start(intent: Intent) {
