@@ -19,7 +19,7 @@ Claude / ChatGPT ──https──► hub connector (Vercel) ──FCM push─�
 
 1. Download `ai-hub-phone.apk` from the [android-latest release](https://github.com/amkoval/mobile/releases/tag/android-latest) on the phone and install it (allow installing from the browser once). Later builds install over it.
 2. Open **AI Hub**, enter the hub URL and the phone key (or open an `aihub://pair?url=…&key=…` link), tap **Connect to the hub**.
-3. Tap the three permission buttons: calls, contacts and notifications; display over other apps (needed to open YouTube or the dialer from the background); battery not optimized.
+3. Tap the three permission buttons: calls, contacts and notifications; display over other apps (needed to open YouTube or the dialer from the background); battery not optimized. A green ✓ marks each permission that is already granted.
 4. Ask Claude "check my phone" (`phone_status`).
 
 ### Build and test

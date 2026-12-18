@@ -4,11 +4,17 @@ import android.Manifest
 import android.app.Activity
 import android.content.Intent
 import android.content.pm.PackageManager
+import android.graphics.Color
+import android.graphics.Typeface
 import android.net.Uri
 import android.os.Bundle
 import android.os.PowerManager
 import android.provider.Settings as AndroidSettings
 import android.text.InputType
+import android.text.SpannableStringBuilder
+import android.text.Spanned
+import android.text.style.ForegroundColorSpan
+import android.text.style.StyleSpan
 import android.view.ViewGroup.LayoutParams.MATCH_PARENT
 import android.view.ViewGroup.LayoutParams.WRAP_CONTENT
 import android.widget.Button
@@ -31,6 +37,9 @@ class MainActivity : Activity() {
     private lateinit var key: EditText
     private lateinit var status: TextView
 
+    /** Redraws the label of each permission button, with a green check mark on what is already granted. */
+    private val permissionLabels = mutableListOf<() -> Unit>()
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         settings = Settings(this)
@@ -39,20 +48,32 @@ class MainActivity : Activity() {
         fun label(text: String) = TextView(this).apply { this.text = text; textSize = 16f }.also(column::addView)
         fun button(text: String, onClick: () -> Unit) = Button(this).apply { this.text = text; setOnClickListener { onClick() } }.also(column::addView)
 
+        /** A button for one or more permissions; [items] names each with whether it is granted now. */
+        fun permissionButton(prefix: String, items: () -> List<Pair<String, Boolean>>, onClick: () -> Unit) {
+            val button = button("", onClick)
+            permissionLabels += { items().let { button.text = marked(prefix, it); button.contentDescription = described(prefix, it) } }
+        }
+
         label("AI Hub phone").textSize = 22f
         label("Hub URL")
         url = EditText(this).apply { hint = "https://….vercel.app"; inputType = InputType.TYPE_TEXT_VARIATION_URI; setSingleLine() }.also(column::addView)
         label("Phone key")
         key = EditText(this).apply { inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_PASSWORD; setSingleLine() }.also(column::addView)
         button("Connect to the hub") { connect() }
-        button("1. Allow calls, contacts, notifications") { askPermissions() }
-        button("2. Allow display over other apps") {
+        permissionButton("1. Allow ", {
+            buildList {
+                add("calls" to granted(Manifest.permission.CALL_PHONE))
+                add("contacts" to granted(Manifest.permission.READ_CONTACTS))
+                if (android.os.Build.VERSION.SDK_INT >= 33) add("notifications" to granted(Manifest.permission.POST_NOTIFICATIONS))
+            }
+        }) { askPermissions() }
+        permissionButton("2. ", { listOf("Allow display over other apps" to AndroidSettings.canDrawOverlays(this)) }) {
             startActivity(Intent(AndroidSettings.ACTION_MANAGE_OVERLAY_PERMISSION, Uri.parse("package:$packageName")))
         }
-        button("3. Battery: don't optimize") {
+        permissionButton("3. ", { listOf("Battery: don't optimize" to batteryUnrestricted()) }) {
             startActivity(Intent(AndroidSettings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS, Uri.parse("package:$packageName")))
         }
-        button("4. Allow notification access (playback check)") {
+        permissionButton("4. ", { listOf("Allow notification access (playback check)" to notificationAccess()) }) {
             startActivity(Intent(AndroidSettings.ACTION_NOTIFICATION_LISTENER_SETTINGS))
         }
         button("Test: show status") {
@@ -62,8 +83,8 @@ class MainActivity : Activity() {
         label("Wake word test").textSize = 18f
         label("Say \"${WakeWordEngine.PHRASE}\": stop and pause pause the music, play resumes it, next and previous change the track. " +
             "A short beep confirms; a low tone means the player did not react. While an assistant uses the microphone, listening waits.").textSize = 14f
-        button("5. Allow microphone") {
-            if (checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED) say("The microphone is already allowed.")
+        permissionButton("5. ", { listOf("Allow microphone" to granted(Manifest.permission.RECORD_AUDIO)) }) {
+            if (granted(Manifest.permission.RECORD_AUDIO)) say("The microphone is already allowed.")
             else requestPermissions(arrayOf(Manifest.permission.RECORD_AUDIO), 2)
         }
         button("Start listening") { WakeWordService.start(this, "app button"); say("Listening started; close this screen and play music. It stops after 10 minutes with nothing playing.") }
@@ -159,7 +180,7 @@ class MainActivity : Activity() {
             add(Manifest.permission.CALL_PHONE)
             add(Manifest.permission.READ_CONTACTS)
             if (android.os.Build.VERSION.SDK_INT >= 33) add(Manifest.permission.POST_NOTIFICATIONS)
-        }.filter { checkSelfPermission(it) != PackageManager.PERMISSION_GRANTED }
+        }.filterNot(::granted)
         if (wanted.isEmpty()) say("Those are already allowed.") else requestPermissions(wanted.toTypedArray(), 1)
     }
 
@@ -168,18 +189,41 @@ class MainActivity : Activity() {
         refresh()
     }
 
+    private fun granted(permission: String) = checkSelfPermission(permission) == PackageManager.PERMISSION_GRANTED
+
+    private fun batteryUnrestricted() = getSystemService(PowerManager::class.java).isIgnoringBatteryOptimizations(packageName)
+
+    private fun notificationAccess() = AndroidDevice(this).mediaSessions() != null
+
+    private fun marked(prefix: String, items: List<Pair<String, Boolean>>): CharSequence = SpannableStringBuilder(prefix).apply {
+        items.forEachIndexed { i, (name, granted) ->
+            if (i > 0) append(", ")
+            append(name)
+            if (granted) {
+                append("\u00A0")
+                val start = length
+                append("\u2713")
+                setSpan(ForegroundColorSpan(GRANTED_GREEN), start, length, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+                setSpan(StyleSpan(Typeface.BOLD), start, length, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+            }
+        }
+    }
+
+    /** The same for a screen reader, which may not read the check mark. */
+    private fun described(prefix: String, items: List<Pair<String, Boolean>>) =
+        prefix + items.joinToString { (name, granted) -> if (granted) "$name (already allowed)" else name }
+
     private fun refresh() {
+        permissionLabels.forEach { it() }
         val ok = { granted: Boolean -> if (granted) "yes" else "NO" }
-        val perm = { p: String -> checkSelfPermission(p) == PackageManager.PERMISSION_GRANTED }
-        val power = getSystemService(PowerManager::class.java)
         val lines = listOf(
             "Paired: ${ok(settings.pairing != null)}",
-            "Calls: ${ok(perm(Manifest.permission.CALL_PHONE))}, contacts: ${ok(perm(Manifest.permission.READ_CONTACTS))}" +
-                if (android.os.Build.VERSION.SDK_INT >= 33) ", notifications: ${ok(perm(Manifest.permission.POST_NOTIFICATIONS))}" else "",
+            "Calls: ${ok(granted(Manifest.permission.CALL_PHONE))}, contacts: ${ok(granted(Manifest.permission.READ_CONTACTS))}" +
+                if (android.os.Build.VERSION.SDK_INT >= 33) ", notifications: ${ok(granted(Manifest.permission.POST_NOTIFICATIONS))}" else "",
             "Display over other apps: ${ok(AndroidSettings.canDrawOverlays(this))}",
-            "Battery unrestricted: ${ok(power.isIgnoringBatteryOptimizations(packageName))}",
-            "Notification access (playback check): ${ok(AndroidDevice(this).mediaSessions() != null)}",
-            "Microphone (wake word test): ${ok(perm(Manifest.permission.RECORD_AUDIO))}",
+            "Battery unrestricted: ${ok(batteryUnrestricted())}",
+            "Notification access (playback check): ${ok(notificationAccess())}",
+            "Microphone (wake word test): ${ok(granted(Manifest.permission.RECORD_AUDIO))}",
             settings.lastStatus.takeIf { it.isNotEmpty() }?.let { "Last command: $it" } ?: "",
         )
         status.text = lines.filter { it.isNotEmpty() }.joinToString("\n")
@@ -188,5 +232,9 @@ class MainActivity : Activity() {
     private fun say(text: String) {
         refresh()
         status.text = "$text\n\n${status.text}"
+    }
+
+    private companion object {
+        val GRANTED_GREEN = Color.rgb(0x1B, 0x7F, 0x2E)
     }
 }
