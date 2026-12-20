@@ -14,10 +14,13 @@ class HubClientTest {
     private val key = "phone-key-0123456789abcdef-xyz"
     private val received = mutableListOf<Triple<String, String?, String>>()
     private var status = 200
+    private var answer = ""
     private val server = HttpServer.create(InetSocketAddress("127.0.0.1", 0), 0).apply {
         createContext("/") { ex ->
             received += Triple(ex.requestURI.path, ex.requestHeaders.getFirst("Authorization"), ex.requestBody.readBytes().decodeToString())
-            ex.sendResponseHeaders(status, -1)
+            val body = answer.toByteArray()
+            ex.sendResponseHeaders(status, if (body.isEmpty()) -1 else body.size.toLong())
+            if (body.isNotEmpty()) ex.responseBody.write(body)
             ex.close()
         }
         start()
@@ -40,6 +43,14 @@ class HubClientTest {
         assertEquals("""{"id":"c1","ok":true,"text":"Calling Anna.","data":{"number":"+380"}}""", received.single().third)
         status = 409
         assertEquals(409, HubClient(pairing).postResult("c1", outcome))
+    }
+
+    @Test fun readsTheHubsVersion() {
+        answer = """{"ok":true,"version":"0.2.0"}"""
+        assertEquals("0.2.0", HubClient(pairing).version())
+        answer = """{"ok":true}"""
+        assertEquals(null, HubClient(pairing).version())
+        assertEquals("/healthz", received.first().first)
     }
 
     @Test fun aWrongKeyIsAClearError() {

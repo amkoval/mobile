@@ -57,6 +57,9 @@ class HubClient(private val pairing: Pairing, private val timeoutMs: Int = 10_00
             outcome.data?.let { put("data", it) }
         }, allow = setOf(404, 409))
 
+    /** The version of the hub this phone is connected to, or null when it does not say. */
+    fun version(): String? = field(request("GET", "/healthz", null).second, "version")
+
     /** What waits for the user and what runs, as the hub's JSON (see [Inbox.parse]). */
     fun inbox(): String = request("GET", "/phone/inbox", null).second
 

@@ -25,6 +25,7 @@ class MainActivity : Activity() {
     private lateinit var result: TextView
     private lateinit var permissions: TextView
     private lateinit var waiting: TextView
+    private lateinit var versions: TextView
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -32,10 +33,14 @@ class MainActivity : Activity() {
 
         val header = LinearLayout(this).apply { gravity = Gravity.CENTER_VERTICAL }
         header.addView(icon(R.drawable.ic_mark, Palette.accent, 32))
-        header.addView(text("AI Hub", 24f, bold = true).apply { setPadding(dp(10), 0, 0, 0) }, LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f))
+        val name = column().apply { setPadding(dp(10), 0, 0, 0) }
+        name.addView(text("AI Hub", 24f, bold = true))
+        versions = text("", 12f, Palette.muted)
+        name.addView(versions)
+        header.addView(name, LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f))
         connection = text("", 13f, bold = true).apply { setPadding(dp(12), dp(6), dp(12), dp(6)); background = rounded(Palette.card, 16) }
         header.addView(connection)
-        column.addView(header, LinearLayout.LayoutParams(MATCH_PARENT, dp(48)))
+        column.addView(header, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
 
         column.addView(View(this), LinearLayout.LayoutParams(1, 0, 1f))
         listen = ListenButton(this) { toggle() }
@@ -76,7 +81,11 @@ class MainActivity : Activity() {
         WakeState.listener = ::refresh
         Hub.listener = ::refresh
         refresh()
-        thread { Hub.refresh(applicationContext) }
+        thread {
+            runCatching { Hub.connect(applicationContext)?.version() }.getOrNull()?.let { Settings(applicationContext).hubVersion = it }
+            Hub.refresh(applicationContext)
+            runOnUiThread(::refresh)
+        }
     }
 
     override fun onPause() {
@@ -149,6 +158,7 @@ class MainActivity : Activity() {
             state.text.isNotEmpty() -> state.text
             else -> "Tap to control music with \"Hey Hub\""
         }
+        versions.text = listOfNotNull("App ${BuildConfig.VERSION_NAME}", Settings(this).hubVersion?.let { "Hub $it" }).joinToString(" · ")
         val paired = Settings(this).pairing != null
         connection.text = if (paired) "● Paired" else "● Not paired"
         connection.setTextColor(if (paired) Palette.green else Palette.amber)

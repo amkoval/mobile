@@ -49,6 +49,11 @@ class Settings(context: Context) {
         get() = prefs.getBoolean("key_approved", false)
         set(value) = prefs.edit().putBoolean("key_approved", value).apply()
 
+    /** The version the hub last named. */
+    var hubVersion: String?
+        get() = prefs.getString("hub_version", null)
+        set(value) = prefs.edit().putString("hub_version", value).apply()
+
     /** Install new versions of the app without being asked. */
     var selfUpdate: Boolean
         get() = prefs.getBoolean("self_update", false)

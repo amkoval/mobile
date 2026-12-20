@@ -182,10 +182,12 @@ class ScreensTest {
     @Test
     fun homeFollowsTheListeningService() {
         Settings(app).pairing = Pairing("https://ai-hub.example", "k".repeat(32))
+        Settings(app).hubVersion = "0.2.0"
         WakeState.set(true, "Listening for \"Hey Hub, stop\"")
         val home = screen(MainActivity::class.java, "home-listening")
         val main = home.all().filterIsInstance<ListenButton>().single()
         assertEquals("Stop listening", main.contentDescription)
+        assertTrue("App ${BuildConfig.VERSION_NAME} · Hub 0.2.0" in home.texts())
         WakeState.set(false, "Stopped: nothing played for 10 min")
         shadowOf(Looper.getMainLooper()).idle()
         assertEquals("Start listening", main.contentDescription)
