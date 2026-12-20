@@ -42,11 +42,14 @@ class HubApp : Application() {
                 description = "Permissions that wait for you, with Allow and Deny"
             },
         )
+        nm.createNotificationChannel(FindPhone.channel())
+        if (nm.activeNotifications.none { it.notification.channelId == FIND }) FindPhone.restoreVolume(this)
         Updates.schedule(this)
     }
 
     companion object {
         const val ASKS = "asks"
+        const val FIND = "find"
         const val WAKE = "wake"
         const val CHANNEL = "commands"
         const val NOTICES = "notices"

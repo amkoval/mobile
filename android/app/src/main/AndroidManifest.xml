@@ -96,6 +96,7 @@
             android:permission="android.permission.BIND_JOB_SERVICE" />
         <receiver android:name=".AnswerReceiver" android:exported="false" />
         <receiver android:name=".InstallReceiver" android:exported="false" />
+        <receiver android:name=".FoundReceiver" android:exported="false" />
         <receiver android:name=".HubWidget" android:exported="true" android:label="AI Hub: waiting for you">
             <intent-filter>
                 <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />

@@ -4,10 +4,13 @@ import android.Manifest
 import android.app.Activity
 import android.app.AlertDialog
 import android.app.Application
+import android.app.Notification
+import android.app.NotificationManager
 import android.content.ClipboardManager
 import android.content.Intent
 import android.graphics.Bitmap
 import android.graphics.Canvas
+import android.media.AudioManager
 import android.os.Looper
 import android.view.View
 import android.view.ViewGroup
@@ -113,6 +116,21 @@ class ScreensTest {
         assertFalse(medium.publicVersion.extras.toString().contains("npm"))
         Settings(app).keyApproved = false
         assertEquals(null, Asks.build(app, Hub.cached(app)!!.waiting[1], false).actions)
+    }
+
+    @Test
+    fun ringingTurnsTheAlarmUpAndBack() {
+        val manager = app.getSystemService(NotificationManager::class.java)
+        val audio = app.getSystemService(AudioManager::class.java)
+        manager.createNotificationChannel(FindPhone.channel())
+        audio.setStreamVolume(AudioManager.STREAM_ALARM, 2, 0)
+        repeat(2) { FindPhone.ring(app) }
+        assertEquals(audio.getStreamMaxVolume(AudioManager.STREAM_ALARM), audio.getStreamVolume(AudioManager.STREAM_ALARM))
+        val shown = manager.activeNotifications.single().notification
+        assertTrue(shown.flags and Notification.FLAG_INSISTENT != 0)
+        FindPhone.stop(app)
+        assertEquals(0, manager.activeNotifications.size)
+        assertEquals(2, audio.getStreamVolume(AudioManager.STREAM_ALARM))
     }
 
     @Test

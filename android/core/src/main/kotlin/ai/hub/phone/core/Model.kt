@@ -61,6 +61,9 @@ interface Device {
     fun musicVolume(): Volume
     fun setMusicVolume(level: Int)
     fun battery(): Battery
+    /** Rings loudly, also on silent, until [stopRinging], a tap on the phone or a time limit. */
+    fun ring()
+    fun stopRinging()
     /** The active media sessions, or null when the app has no notification access and cannot see them. */
     fun mediaSessions(): List<MediaSession>?
     /** The playlists the user saved in the app. */

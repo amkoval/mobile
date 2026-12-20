@@ -11,6 +11,8 @@ import kotlinx.serialization.json.put
 
 class FakeDevice : Device {
     val did = mutableListOf<String>()
+    override fun ring() { did += "ring" }
+    override fun stopRinging() { did += "quiet" }
     var contactList = listOf(
         Contact("Anna", "+380 50 111-22-33"),
         Contact("Anna Maria", "+380501112244"),
@@ -144,6 +146,13 @@ class ActionsTest {
         assertEquals("Media volume set to 15 of 15.", actions.run("phone_volume", args("percent" to 150)).text)
         assertEquals(listOf("media next", "volume 8", "volume 15"), device.did)
         assertEquals("Phone is online, battery 81% (not charging), nothing playing.", actions.run("phone_status", args()).text)
+    }
+
+    @Test fun ringsUntilStopped() {
+        assertTrue(actions.run("phone_find", args()).ok)
+        assertTrue(actions.run("phone_find", args("action" to "stop")).ok)
+        assertTrue(!actions.run("phone_find", args("action" to "explode")).ok)
+        assertEquals(listOf("ring", "quiet"), device.did)
     }
 
     @Test fun unknownToolAndMissingPermissionAreReported() {

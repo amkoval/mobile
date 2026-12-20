@@ -12,7 +12,7 @@ import kotlinx.serialization.json.put
 
 /**
  * The phone tools of the hub connector (phone_call, phone_contacts, phone_play, phone_playlists, phone_media, phone_volume,
- * phone_status), with the same arguments as its src/phone/gateway.ts. The hub validated the
+ * phone_status, phone_find), with the same arguments as its src/phone/gateway.ts. The hub validated the
  * arguments already; they are checked again here.
  */
 class Actions(
@@ -33,6 +33,7 @@ class Actions(
                 "phone_media" -> media(MediaCommand.parse(args.string("command")))
                 "phone_volume" -> volume(args.number("percent") ?: throw ActionError("Give the volume in percent."))
                 "phone_status" -> status()
+                "phone_find" -> find(args.string("action") ?: "ring")
                 else -> throw ActionError("The phone app does not know the tool \"$tool\"; update the app.")
             }
         } catch (e: ActionError) {
@@ -212,6 +213,18 @@ class Actions(
         val level = Math.round(percent.coerceIn(0.0, 100.0) / 100.0 * current.max).toInt()
         device.setMusicVolume(level)
         return Outcome(true, "Media volume set to $level of ${current.max}.", buildJsonObject { put("level", level); put("max", current.max) })
+    }
+
+    private fun find(action: String): Outcome = when (action) {
+        "ring" -> {
+            device.ring()
+            Outcome(true, "The phone rings at full volume for up to 2 minutes, also on silent. Tap \"Found it\" on the phone to stop it.", buildJsonObject { put("ringing", true) })
+        }
+        "stop" -> {
+            device.stopRinging()
+            Outcome(true, "The phone stopped ringing.", buildJsonObject { put("ringing", false) })
+        }
+        else -> throw ActionError("Unknown action \"$action\".")
     }
 
     private fun status(): Outcome {

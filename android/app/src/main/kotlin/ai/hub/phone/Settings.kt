@@ -54,6 +54,11 @@ class Settings(context: Context) {
         get() = prefs.getString("hub_version", null)
         set(value) = prefs.edit().putString("hub_version", value).apply()
 
+    /** The alarm volume to go back to after the phone was rung, or -1. */
+    var alarmVolume: Int
+        get() = prefs.getInt("alarm_volume", -1)
+        set(value) = prefs.edit().putInt("alarm_volume", value).apply()
+
     /** Install new versions of the app without being asked. */
     var selfUpdate: Boolean
         get() = prefs.getBoolean("self_update", false)

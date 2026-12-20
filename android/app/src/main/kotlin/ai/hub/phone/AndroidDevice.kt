@@ -122,6 +122,10 @@ class AndroidDevice(private val context: Context) : Device {
         audio.setStreamVolume(AudioManager.STREAM_MUSIC, level, 0)
     }
 
+    override fun ring() = FindPhone.ring(context)
+
+    override fun stopRinging() = FindPhone.stop(context)
+
     override fun battery(): Battery {
         val bm = context.getSystemService(BatteryManager::class.java)
         val percent = bm.getIntProperty(BatteryManager.BATTERY_PROPERTY_CAPACITY).takeIf { it in 0..100 }
