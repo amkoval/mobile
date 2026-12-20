@@ -12,6 +12,9 @@
     <uses-permission android:name="android.permission.RECORD_AUDIO" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MICROPHONE" />
+    <!-- Find my phone: an alarm sound from a foreground service, also on silent. -->
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MEDIA_PLAYBACK" />
+    <uses-permission android:name="android.permission.VIBRATE" />
 
     <!-- Keeps the phone awake while it reads something aloud in hands-free mode. -->
     <uses-permission android:name="android.permission.WAKE_LOCK" />
@@ -97,6 +100,10 @@
         <receiver android:name=".AnswerReceiver" android:exported="false" />
         <receiver android:name=".InstallReceiver" android:exported="false" />
         <receiver android:name=".FoundReceiver" android:exported="false" />
+        <service
+            android:name=".RingService"
+            android:exported="false"
+            android:foregroundServiceType="mediaPlayback" />
         <receiver android:name=".HubWidget" android:exported="true" android:label="AI Hub: waiting for you">
             <intent-filter>
                 <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />

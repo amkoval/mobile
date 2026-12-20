@@ -126,10 +126,10 @@ class ScreensTest {
         audio.setStreamVolume(AudioManager.STREAM_ALARM, 2, 0)
         repeat(2) { FindPhone.ring(app) }
         assertEquals(audio.getStreamMaxVolume(AudioManager.STREAM_ALARM), audio.getStreamVolume(AudioManager.STREAM_ALARM))
-        val shown = manager.activeNotifications.single().notification
-        assertTrue(shown.flags and Notification.FLAG_INSISTENT != 0)
+        assertEquals(RingService::class.java.name, shadowOf(app).nextStartedService.component!!.className)
+        assertEquals("Found it", FindPhone.notification(app).actions.single().title)
+        assertEquals(null, manager.getNotificationChannel(HubApp.FIND).sound)
         FindPhone.stop(app)
-        assertEquals(0, manager.activeNotifications.size)
         assertEquals(2, audio.getStreamVolume(AudioManager.STREAM_ALARM))
     }
 

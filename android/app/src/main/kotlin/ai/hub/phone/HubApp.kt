@@ -42,14 +42,16 @@ class HubApp : Application() {
                 description = "Permissions that wait for you, with Allow and Deny"
             },
         )
+        // The first channel played the sound itself, which silent mode mutes.
+        nm.deleteNotificationChannel("find")
         nm.createNotificationChannel(FindPhone.channel())
-        if (nm.activeNotifications.none { it.notification.channelId == FIND }) FindPhone.restoreVolume(this)
+        FindPhone.restoreVolume(this)
         Updates.schedule(this)
     }
 
     companion object {
         const val ASKS = "asks"
-        const val FIND = "find"
+        const val FIND = "find-alarm"
         const val WAKE = "wake"
         const val CHANNEL = "commands"
         const val NOTICES = "notices"
