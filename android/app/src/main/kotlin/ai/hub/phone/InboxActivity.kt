@@ -5,6 +5,8 @@ import android.app.Activity
 import android.app.AlertDialog
 import android.app.KeyguardManager
 import android.app.PendingIntent
+import android.content.ClipData
+import android.content.ClipboardManager
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
@@ -126,8 +128,15 @@ class InboxActivity : Activity() {
             card.gap(12)
             card.addView(action("Make the key") { work { Hub.enroll(applicationContext); null } })
         } else {
-            card.addView(text("Say or type in Claude or ChatGPT: \"Approve my phone's answer key in AI Hub, code $code.\"", 14f, Palette.muted))
+            card.addView(text("Say or paste in Claude or ChatGPT: \"AI Hub, approve phone code\" and the code.", 14f, Palette.muted))
             card.addView(text(code.chunked(4).joinToString(" "), 28f, bold = true).apply { setPadding(0, dp(10), 0, dp(10)); setTextIsSelectable(true) })
+            card.addView(
+                action("Copy") {
+                    getSystemService(ClipboardManager::class.java).setPrimaryClip(ClipData.newPlainText("AI Hub", "AI Hub, approve phone code $code"))
+                    say("Copied. Paste it in Claude or ChatGPT.")
+                },
+            )
+            card.gap(10)
             card.addView(action("I have approved it", false) { work { if (Hub.enroll(applicationContext)) "This phone can answer now." else "The hub has no approval for this code yet." } })
         }
         add(card)

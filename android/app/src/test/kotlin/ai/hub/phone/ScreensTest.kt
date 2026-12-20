@@ -4,6 +4,7 @@ import android.Manifest
 import android.app.Activity
 import android.app.AlertDialog
 import android.app.Application
+import android.content.ClipboardManager
 import android.content.Intent
 import android.graphics.Bitmap
 import android.graphics.Canvas
@@ -88,9 +89,12 @@ class ScreensTest {
     fun withoutAnApprovedKeyTheInboxShowsTheCodeAndNoAnswers() {
         waiting(push, question)
         Settings(app).keyApproved = false
-        val shown = screen(InboxActivity::class.java, "inbox-key").texts()
+        val inbox = screen(InboxActivity::class.java, "inbox-key")
+        val shown = inbox.texts()
         assertTrue("ABCD 2345" in shown)
         assertFalse("Allow" in shown || "Send answer" in shown || "Start hands-free mode" in shown)
+        inbox.all().filterIsInstance<TextView>().first { it.text == "Copy" }.performClick()
+        assertEquals("AI Hub, approve phone code ABCD2345", app.getSystemService(ClipboardManager::class.java).primaryClip!!.getItemAt(0).text)
     }
 
     @Test
