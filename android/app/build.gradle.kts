@@ -21,6 +21,7 @@ android {
         buildConfigField("String", "FIREBASE_APP_ID", quoted("appId"))
         buildConfigField("String", "FIREBASE_API_KEY", quoted("apiKey"))
         buildConfigField("String", "FIREBASE_SENDER_ID", quoted("senderId"))
+        buildConfigField("String", "UPDATE_SOURCE", "\"https://github.com/amkoval/mobile/releases/download/android-latest/ai-hub-phone.apk.json\"")
         // The wake-word engine's native code: the phone is 64-bit ARM; the other ABIs would add ~30 MB.
         ndk { abiFilters += listOf("arm64-v8a") }
     }

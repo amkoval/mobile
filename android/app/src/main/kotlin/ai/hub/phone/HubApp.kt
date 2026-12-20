@@ -37,9 +37,16 @@ class HubApp : Application() {
                 description = "Shows while AI Hub listens for \"Hey Hub, stop\""
             },
         )
+        nm.createNotificationChannel(
+            NotificationChannel(ASKS, "AI Hub requests", NotificationManager.IMPORTANCE_HIGH).apply {
+                description = "Permissions that wait for you, with Allow and Deny"
+            },
+        )
+        Updates.schedule(this)
     }
 
     companion object {
+        const val ASKS = "asks"
         const val WAKE = "wake"
         const val CHANNEL = "commands"
         const val NOTICES = "notices"

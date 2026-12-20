@@ -29,6 +29,31 @@ class Settings(context: Context) {
         get() = prefs.getString("last_status", "") ?: ""
         set(value) = prefs.edit().putString("last_status", value).apply()
 
+    /** The hub's last inbox, as it came. */
+    var inbox: String?
+        get() = prefs.getString("inbox", null)
+        set(value) = prefs.edit().putString("inbox", value).apply()
+
+    /** Why the last look at the inbox failed, or null. */
+    var inboxError: String?
+        get() = prefs.getString("inbox_error", null)
+        set(value) = prefs.edit().putString("inbox_error", value).apply()
+
+    /** The code of this phone's answer key, once it was handed in. */
+    var keyCode: String?
+        get() = prefs.getString("key_code", null)
+        set(value) = prefs.edit().putString("key_code", value).apply()
+
+    /** The user approved this phone's answer key. Only for the screens: the hub checks every answer itself. */
+    var keyApproved: Boolean
+        get() = prefs.getBoolean("key_approved", false)
+        set(value) = prefs.edit().putBoolean("key_approved", value).apply()
+
+    /** Install new versions of the app without being asked. */
+    var selfUpdate: Boolean
+        get() = prefs.getBoolean("self_update", false)
+        set(value) = prefs.edit().putBoolean("self_update", value).apply()
+
     // Wake-word test ("Hey Hub, stop" and the other commands): see WakeWordService.
 
     /** Microphone source: VOICE_RECOGNITION (default) or VOICE_COMMUNICATION (with the echo canceller). */

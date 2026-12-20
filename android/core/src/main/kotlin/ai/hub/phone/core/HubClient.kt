@@ -3,8 +3,11 @@ package ai.hub.phone.core
 import java.net.HttpURLConnection
 import java.net.URI
 import java.net.URLDecoder
+import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.put
 
 /** Hub URL and phone key, as typed into the app or from an aihub://pair link. */
@@ -54,23 +57,54 @@ class HubClient(private val pairing: Pairing, private val timeoutMs: Int = 10_00
             outcome.data?.let { put("data", it) }
         }, allow = setOf(404, 409))
 
-    private fun post(path: String, body: JsonObject, allow: Set<Int> = emptySet()): Int {
+    /** What waits for the user and what runs, as the hub's JSON (see [Inbox.parse]). */
+    fun inbox(): String = request("GET", "/phone/inbox", null).second
+
+    /** What the hub knows of this phone's signing key: the code that the user approves in a chat, and whether they did. */
+    data class Enrolled(val code: String, val approved: Boolean)
+
+    /** Hands in the phone's public key; harmless to repeat. */
+    fun enrollKey(publicKey: String, device: String): Enrolled {
+        val (_, text) = request("POST", "/phone/key", buildJsonObject {
+            put("public_key", publicKey)
+            put("device", device)
+        })
+        return Enrolled(field(text, "code") ?: throw HubError(200, "The hub gave no code."), field(text, "state") == "approved")
+    }
+
+    /** Sends a signed answer; the second value is what the hub says to it, also when it refuses. */
+    fun answer(payload: String, signature: String): Pair<Boolean, String> {
+        val (status, text) = request("POST", "/phone/answer", buildJsonObject {
+            put("payload", payload)
+            put("signature", signature)
+        }, allow = setOf(400, 403, 409))
+        return (status in 200..299) to (field(text, "text") ?: "The hub answered HTTP $status.")
+    }
+
+    private fun field(text: String, name: String): String? =
+        runCatching { ((Json.parseToJsonElement(text) as JsonObject)[name] as? JsonPrimitive)?.contentOrNull }.getOrNull()
+
+    private fun post(path: String, body: JsonObject, allow: Set<Int> = emptySet()): Int = request("POST", path, body, allow).first
+
+    private fun request(method: String, path: String, body: JsonObject?, allow: Set<Int> = emptySet()): Pair<Int, String> {
         val conn = URI(Pairing.normalize(pairing.hubUrl) + path).toURL().openConnection() as HttpURLConnection
         try {
-            conn.requestMethod = "POST"
+            conn.requestMethod = method
             conn.connectTimeout = timeoutMs
             conn.readTimeout = timeoutMs
-            conn.doOutput = true
-            conn.setRequestProperty("Content-Type", "application/json")
             conn.setRequestProperty("Authorization", "Bearer ${pairing.key}")
-            conn.outputStream.use { it.write(body.toString().toByteArray(Charsets.UTF_8)) }
+            if (body != null) {
+                conn.doOutput = true
+                conn.setRequestProperty("Content-Type", "application/json")
+                conn.outputStream.use { it.write(body.toString().toByteArray(Charsets.UTF_8)) }
+            }
             val status = conn.responseCode
-            if (status in 200..299 || status in allow) return status
-            val detail = runCatching { conn.errorStream?.bufferedReader()?.use { it.readText() } }.getOrNull()?.take(200) ?: ""
-            throw HubError(status, if (status == 401) "The hub refused the phone key." else "The hub answered HTTP $status $detail".trim())
+            val stream = if (status < 400) conn.inputStream else conn.errorStream
+            val text = runCatching { stream?.bufferedReader()?.use { it.readText() } }.getOrNull() ?: ""
+            if (status in 200..299 || status in allow) return status to text
+            throw HubError(status, if (status == 401) "The hub refused the phone key." else "The hub answered HTTP $status ${text.take(200)}".trim())
         } finally {
             conn.disconnect()
         }
     }
 }
-

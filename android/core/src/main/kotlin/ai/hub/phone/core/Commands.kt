@@ -12,6 +12,8 @@ sealed interface Received {
     data class Expired(val id: String) : Received
     /** A notification for the user (notify_user, task notices). */
     data class Notice(val id: String, val title: String, val text: String) : Received
+    /** Something waits for the user, or no longer does: read the inbox again. */
+    data class InboxChanged(val urgent: Boolean) : Received
     /** Not a command of ours, or malformed. */
     data object Ignore : Received
 }
@@ -20,12 +22,14 @@ object Commands {
     const val TYPE = "ai_hub_command"
 
     const val NOTICE = "ai_hub_notice"
+    const val INBOX = "ai_hub_inbox"
 
     fun parse(data: Map<String, String>, nowMs: Long): Received {
         if (data["type"] == NOTICE) {
             val text = data["text"]?.takeIf { it.isNotBlank() } ?: return Received.Ignore
             return Received.Notice(data["id"] ?: text.hashCode().toString(), data["title"]?.takeIf { it.isNotBlank() }?.take(80) ?: "AI Hub", text.take(1000))
         }
+        if (data["type"] == INBOX) return Received.InboxChanged(data["urgent"] == "true")
         if (data["type"] != TYPE) return Received.Ignore
         val id = data["id"]?.takeIf { it.isNotBlank() && it.length <= 128 } ?: return Received.Ignore
         val tool = data["tool"]?.takeIf { it.startsWith("phone_") } ?: return Received.Ignore

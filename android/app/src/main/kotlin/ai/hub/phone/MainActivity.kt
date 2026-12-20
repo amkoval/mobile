@@ -24,6 +24,7 @@ class MainActivity : Activity() {
     private lateinit var connection: TextView
     private lateinit var result: TextView
     private lateinit var permissions: TextView
+    private lateinit var waiting: TextView
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -49,6 +50,9 @@ class MainActivity : Activity() {
         result = text("", 14f, Palette.text).apply { background = rounded(Palette.card, 16, Palette.line); setPadding(dp(16), dp(12), dp(16), dp(12)); visibility = View.GONE }
         column.addView(result)
         column.gap(12)
+        waiting = action("", false) { open(InboxActivity::class.java) }
+        column.addView(waiting)
+        column.gap(10)
         val actions = LinearLayout(this)
         fun add(name: String, primary: Boolean, onClick: () -> Unit) = actions.addView(
             action(name, primary, onClick).apply { minHeight = dp(60) },
@@ -70,11 +74,14 @@ class MainActivity : Activity() {
     override fun onResume() {
         super.onResume()
         WakeState.listener = ::refresh
+        Hub.listener = ::refresh
         refresh()
+        thread { Hub.refresh(applicationContext) }
     }
 
     override fun onPause() {
         WakeState.listener = null
+        Hub.listener = null
         super.onPause()
     }
 
@@ -145,6 +152,13 @@ class MainActivity : Activity() {
         val paired = Settings(this).pairing != null
         connection.text = if (paired) "● Paired" else "● Not paired"
         connection.setTextColor(if (paired) Palette.green else Palette.amber)
+        val open = Hub.cached(this)?.waiting?.size ?: 0
+        waiting.text = when {
+            DrivingService.running -> "Hands-free mode is on"
+            open > 0 -> "Waiting for you: $open"
+            else -> "Inbox and hands-free mode"
+        }
+        waiting.setTextColor(if (open > 0) Palette.amber else Palette.text)
         val missing = ACCESS.count { !it.granted(this) }
         permissions.text = if (missing == 0) "✓ All allowed" else "$missing missing"
         permissions.setTextColor(if (missing == 0) Palette.green else Palette.amber)

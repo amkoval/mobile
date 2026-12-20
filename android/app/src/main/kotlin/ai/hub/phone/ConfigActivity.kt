@@ -50,6 +50,26 @@ class ConfigActivity : Activity() {
         toggle(listening, "Offer listening after music starts", "A notification to tap", { settings.wakeAfterPlay }, { settings.wakeAfterPlay = it })
         column.addView(listening)
         column.addView(text("Source and sensitivity apply the next time listening starts.", 13f, Palette.muted).apply { setPadding(dp(4), dp(12), dp(4), 0) })
+
+        column.addView(section("UPDATES"))
+        val updates = card()
+        toggle(updates, "Update by itself", "Installs new versions over Wi-Fi", { settings.selfUpdate }) {
+            settings.selfUpdate = it
+            Updates.schedule(this)
+            // Android asks the user for this right once, on its own page.
+            if (it && !packageManager.canRequestPackageInstalls()) startActivity(Intent(android.provider.Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES, android.net.Uri.parse("package:$packageName")))
+        }
+        val version = text("This is version ${BuildConfig.VERSION_NAME}", 13f, Palette.muted)
+        updates.addView(
+            row("Check for an update", version, null) {
+                version.text = "Checking…"
+                thread {
+                    val result = Updates.check(applicationContext)
+                    runOnUiThread { version.text = result }
+                }
+            },
+        )
+        column.addView(updates)
         show(column)
 
         settings.pairing?.let { url.setText(it.hubUrl); key.setText(it.key) }

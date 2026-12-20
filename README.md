@@ -31,6 +31,18 @@ cd android
 ./gradlew :app:assembleRelease  # needs the Android SDK; CI does this
 ```
 
+### What waits for you
+
+**Waiting for you** lists the permissions and questions of your AI Hub tasks, and what runs. The home-screen widget shows the same in short.
+
+- To answer, the app makes its own signing key in the phone's hardware (**Make the key**). Confirm its code once in Claude or ChatGPT. The phone key alone can only read the list.
+- A permission's notification has **Allow** (after unlocking, Android 12 or later) and **Deny**. A high-risk one only opens the app, which shows the full text and asks twice.
+- **Hands-free mode** reads notices and requests aloud and hears "yes", "no" and "later", with speech recognition on the phone only. It asks at most 5 times in 10 minutes and never during a call. A yes counts only for what the hub marks as small; the rest waits for **I'm parked**. **Try the voice** asks a question that does nothing; what was said and heard is under Logs.
+
+### Updates
+
+With **Update by itself** (Configuration, off at first) the app installs new builds over Wi-Fi. It reads `ai-hub-phone.apk.json` from the release, checks the SHA-256, and Android accepts only the same signing key.
+
 CI (`.github/workflows/android.yml`) runs both and publishes the APK as the `android-latest` release on `main`. Builds are signed with a shared test key (password `android`) so each one installs over the last. The key is not in the repository: CI takes it from the secret `ANDROID_TEST_KEYSTORE_BASE64`, a local build from `~/.android/akm-test.keystore`; without it the SDK's own debug key signs and the APK does not install over the published ones. Firebase client values are in `android/firebase.properties`.
 
 ## Termux phone server (older, tailnet)

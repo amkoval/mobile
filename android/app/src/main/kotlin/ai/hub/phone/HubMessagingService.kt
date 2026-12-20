@@ -21,7 +21,11 @@ class HubMessagingService : FirebaseMessagingService() {
         val pairing = settings.pairing ?: return
         when (val received = Commands.parse(message.data, System.currentTimeMillis())) {
             is Received.Ignore -> return
-            is Received.Notice -> notice(received)
+            is Received.Notice -> {
+                notice(received)
+                DrivingService.notice(received.title, received.text)
+            }
+            is Received.InboxChanged -> Hub.refresh(this, alert = received.urgent)
             is Received.Expired -> {
                 Log.i(TAG, "skipped expired command ${received.id}")
                 settings.lastStatus = "Skipped a command that arrived too late"

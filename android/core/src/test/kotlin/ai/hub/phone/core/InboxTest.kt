@@ -1,0 +1,67 @@
+package ai.hub.phone.core
+
+import java.security.MessageDigest
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertFailsWith
+import kotlin.test.assertNull
+import kotlin.test.assertTrue
+
+class InboxTest {
+    private val json = """{"at":"2026-12-20T17:00:00.000Z","bridge_alive":true,"automations_stopped":false,"hands_free_until":"2026-12-20T21:00:00.000Z","key":"approved",
+        "waiting":[
+          {"kind":"permission","id":"t1","request_id":"r1","check":"c1","title":"Retries","text":"git push","risk":"high","way":"wait","expires_at":"2026-12-20T17:02:00.000Z"},
+          {"kind":"permission","id":"t2","request_id":"r2","check":"c2","title":"Docs","text":"npm test","risk":"medium","way":"say-yes","say":"Docs wants to run the tests."},
+          {"kind":"question","id":"t3","check":"c3","title":"Name","text":"Which name?","way":"wait","say":"must not be used"},
+          {"kind":"something_new","id":"t4","check":"c4"}],
+        "running":[{"id":"t2","title":"Docs","state":"running","progress":null}]}"""
+
+    @Test fun readsTheHubsAnswer() {
+        val inbox = Inbox.parse(json)
+        assertEquals(listOf("t1", "t2", "t3"), inbox.waiting.map { it.id })
+        assertEquals("3 waiting · 1 running", inbox.summary())
+        assertEquals(KeyState.APPROVED, inbox.key)
+        assertEquals(listOf(true, false, false), inbox.waiting.map { it.highRisk })
+        assertNull(inbox.waiting[2].say)
+        assertTrue(inbox.handsFree(inbox.atMs) && !inbox.handsFree(inbox.handsFreeUntilMs!!))
+    }
+
+    @Test fun anUnknownRiskIsHigh() = assertTrue(Inbox.parse(json).waiting[0].copy(risk = null).highRisk)
+
+    @Test fun signsExactlyWhatTheHubChecks() {
+        val (push, test, question) = Inbox.parse(json).waiting
+        assertEquals("""{"v":1,"at":5,"via":"tap","kind":"permission","id":"t1","request_id":"r1","check":"c1","decision":"deny"}""", Answers.decision(push, false, Via.TAP, 5))
+        assertEquals("""{"v":1,"at":5,"via":"voice","kind":"permission","id":"t2","request_id":"r2","check":"c2","decision":"allow"}""", Answers.decision(test, true, Via.VOICE, 5))
+        assertEquals("""{"v":1,"at":5,"via":"tap","kind":"question","id":"t3","check":"c3","answer":"Say \"Hub\""}""", Answers.reply(question, "Say \"Hub\"", Via.TAP, 5))
+        assertEquals("""{"v":1,"at":5,"via":"tap","kind":"hands_free","on":true}""", Answers.handsFree(true, 5))
+        assertFailsWith<IllegalArgumentException> { Answers.decision(question, true, Via.TAP, 5) }
+    }
+
+    @Test fun thePushOnlySaysToLook() {
+        assertEquals(Received.InboxChanged(true), Commands.parse(mapOf("type" to "ai_hub_inbox", "urgent" to "true"), 0))
+        assertEquals(Received.InboxChanged(false), Commands.parse(mapOf("type" to "ai_hub_inbox"), 0))
+    }
+}
+
+class SelfUpdateTest {
+    private val apk = "new app".toByteArray()
+    private val sha = MessageDigest.getInstance("SHA-256").digest(apk).joinToString("") { "%02x".format(it) }
+    private val base = "https://example.com/r/latest"
+    private val file = java.io.File.createTempFile("update", ".apk").apply { deleteOnExit() }
+
+    private fun run(own: Long, url: String = "$base/app.apk", hash: String = sha) = SelfUpdate("$base/app.apk.json", own) {
+        (if (it.endsWith(".json")) """{"version_code":7,"version_name":"0.1.7","url":"$url","sha256":"$hash"}""".toByteArray() else apk).inputStream()
+    }.fetch(file)
+
+    @Test fun fetchesOnlyANewerOne() {
+        assertNull(run(7))
+        assertEquals("0.1.7", run(6)!!.versionName)
+        assertEquals("new app", file.readText())
+    }
+
+    @Test fun refusesAnotherPlaceOrAnotherFile() {
+        assertFailsWith<ActionError> { run(6, url = "https://example.com/r/other/app.apk") }
+        assertFailsWith<ActionError> { run(6, hash = "0".repeat(64)) }
+        assertTrue(!file.exists())
+    }
+}

@@ -11,11 +11,13 @@ import android.os.Looper
 import android.view.View
 import android.view.ViewGroup
 import android.widget.EditText
+import android.widget.FrameLayout
 import android.widget.TextView
 import ai.hub.phone.core.Pairing
 import ai.hub.phone.core.PlayApp
 import ai.hub.phone.core.Playlist
 import org.junit.After
+import org.junit.Before
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -40,7 +42,88 @@ class ScreensTest {
     @After
     fun reset() {
         WakeState.set(false, "")
+        Hub.connect = { null }
         shadowOf(Looper.getMainLooper()).idle()
+    }
+
+    /** No screen test talks to a hub. */
+    @Before
+    fun offline() {
+        Hub.connect = { null }
+    }
+
+    private fun item(kind: String, id: String, title: String, text: String, more: String = "") =
+        """{"kind":"$kind","id":"$id","request_id":"r","check":"c$id","title":"$title","text":"$text","way":"wait"$more}"""
+
+    private fun waiting(vararg items: String, handsFree: String = "null", running: String = "") {
+        Settings(app).run {
+            pairing = Pairing("https://ai-hub.example", "k".repeat(32))
+            inbox = """{"at":"2026-12-20T17:00:00Z","bridge_alive":true,"automations_stopped":false,"hands_free_until":$handsFree,"key":"approved","waiting":[${items.joinToString(",")}],"running":[$running]}"""
+            keyApproved = true
+            keyCode = "ABCD2345"
+        }
+    }
+
+    private val push = item("permission", "t1", "Retries for uploads", "git push origin main", ",\"risk\":\"high\"")
+    private val test = item("permission", "t2", "Docs check", "npm test", ",\"risk\":\"medium\"")
+    private val question = item("question", "t3", "Name of the tool", "Should the tool be called Hub or Home?")
+
+    @Test
+    fun inboxShowsWhatWaitsWithItsAnswers() {
+        waiting(push, test, question, running = """{"id":"t2","title":"Docs check","state":"running","progress":"Runs the tests"}""")
+        val shown = screen(InboxActivity::class.java, "inbox").texts()
+        assertTrue(shown.containsAll(listOf("PERMISSION · HIGH RISK", "git push origin main", "npm test", "Send answer", "Start hands-free mode", "running · Runs the tests")))
+        assertEquals(2, shown.count { it == "Allow" })
+    }
+
+    @Test
+    fun aHighRiskAllowAsksOnceMore() {
+        waiting(push)
+        val inbox = screen(InboxActivity::class.java, "inbox-high")
+        inbox.all().filterIsInstance<TextView>().first { it.text == "Allow" }.performClick()
+        assertEquals("git push origin main", ShadowAlertDialog.getLatestAlertDialog().findViewById<TextView>(android.R.id.message).text)
+    }
+
+    @Test
+    fun withoutAnApprovedKeyTheInboxShowsTheCodeAndNoAnswers() {
+        waiting(push, question)
+        Settings(app).keyApproved = false
+        val shown = screen(InboxActivity::class.java, "inbox-key").texts()
+        assertTrue("ABCD 2345" in shown)
+        assertFalse("Allow" in shown || "Send answer" in shown || "Start hands-free mode" in shown)
+    }
+
+    @Test
+    fun handsFreeModeOffersToEnd() {
+        waiting(handsFree = "\"2999-01-01T00:00:00Z\"")
+        assertTrue("I'm parked" in screen(InboxActivity::class.java, "inbox-driving").texts())
+    }
+
+    @Test
+    fun notificationsOfferOnlyWhatTheyMay() {
+        waiting(push, test)
+        val (high, medium) = Hub.cached(app)!!.waiting.map { Asks.build(app, it, false) }
+        assertEquals(null, high.actions)
+        assertEquals(listOf("Allow", "Deny"), medium.actions.map { it.title })
+        assertTrue(medium.actions[0].isAuthenticationRequired)
+        assertFalse(medium.publicVersion.extras.toString().contains("npm"))
+        Settings(app).keyApproved = false
+        assertEquals(null, Asks.build(app, Hub.cached(app)!!.waiting[1], false).actions)
+    }
+
+    @Test
+    fun widgetShowsTheCountAndTheFirst() {
+        waiting(push, question)
+        val parent = FrameLayout(app)
+        val view = HubWidget.views(app).apply(app, parent)
+        view.measure(View.MeasureSpec.makeMeasureSpec(900, View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(330, View.MeasureSpec.EXACTLY))
+        view.layout(0, 0, 900, 330)
+        val bitmap = Bitmap.createBitmap(900, 330, Bitmap.Config.ARGB_8888)
+        view.draw(Canvas(bitmap))
+        File("build/screenshots/widget.png").apply { parentFile!!.mkdirs() }.outputStream().use { bitmap.compress(Bitmap.CompressFormat.PNG, 100, it) }
+        val shown = views(view).filterIsInstance<TextView>().map { it.text.toString() }
+        assertEquals("2 waiting · 0 running", shown[0])
+        assertEquals("Retries for uploads: git push origin main", shown[1])
     }
 
     private fun grant(vararg permissions: String) = shadowOf(app).grantPermissions(*permissions)
@@ -83,7 +166,7 @@ class ScreensTest {
         val main = home.all().filterIsInstance<ListenButton>().single()
         assertEquals("Start listening", main.contentDescription)
         val others = home.all().filter { it.isClickable && it !is ListenButton }
-        assertEquals(5, others.size)
+        assertEquals(6, others.size)
         assertTrue(others.all { it.width * it.height < main.width * main.height })
         val row = others.filter { (it as? TextView)?.text in listOf("My playlists", "Phone status") }
         assertEquals(2, row.size)
@@ -123,7 +206,7 @@ class ScreensTest {
     @Test
     fun configurationHoldsTheSettings() {
         val texts = screen(ConfigActivity::class.java, "configuration").texts()
-        assertTrue(texts.containsAll(listOf("Hub URL", "Phone key", "Connect", "Microphone source", "Sensitivity", "Confirmation tone")))
+        assertTrue(texts.containsAll(listOf("Hub URL", "Phone key", "Connect", "Microphone source", "Sensitivity", "Confirmation tone", "Update by itself", "Check for an update")))
     }
 
     @Test

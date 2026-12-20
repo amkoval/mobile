@@ -54,7 +54,10 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
+          # What the app reads to update itself (core/SelfUpdate.kt).
+          printf '{"version_code":%s,"version_name":"0.1.%s","url":"https://github.com/%s/releases/download/android-latest/ai-hub-phone.apk","sha256":"%s"}\n' \
+            "$GITHUB_RUN_NUMBER" "$GITHUB_RUN_NUMBER" "$GITHUB_REPOSITORY" "$(sha256sum "$RUNNER_TEMP/ai-hub-phone.apk" | cut -d' ' -f1)" > "$RUNNER_TEMP/ai-hub-phone.apk.json"
           gh release delete android-latest --yes --cleanup-tag || true
-          gh release create android-latest "$RUNNER_TEMP/ai-hub-phone.apk" \
+          gh release create android-latest "$RUNNER_TEMP/ai-hub-phone.apk" "$RUNNER_TEMP/ai-hub-phone.apk.json" \
             --target "$GITHUB_SHA" --title "AI Hub phone app (build $GITHUB_RUN_NUMBER)" \
             --notes "Built from $GITHUB_SHA. Install on the phone; each build installs over the last."
