@@ -146,6 +146,7 @@ class InboxActivity : Activity() {
         val card = box()
         val kind = when (item.kind) {
             ItemKind.QUESTION -> "QUESTION"
+            ItemKind.MESSAGE -> "MESSAGE"
             else -> if (item.highRisk) "PERMISSION · HIGH RISK" else "PERMISSION"
         }
         card.addView(text(kind, 12f, if (item.highRisk) Palette.amber else Palette.muted, bold = true))
@@ -156,7 +157,7 @@ class InboxActivity : Activity() {
         item.expiresAtMs?.let { card.addView(text("Until ${DateFormat.getTimeFormat(this).format(Date(it))}", 12f, Palette.muted).apply { setPadding(0, dp(6), 0, 0) }) }
         if (settings.keyApproved) {
             card.gap(12)
-            if (item.kind == ItemKind.QUESTION) reply(card, item) else decide(card, item)
+            if (item.asks) decide(card, item) else reply(card, item)
         }
         add(card)
     }
@@ -179,8 +180,8 @@ class InboxActivity : Activity() {
 
     private fun reply(card: LinearLayout, item: InboxItem) {
         val field = EditText(this).apply {
-            hint = "Your answer"
-            contentDescription = "Your answer"
+            hint = if (item.kind == ItemKind.MESSAGE) "Your reply" else "Your answer"
+            contentDescription = hint
             inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_MULTI_LINE or InputType.TYPE_TEXT_FLAG_CAP_SENTENCES
             setTextColor(Palette.text)
             setHintTextColor(Palette.muted)
@@ -195,17 +196,36 @@ class InboxActivity : Activity() {
         }
         card.addView(field)
         card.gap(10)
-        card.addView(
-            action("Send answer") {
-                val answer = field.text.toString().trim()
-                if (answer.isEmpty()) say("Write an answer first.")
-                else work {
-                    val (ok, text) = Hub.send(applicationContext, Answers.reply(item, answer, Via.TAP, System.currentTimeMillis()))
-                    if (ok) runOnUiThread { drafts.remove(item.key) }
+        val message = item.kind == ItemKind.MESSAGE
+        val send = action(if (message) "Reply" else "Send answer") {
+            val answer = field.text.toString().trim()
+            if (answer.isEmpty()) say(if (message) "Write a reply first." else "Write an answer first.")
+            else work {
+                val (ok, text) = Hub.send(applicationContext, Answers.reply(item, answer, Via.TAP, System.currentTimeMillis()))
+                if (ok) runOnUiThread { answered(item) }
+                text
+            }
+        }
+        if (!message) return card.addView(send)
+        val buttons = LinearLayout(this)
+        buttons.addView(
+            action("Done", false) {
+                work {
+                    val (ok, text) = Hub.send(applicationContext, Answers.done(item, System.currentTimeMillis()))
+                    if (ok) runOnUiThread { answered(item) }
                     text
                 }
             },
+            LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f),
         )
+        buttons.addView(send, LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f).apply { marginStart = dp(10) })
+        card.addView(buttons)
+    }
+
+    /** Forgets the draft, and the message's notification, which the hub no longer keeps. */
+    private fun answered(item: InboxItem) {
+        drafts.remove(item.key)
+        if (item.kind == ItemKind.MESSAGE) runCatching { getSystemService(android.app.NotificationManager::class.java).cancel(item.id.hashCode()) }
     }
 
     private fun driving(inbox: Inbox) {

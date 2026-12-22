@@ -13,15 +13,17 @@ class InboxTest {
           {"kind":"permission","id":"t1","request_id":"r1","check":"c1","title":"Retries","text":"git push","risk":"high","way":"wait","expires_at":"2026-12-20T17:02:00.000Z"},
           {"kind":"permission","id":"t2","request_id":"r2","check":"c2","title":"Docs","text":"npm test","risk":"medium","way":"say-yes","say":"Docs wants to run the tests."},
           {"kind":"question","id":"t3","check":"c3","title":"Name","text":"Which name?","way":"wait","say":"must not be used"},
-          {"kind":"something_new","id":"t4","check":"c4"}],
+          {"kind":"something_new","id":"t4","check":"c4"},
+          {"kind":"message","id":"m1","check":"c5","title":"Message from release","text":"Ship it?","way":"wait"}],
         "running":[{"id":"t2","title":"Docs","state":"running","progress":null}]}"""
 
     @Test fun readsTheHubsAnswer() {
         val inbox = Inbox.parse(json)
-        assertEquals(listOf("t1", "t2", "t3"), inbox.waiting.map { it.id })
-        assertEquals("3 waiting · 1 running", inbox.summary())
+        assertEquals(listOf("t1", "t2", "t3", "m1"), inbox.waiting.map { it.id })
+        assertEquals("4 waiting · 1 running", inbox.summary())
         assertEquals(KeyState.APPROVED, inbox.key)
-        assertEquals(listOf(true, false, false), inbox.waiting.map { it.highRisk })
+        assertEquals(listOf(true, false, false, false), inbox.waiting.map { it.highRisk })
+        assertEquals(listOf(true, true, false, false), inbox.waiting.map { it.asks })
         assertNull(inbox.waiting[2].say)
         assertTrue(inbox.handsFree(inbox.atMs) && !inbox.handsFree(inbox.handsFreeUntilMs!!))
     }
@@ -29,12 +31,16 @@ class InboxTest {
     @Test fun anUnknownRiskIsHigh() = assertTrue(Inbox.parse(json).waiting[0].copy(risk = null).highRisk)
 
     @Test fun signsExactlyWhatTheHubChecks() {
-        val (push, test, question) = Inbox.parse(json).waiting
+        val (push, test, question, message) = Inbox.parse(json).waiting
         assertEquals("""{"v":1,"at":5,"via":"tap","kind":"permission","id":"t1","request_id":"r1","check":"c1","decision":"deny"}""", Answers.decision(push, false, Via.TAP, 5))
         assertEquals("""{"v":1,"at":5,"via":"voice","kind":"permission","id":"t2","request_id":"r2","check":"c2","decision":"allow"}""", Answers.decision(test, true, Via.VOICE, 5))
         assertEquals("""{"v":1,"at":5,"via":"tap","kind":"question","id":"t3","check":"c3","answer":"Say \"Hub\""}""", Answers.reply(question, "Say \"Hub\"", Via.TAP, 5))
         assertEquals("""{"v":1,"at":5,"via":"tap","kind":"hands_free","on":true}""", Answers.handsFree(true, 5))
         assertFailsWith<IllegalArgumentException> { Answers.decision(question, true, Via.TAP, 5) }
+        assertEquals("""{"v":1,"at":5,"via":"tap","kind":"message","id":"m1","check":"c5","answer":"Yes"}""", Answers.reply(message, "Yes", Via.TAP, 5))
+        assertEquals("""{"v":1,"at":5,"via":"tap","kind":"message","id":"m1","check":"c5","done":true}""", Answers.done(message, 5))
+        assertFailsWith<IllegalArgumentException> { Answers.done(question, 5) }
+        assertFailsWith<IllegalArgumentException> { Answers.decision(message, true, Via.TAP, 5) }
     }
 
     @Test fun thePushOnlySaysToLook() {

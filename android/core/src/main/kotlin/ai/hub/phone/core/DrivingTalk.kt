@@ -67,7 +67,7 @@ class DrivingTalk(
             val say = item.say
             val ask = say != null && canListen() && mayAsk()
             val spoken = when {
-                !ask -> voice.say("${if (item.kind == ItemKind.QUESTION) "A question" else "A request"} from ${item.title} waits until you are parked.")
+                !ask -> voice.say("${when (item.kind) { ItemKind.QUESTION -> "A question"; ItemKind.MESSAGE -> "A message"; else -> "A request" }} from ${item.title} waits until you are parked.")
                 item.kind == ItemKind.QUESTION -> question(item, say!!)
                 else -> permission(item, say!!)
             }

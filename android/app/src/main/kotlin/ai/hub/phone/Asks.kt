@@ -12,20 +12,19 @@ import android.os.Build
 import ai.hub.phone.core.Answers
 import ai.hub.phone.core.Inbox
 import ai.hub.phone.core.InboxItem
-import ai.hub.phone.core.ItemKind
 import ai.hub.phone.core.Via
 import kotlin.concurrent.thread
 
 /**
  * One notification for each permission that waits. Allow needs the phone unlocked; a high-risk one can only be
- * opened, so that its full text is on the screen. Questions arrive as a notice and are answered in the inbox.
+ * opened, so that its full text is on the screen. Questions and kept messages arrive as a notice and are answered in the inbox.
  */
 object Asks {
     private const val TAG = "ask"
 
     fun show(context: Context, inbox: Inbox, alert: Boolean) {
         val manager = context.getSystemService(NotificationManager::class.java)
-        val ids = inbox.waiting.filter { it.kind != ItemKind.QUESTION }.associateBy { it.key.hashCode() }
+        val ids = inbox.waiting.filter { it.asks }.associateBy { it.key.hashCode() }
         val shown = manager.activeNotifications.filter { it.tag == TAG }.map { it.id }.toSet()
         (shown - ids.keys).forEach { manager.cancel(TAG, it) }
         // While driving, the voice asks; the notification only keeps it at hand.

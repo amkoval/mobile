@@ -24,6 +24,8 @@ class HubMessagingService : FirebaseMessagingService() {
             is Received.Notice -> {
                 notice(received)
                 DrivingService.notice(received.title, received.text)
+                // A kept message is in the inbox now: show it there and in the widget.
+                if (received.waiting) Hub.refresh(this)
             }
             is Received.InboxChanged -> Hub.refresh(this, alert = received.urgent)
             is Received.Expired -> {
@@ -57,7 +59,7 @@ class HubMessagingService : FirebaseMessagingService() {
 
     private fun notice(n: Received.Notice) {
         val nm = getSystemService(NotificationManager::class.java)
-        val open = android.app.PendingIntent.getActivity(
+        val open = if (n.waiting) InboxActivity.open(this) else android.app.PendingIntent.getActivity(
             this, 0, android.content.Intent(this, MainActivity::class.java), android.app.PendingIntent.FLAG_IMMUTABLE,
         )
         val notification = Notification.Builder(this, HubApp.NOTICES)

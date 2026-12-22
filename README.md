@@ -33,7 +33,9 @@ cd android
 
 ### What waits for you
 
-**Waiting for you** lists the permissions and questions of your AI Hub tasks, and what runs. The home-screen widget shows the same in short.
+**Waiting for you** lists the permissions and questions of your AI Hub tasks, messages a session keeps for you, and what runs. The home-screen widget shows the same in short.
+
+- A kept message (a session's `notify_user` with `keep`, when you asked it to push something important) comes as a notification that opens this screen. It stays until you type a **Reply** or tap **Done**; the session reads your reply.
 
 - To answer, the app makes its own signing key in the phone's hardware (**Make the key**). Confirm its code once in Claude or ChatGPT. The phone key alone can only read the list.
 - A permission's notification has **Allow** (after unlocking, Android 12 or later) and **Deny**. A high-risk one only opens the app, which shows the full text and asks twice.

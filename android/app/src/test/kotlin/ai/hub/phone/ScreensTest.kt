@@ -71,6 +71,15 @@ class ScreensTest {
     private val push = item("permission", "t1", "Retries for uploads", "git push origin main", ",\"risk\":\"high\"")
     private val test = item("permission", "t2", "Docs check", "npm test", ",\"risk\":\"medium\"")
     private val question = item("question", "t3", "Name of the tool", "Should the tool be called Hub or Home?")
+    private val message = item("message", "m1", "Message from release session", "Ship the release now?")
+
+    @Test
+    fun aKeptMessageOffersReplyAndDone() {
+        waiting(message)
+        val shown = screen(InboxActivity::class.java, "inbox-message").texts()
+        assertTrue(shown.containsAll(listOf("MESSAGE", "Message from release session", "Ship the release now?", "Reply", "Done")))
+        assertFalse(shown.contains("Allow") || shown.contains("Send answer"))
+    }
 
     @Test
     fun inboxShowsWhatWaitsWithItsAnswers() {

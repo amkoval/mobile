@@ -10,7 +10,8 @@ import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.put
 
-enum class ItemKind(val wire: String) { PERMISSION("permission"), CLAUDE_CODE("claude_code"), QUESTION("question") }
+/** MESSAGE: a message a session keeps until the user replies or marks it done. */
+enum class ItemKind(val wire: String) { PERMISSION("permission"), CLAUDE_CODE("claude_code"), QUESTION("question"), MESSAGE("message") }
 
 /** One thing that waits for the user. `check` ties an answer to exactly this operation or question. */
 data class InboxItem(
@@ -27,7 +28,10 @@ data class InboxItem(
 ) {
     /** The same item in a later inbox. */
     val key: String get() = listOf(kind.wire, id, requestId.orEmpty(), check).joinToString("/")
-    val highRisk: Boolean get() = kind != ItemKind.QUESTION && risk != "low" && risk != "medium"
+    val highRisk: Boolean get() = asks && risk != "low" && risk != "medium"
+
+    /** A permission request: allowed or denied, not answered with text. */
+    val asks: Boolean get() = kind == ItemKind.PERMISSION || kind == ItemKind.CLAUDE_CODE
 }
 
 data class RunningTask(val id: String, val title: String, val state: String, val progress: String?)
@@ -90,7 +94,7 @@ enum class Via(val wire: String) { TAP("tap"), VOICE("voice") }
 /** The exact texts the phone signs. The hub checks the signature over these bytes, so they are built in one place. */
 object Answers {
     fun decision(item: InboxItem, allow: Boolean, via: Via, atMs: Long): String = signed(via, atMs) {
-        require(item.kind != ItemKind.QUESTION) { "A question takes a text answer." }
+        require(item.asks) { "Only a request is allowed or denied." }
         put("kind", item.kind.wire)
         put("id", item.id)
         item.requestId?.let { put("request_id", it) }
@@ -99,11 +103,20 @@ object Answers {
     }
 
     fun reply(item: InboxItem, answer: String, via: Via, atMs: Long): String = signed(via, atMs) {
-        require(item.kind == ItemKind.QUESTION) { "Only a question takes a text answer." }
+        require(!item.asks) { "Only a question or a message takes a text answer." }
         put("kind", item.kind.wire)
         put("id", item.id)
         put("check", item.check)
         put("answer", answer)
+    }
+
+    /** Closes a message without a reply. */
+    fun done(item: InboxItem, atMs: Long): String = signed(Via.TAP, atMs) {
+        require(item.kind == ItemKind.MESSAGE) { "Only a message is marked done." }
+        put("kind", item.kind.wire)
+        put("id", item.id)
+        put("check", item.check)
+        put("done", true)
     }
 
     /** Only ever by a tap. */

@@ -28,5 +28,6 @@ class CommandsTest {
     @Test fun parsesANotice() {
         assertEquals(Received.Notice("n1", "AI Hub", "Build done"), Commands.parse(mapOf("type" to "ai_hub_notice", "id" to "n1", "text" to "Build done"), 0))
         assertEquals(Received.Ignore, Commands.parse(mapOf("type" to "ai_hub_notice", "text" to ""), 0))
+        assertEquals(Received.Notice("m1", "Message from release", "Ship it?", waiting = true), Commands.parse(mapOf("type" to "ai_hub_notice", "id" to "m1", "message_id" to "m1", "open" to "waiting", "title" to "Message from release", "text" to "Ship it?"), 0))
     }
 }
