@@ -17,6 +17,7 @@ import android.view.View
 import android.view.ViewGroup.LayoutParams.WRAP_CONTENT
 import android.widget.EditText
 import android.widget.LinearLayout
+import android.widget.ScrollView
 import android.widget.TextView
 import ai.hub.phone.core.Answers
 import ai.hub.phone.core.DrivingTalk
@@ -36,6 +37,8 @@ class InboxActivity : Activity() {
     private lateinit var age: TextView
     /** Answers typed but not sent, by item, so that a new inbox does not wipe them. */
     private val drafts = mutableMapOf<String, String>()
+    /** What the hub said when it refused an answer, by item, shown on the item's own card. */
+    private val refusals = mutableMapOf<String, String>()
     private var shown: List<Any?>? = null
     private var busy = false
 
@@ -83,13 +86,29 @@ class InboxActivity : Activity() {
     private fun say(text: String) {
         said.text = text
         said.visibility = View.VISIBLE
+        // The line is at the top: bring it into view, also when the user tapped far down the list.
+        (said.parent?.parent as? ScrollView)?.let { scroll -> scroll.post { scroll.smoothScrollTo(0, 0) } }
+    }
+
+    /**
+     * Sends one answer to [item]. When the hub refuses it, its reason stays on the item's card,
+     * next to the button that was tapped, until the next try; nothing fails without a word.
+     */
+    private fun answer(item: InboxItem, payload: () -> String) {
+        if (busy) return say("One moment…")
+        refusals.remove(item.key)
+        work {
+            val (ok, text) = Hub.send(applicationContext, payload())
+            runOnUiThread { if (ok) answered(item) else refusals[item.key] = text }
+            if (ok) text else null
+        }
     }
 
     private fun draw() {
         val inbox = Hub.cached(this)
         age.text = inbox?.let { "As of ${DateFormat.getTimeFormat(this).format(Date(it.atMs))}" }.orEmpty()
         // Drawn again only when something changed, so that it does not close the keyboard under the user's fingers.
-        val now = listOf(inbox?.copy(atMs = 0), settings.inboxError, settings.keyApproved, settings.keyCode, DrivingService.running, settings.pairing)
+        val now = listOf(inbox?.copy(atMs = 0), refusals.toMap(), settings.inboxError, settings.keyApproved, settings.keyCode, DrivingService.running, settings.pairing)
         if (now == shown) return
         shown = now
         content.removeAllViews()
@@ -158,13 +177,14 @@ class InboxActivity : Activity() {
         if (settings.keyApproved) {
             card.gap(12)
             if (item.asks) decide(card, item) else reply(card, item)
+            refusals[item.key]?.let { card.addView(text("Not sent: $it", 14f, Palette.amber).apply { setPadding(0, dp(10), 0, 0); setTextIsSelectable(true) }) }
         }
         add(card)
     }
 
     private fun decide(card: LinearLayout, item: InboxItem) {
         val buttons = LinearLayout(this)
-        fun send(allow: Boolean) = work { Hub.send(applicationContext, Answers.decision(item, allow, Via.TAP, System.currentTimeMillis())).second }
+        fun send(allow: Boolean) = answer(item) { Answers.decision(item, allow, Via.TAP, System.currentTimeMillis()) }
         buttons.addView(action("Deny", false) { send(false) }, LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f))
         val allow = action("Allow") {
             if (!item.highRisk) send(true)
@@ -198,24 +218,14 @@ class InboxActivity : Activity() {
         card.gap(10)
         val message = item.kind == ItemKind.MESSAGE
         val send = action(if (message) "Reply" else "Send answer") {
-            val answer = field.text.toString().trim()
-            if (answer.isEmpty()) say(if (message) "Write a reply first." else "Write an answer first.")
-            else work {
-                val (ok, text) = Hub.send(applicationContext, Answers.reply(item, answer, Via.TAP, System.currentTimeMillis()))
-                if (ok) runOnUiThread { answered(item) }
-                text
-            }
+            val typed = field.text.toString().trim()
+            if (typed.isEmpty()) say(if (message) "Write a reply first." else "Write an answer first.")
+            else answer(item) { Answers.reply(item, typed, Via.TAP, System.currentTimeMillis()) }
         }
         if (!message) return card.addView(send)
         val buttons = LinearLayout(this)
         buttons.addView(
-            action("Done", false) {
-                work {
-                    val (ok, text) = Hub.send(applicationContext, Answers.done(item, System.currentTimeMillis()))
-                    if (ok) runOnUiThread { answered(item) }
-                    text
-                }
-            },
+            action("Done", false) { answer(item) { Answers.done(item, System.currentTimeMillis()) } },
             LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f),
         )
         buttons.addView(send, LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f).apply { marginStart = dp(10) })
@@ -225,6 +235,7 @@ class InboxActivity : Activity() {
     /** Forgets the draft, and the message's notification, which the hub no longer keeps. */
     private fun answered(item: InboxItem) {
         drafts.remove(item.key)
+        refusals.remove(item.key)
         if (item.kind == ItemKind.MESSAGE) runCatching { getSystemService(android.app.NotificationManager::class.java).cancel(item.id.hashCode()) }
     }
 

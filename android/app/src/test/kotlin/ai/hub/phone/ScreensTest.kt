@@ -90,6 +90,23 @@ class ScreensTest {
     }
 
     @Test
+    fun aRefusedAnswerSaysWhyOnItsCard() {
+        waiting(question)
+        val inbox = screen(InboxActivity::class.java, "inbox-question")
+        inbox.all().filterIsInstance<EditText>().single().setText("Hub")
+        inbox.all().filterIsInstance<TextView>().first { it.text == "Send answer" }.performClick()
+        val refusal = "Not sent: Connect the app to the hub first."
+        val deadline = System.currentTimeMillis() + 10_000
+        while (refusal !in inbox.texts() && System.currentTimeMillis() < deadline) {
+            Thread.sleep(20)
+            shadowOf(Looper.getMainLooper()).idle()
+        }
+        assertTrue(refusal in inbox.texts())
+        assertEquals("Hub", inbox.all().filterIsInstance<EditText>().single().text.toString())
+        picture(inbox, "inbox-refused")
+    }
+
+    @Test
     fun aHighRiskAllowAsksOnceMore() {
         waiting(push)
         val inbox = screen(InboxActivity::class.java, "inbox-high")
