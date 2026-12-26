@@ -47,6 +47,18 @@ With **Update by itself** (Configuration, off at first) the app installs new bui
 
 CI (`.github/workflows/android.yml`) runs both and publishes the APK as the `android-latest` release on `main`. Builds are signed with a shared test key (password `android`) so each one installs over the last. The key is not in the repository: CI takes it from the secret `ANDROID_TEST_KEYSTORE_BASE64`, a local build from `~/.android/akm-test.keystore`; without it the SDK's own debug key signs and the APK does not install over the published ones. Firebase client values are in `android/firebase.properties`.
 
+## Session core (session-core/)
+
+Paseo sessions without an interface: connection to the computer, session list with labels and grouping, conversations, sending. One TypeScript core for the phone app and a desktop app; it uses Paseo's own client library (Apache-2.0). An interface talks to it only in JSON messages, described in [session-core/contract/README.md](session-core/contract/README.md). No app uses it yet.
+
+```
+cd session-core
+pnpm install
+pnpm test          # against a fake daemon; builds the bundle and runs it in Node and Chrome
+pnpm run schema    # after a change of src/contract.ts
+pnpm run bundle    # dist/: the page, the Node program, and NOTICES.txt, which an app must show
+```
+
 ## Termux phone server (older, tailnet)
 
 The first version: a small MCP server that runs in Termux on the requester's Android phone and acts on it: places calls, opens YouTube or YouTube Music, sends media keys and sets the volume. Claude and ChatGPT never reach it directly. The [hub connector](https://github.com/amkoval/akm/tree/main/objectives/ai-hub/src/claude-mcp) offers the same tools and forwards each call to this server over the tailnet. Objective: [AI Hub](https://github.com/amkoval/akm/blob/main/objectives/ai-hub/objective.md) in [akm](https://github.com/amkoval/akm).

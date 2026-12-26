@@ -5,3 +5,4 @@ android/local.properties
 *.jks
 android/app/libs/*.aar
 *.keystore
+session-core/dist/

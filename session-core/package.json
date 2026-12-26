@@ -1,0 +1,35 @@
+{
+  "name": "ai-hub-session-core",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Paseo sessions without an interface: connection, session list with labels and grouping, conversation. For the AI Hub phone and desktop apps",
+  "type": "module",
+  "packageManager": "pnpm@10.0.0",
+  "engines": {
+    "node": ">=22.18"
+  },
+  "exports": {
+    ".": "./src/core.ts"
+  },
+  "scripts": {
+    "typecheck": "tsc -p tsconfig.json",
+    "test": "vitest run",
+    "schema": "node scripts/schema.ts",
+    "bundle": "node scripts/bundle.ts"
+  },
+  "dependencies": {
+    "@getpaseo/client": "0.18.1",
+    "@getpaseo/protocol": "0.18.1",
+    "marked": "18.4.4",
+    "zod": "4.6.7"
+  },
+  "devDependencies": {
+    "@getpaseo/relay": "0.18.1",
+    "@types/node": "^26.6.12",
+    "@types/ws": "^8.18.1",
+    "esbuild": "^0.28.2",
+    "typescript": "^7.0.2",
+    "vitest": "^5.1.2",
+    "ws": "^8.23.4"
+  }
+}

@@ -1,0 +1,395 @@
+// The only file that touches Paseo. It uses the client library of the Paseo project (Apache-2.0) unchanged;
+// an update of Paseo is a new version number in package.json and, at most, changes here.
+import { DaemonAuthenticationError, DaemonClient, DaemonConnectionError } from "@getpaseo/client/internal/daemon-client";
+import { deriveAgentStateBucket } from "@getpaseo/protocol/agent-state-bucket";
+import { parseConnectionOfferFromUrl } from "@getpaseo/protocol/connection-offer";
+import { buildRelayWebSocketUrl } from "@getpaseo/protocol/daemon-endpoints";
+import type { AgentSnapshotPayload, ProjectPlacementPayload } from "@getpaseo/protocol/messages";
+import own from "../package.json" with { type: "json" };
+import { type ConnectionStatus, type ConnectOptions, type Image, type PermissionRequest, Problem, type Question, type Session } from "./contract.ts";
+import { readLabels } from "./labels.ts";
+import type { Entry, Page } from "./transcript.ts";
+
+type TimelinePage = Awaited<ReturnType<DaemonClient["fetchAgentTimeline"]>>;
+export type TimelineItem = TimelinePage["entries"][number]["item"];
+type RawPermission = AgentSnapshotPayload["pendingPermissions"][number];
+export type PermissionAnswer = Parameters<DaemonClient["respondToPermission"]>[2];
+
+export type Unsubscribe = () => void;
+
+export const PASEO_VERSION = own.dependencies["@getpaseo/client"];
+
+/** Everything this module is allowed to do. The daemon refuses the rest, whatever the credential could do. */
+const PERMISSIONS = ["daemon.read", "workspace.read", "workspace.write"] as const;
+const PAGE = 200;
+
+export class PaseoLink {
+  private readonly client: DaemonClient;
+  private readonly statusListeners = new Set<(status: ConnectionStatus) => void>();
+  private refused: ConnectionStatus["problem"];
+  /** The questions as the provider sent them; an answer returns them with the answers added. */
+  private readonly questions = new Map<string, RawPermission[]>();
+
+  constructor(options: ConnectOptions) {
+    const target = targetOf(options);
+    this.client = new DaemonClient({
+      ...target,
+      clientId: options.clientId,
+      clientType: options.clientType ?? "mobile",
+      ...(options.password ? { password: options.password } : {}),
+      sessionPermissions: [...PERMISSIONS],
+      reconnect: { enabled: true, baseDelayMs: 1_000, maxDelayMs: 30_000 },
+      suppressSendErrors: true,
+      // The library logs addresses and message bodies; nothing of that belongs in an app log.
+      logger: { debug() {}, info() {}, warn() {}, error() {} },
+    });
+    this.client.subscribeConnectionStatus(() => {
+      const status = this.status();
+      for (const listener of this.statusListeners) listener(status);
+    });
+  }
+
+  connect(): void {
+    this.refused = undefined;
+    // The outcome comes as a status; a failed first attempt is retried like a lost connection.
+    void this.client.connect().catch(() => {});
+  }
+
+  close(): Promise<void> {
+    this.statusListeners.clear();
+    return this.client.close();
+  }
+
+  /** Call when the app comes to the front: a connection that died in the background is found at once. */
+  wake(): void {
+    // The same password would be refused again.
+    if (!this.client.authFailureReason) this.client.ensureConnected({ verify: true });
+  }
+
+  get online(): boolean {
+    return this.client.isConnected;
+  }
+
+  /** Whether the daemon recognises a message it already has, so that sending it again cannot repeat it. */
+  get resendIsSafe(): boolean {
+    return this.client.getLastServerInfoMessage()?.features?.agentRequestReceipts === true;
+  }
+
+  onStatus(listener: (status: ConnectionStatus) => void): Unsubscribe {
+    this.statusListeners.add(listener);
+    return () => this.statusListeners.delete(listener);
+  }
+
+  status(): ConnectionStatus {
+    const state = this.client.getConnectionState();
+    if (state.status === "connected") {
+      this.refused = undefined;
+      const info = this.client.getLastServerInfoMessage();
+      return { state: "online", host: { name: info?.hostname ?? null, version: info?.version ?? null } };
+    }
+    if (state.status === "disconnected") this.refused = this.refusal();
+    // It stays "refused" during the next attempt, so that the text does not flicker.
+    if (this.refused) return { state: "refused", problem: this.refused };
+    if (state.status === "connecting") return { state: "connecting" };
+    if (state.status === "disconnected") {
+      return { state: "offline", problem: "not_connected", ...(state.nextRetryAt ? { retryAt: state.nextRetryAt } : {}) };
+    }
+    return { state: "off" };
+  }
+
+  private refusal(): ConnectionStatus["problem"] {
+    const auth = this.client.authFailureReason;
+    if (auth) return auth === "password_required" ? "password_required" : "wrong_password";
+    const text = this.client.lastError ?? "";
+    if (text.includes("only legacy endpoint security")) return "insecure";
+    if (text.includes("Incompatible protocol")) return "incompatible";
+    return undefined;
+  }
+
+  /**
+   * Keeps the list of open sessions current. `replace` comes first and again after each reconnect.
+   * After `failed` nothing more comes: watch again.
+   */
+  watchSessions(handler: {
+    replace(sessions: Session[]): void;
+    change(session: Session): void;
+    remove(id: string): void;
+    failed(problem: Problem): void;
+  }): Unsubscribe {
+    const projects = new Map<string, ProjectPlacementPayload | null>();
+    let run = 0;
+    let released = false;
+    let touched = new Set<string>();
+    const convert = (agent: AgentSnapshotPayload, project: ProjectPlacementPayload | null) => {
+      const questions = agent.pendingPermissions.filter((p) => p.kind === "question");
+      if (questions.length > 0) this.questions.set(agent.id, questions);
+      else this.questions.delete(agent.id);
+      return toSession(agent, project);
+    };
+    const subscription = this.client.observeAgents({ scope: "active", page: { limit: PAGE } });
+    subscription.subscribe({
+      snapshot: (first) => {
+        const current = ++run;
+        touched = new Set();
+        projects.clear();
+        this.questions.clear();
+        const read = (entries: typeof first.entries) =>
+          entries.flatMap(({ agent, project }) => {
+            if (touched.has(agent.id)) return [];
+            projects.set(agent.id, project);
+            return isListed(agent) ? [convert(agent, project)] : [];
+          });
+        handler.replace(read(first.entries));
+        void (async () => {
+          let cursor = first.pageInfo.hasMore ? first.pageInfo.nextCursor : null;
+          while (cursor) {
+            const page = await this.client.fetchAgents({ scope: "active", page: { limit: PAGE, cursor } });
+            if (released || current !== run) return;
+            for (const session of read(page.entries)) handler.change(session);
+            cursor = page.pageInfo.hasMore ? page.pageInfo.nextCursor : null;
+          }
+        })().catch((error: unknown) => {
+          if (!released && current === run && this.online) handler.failed(problemOf(error));
+        });
+      },
+      update: (message) => {
+        if (message.type !== "agent_update") return;
+        const { payload } = message;
+        if (payload.kind === "remove") {
+          touched.add(payload.agentId);
+          projects.delete(payload.agentId);
+          return handler.remove(payload.agentId);
+        }
+        const { agent } = payload;
+        touched.add(agent.id);
+        if (payload.project !== undefined) projects.set(agent.id, payload.project);
+        if (isListed(agent)) handler.change(convert(agent, projects.get(agent.id) ?? null));
+        else handler.remove(agent.id);
+      },
+      error: (error) => {
+        if (!released) handler.failed(problemOf(error));
+      },
+    });
+    return () => {
+      released = true;
+      void subscription.release().catch(() => {});
+    };
+  }
+
+  /** Live events of one session. `lost`: events may be missing, read on from the last known one. */
+  watchTimeline(
+    id: string,
+    handler: {
+      event(epoch: string, seq: number, event: Pick<Entry, "item" | "turn" | "at">): void;
+      lost(): void;
+      rewritten(): void;
+      failed(problem: Problem): void;
+    },
+  ): { ready: Promise<void>; stop: Unsubscribe } {
+    const subscription = this.client.subscribeAgentTimeline(id, (message) => {
+      if (message.type === "agent.timeline.subscription_restored") return handler.lost();
+      if (message.type === "agent.timeline.replacement") return handler.rewritten();
+      if (message.type === "agent.timeline.error") return handler.failed(problemOf(new Error(message.payload.error)));
+      const { event, seq, epoch, timestamp } = message.payload;
+      if (event.type !== "timeline" || seq === undefined || epoch === undefined) return;
+      handler.event(epoch, seq, { item: event.item, turn: event.turnId ?? null, at: timestamp });
+    });
+    return { ready: subscription.ready.catch(rethrow), stop: () => void subscription.release().catch(() => {}) };
+  }
+
+  async readTimeline(id: string, from: { direction: "tail" | "before" | "after"; epoch?: string; seq?: number }): Promise<Page> {
+    const page = await this.client
+      .fetchAgentTimeline(id, {
+        direction: from.direction,
+        ...(from.epoch !== undefined ? { cursor: { epoch: from.epoch, seq: from.seq ?? 0 } } : {}),
+        limit: from.direction === "after" ? PAGE : 60,
+        projection: "projected",
+        wholeTurns: from.direction !== "after",
+      })
+      .catch(rethrow);
+    return {
+      epoch: page.epoch,
+      reset: page.reset,
+      start: page.startCursor?.seq ?? null,
+      end: page.endCursor?.seq ?? null,
+      older: page.hasOlder,
+      newer: page.hasNewer,
+      entries: page.entries.map((entry) => ({
+        item: entry.item,
+        turn: entry.turnId ?? null,
+        at: entry.timestamp,
+        start: entry.seqStart,
+        end: entry.seqEnd,
+        ranges: entry.sourceSeqRanges,
+      })),
+    };
+  }
+
+  /** Messages with these words, the oldest first, also those not loaded. */
+  async search(id: string, text: string): Promise<{ places: { seq: number; by: "me" | "agent" }[]; more: boolean }> {
+    const places: { seq: number; by: "me" | "agent" }[] = [];
+    let cursor: number | null = 0;
+    for (let page = 0; page < 5 && cursor !== null; page += 1) {
+      const found: Awaited<ReturnType<DaemonClient["searchAgentTimeline"]>> = await this.client
+        .searchAgentTimeline({ agentId: id, query: text, ...(cursor ? { cursor } : {}) })
+        .catch(rethrow);
+      places.push(...found.locations.map(({ seq, role }) => ({ seq, by: role === "user" ? ("me" as const) : ("agent" as const) })));
+      cursor = found.nextCursor;
+    }
+    return { places, more: cursor !== null };
+  }
+
+  async send(id: string, text: string, options: { messageId: string; mode: "steer" | "interrupt"; images: Image[] }): Promise<void> {
+    // The mode is always named: without one, Paseo stops the running turn for a message of a person.
+    await this.client
+      .sendAgentMessage(id, text, {
+        messageId: options.messageId,
+        activeTurnBehavior: options.mode,
+        ...(options.images.length > 0 ? { images: options.images } : {}),
+      })
+      .catch(rethrow);
+  }
+
+  async answer(id: string, request: string, answer: PermissionAnswer): Promise<void> {
+    await this.client.respondToPermissionAndWait(id, request, answer).catch(rethrow);
+  }
+
+  /** What a question gets back: its own input with the answers, chosen labels joined with ", ". */
+  answeredInput(id: string, request: string, answers: Record<string, string>): Record<string, unknown> {
+    return { ...this.questions.get(id)?.find((q) => q.id === request)?.input, answers };
+  }
+
+  async stopTurn(id: string): Promise<void> {
+    await this.client.cancelAgent(id).catch(rethrow);
+  }
+
+  async markSeen(id: string): Promise<void> {
+    await this.client.clearAgentAttention(id).catch(rethrow);
+  }
+}
+
+function targetOf(options: ConnectOptions) {
+  if (options.offer) {
+    let offer: ReturnType<typeof parseConnectionOfferFromUrl>;
+    try {
+      offer = parseConnectionOfferFromUrl(options.offer);
+    } catch {
+      offer = null;
+    }
+    if (!offer) throw new Problem("bad_pairing", "This is not a Paseo pairing link.");
+    return {
+      url: buildRelayWebSocketUrl({
+        endpoint: offer.relay.endpoint,
+        useTls: offer.relay.useTls ?? true,
+        serverId: offer.serverId,
+        role: "client",
+      }),
+      // Never the older encryption, which a relay could replay.
+      e2ee: { enabled: true, daemonPublicKeyB64: offer.daemonPublicKeyB64, minimumMode: "protected" as const },
+    };
+  }
+  if (!options.url || !/^wss?:\/\//.test(options.url)) throw new Problem("bad_pairing", "A pairing link or an address is needed.");
+  return { url: options.url };
+}
+
+function isListed(agent: AgentSnapshotPayload): boolean {
+  return !agent.archivedAt && agent.internal !== true;
+}
+
+function toSession(agent: AgentSnapshotPayload, project: ProjectPlacementPayload | null): Session {
+  const own = readLabels(agent.labels);
+  const state = deriveAgentStateBucket({
+    status: agent.status,
+    pendingPermissionCount: agent.pendingPermissions.length,
+    requiresAttention: agent.requiresAttention ?? false,
+    attentionReason: agent.attentionReason,
+    backgroundWork: agent.backgroundWork,
+  });
+  const waiting = state === "needs_input" || own.blocked;
+  const busy = agent.status === "running" || agent.status === "initializing";
+  return {
+    id: agent.id,
+    title: agent.title?.trim() || project?.workspaceName || agent.cwd.split(/[\\/]/).filter(Boolean).at(-1) || agent.provider,
+    provider: agent.provider,
+    model: agent.model,
+    state,
+    busy,
+    modes: busy ? ["now", "interrupt", "after"] : ["now"],
+    waiting,
+    waitingSince: waiting ? (agent.attentionTimestamp ?? agent.updatedAt) : null,
+    labels: own.labels,
+    project: project ? { key: project.projectKey, name: project.projectName } : null,
+    workspace: agent.workspaceId
+      ? { id: agent.workspaceId, name: project?.workspaceName || project?.projectName || agent.cwd }
+      : null,
+    parent: own.parent,
+    hubTask: own.hubTask,
+    coordinator: own.coordinator,
+    internal: own.internal || agent.background === true,
+    requests: agent.pendingPermissions.map((raw) => toRequest(raw, own.hubTask ? "hub" : "here")),
+    error: agent.lastError ?? null,
+    createdAt: agent.createdAt,
+    activeAt: agent.updatedAt,
+  };
+}
+
+function toRequest(raw: RawPermission, route: PermissionRequest["route"]): PermissionRequest {
+  const questions = raw.kind === "question" ? readQuestions(raw.input) : [];
+  const detail = raw.detail && raw.detail.type !== "unknown" ? raw.detail : raw.input;
+  const body = [raw.description, questions.length > 0 || !detail ? undefined : plainDetail(detail)];
+  return {
+    id: raw.id,
+    kind: raw.kind,
+    title: raw.title || raw.name,
+    body: body.filter(Boolean).join("\n\n"),
+    actions: (raw.actions ?? []).map((a) => ({ id: a.id, label: a.label, allow: a.behavior === "allow", danger: a.variant === "danger" })),
+    questions,
+    route,
+  };
+}
+
+function readQuestions(input: Record<string, unknown> | undefined): Question[] {
+  if (!Array.isArray(input?.questions)) return [];
+  return (input.questions as Record<string, unknown>[]).flatMap((q) => {
+    if (typeof q?.question !== "string" || typeof q.header !== "string" || !Array.isArray(q.options)) return [];
+    const options = (q.options as Record<string, unknown>[]).flatMap((o) =>
+      typeof o?.label === "string" ? [{ label: o.label, ...(typeof o.description === "string" ? { description: o.description } : {}) }] : [],
+    );
+    return [
+      {
+        key: q.header,
+        text: q.question,
+        options,
+        multiple: q.multiSelect === true,
+        freeText: options.length === 0 || q.allowOther === true || q.isOther === true,
+        optional: q.allowEmpty === true,
+      },
+    ];
+  });
+}
+
+/** Every field of a tool call as text, one per line; new kinds of details need no change here. */
+export function plainDetail(detail: unknown): string {
+  if (typeof detail !== "object" || detail === null) return String(detail ?? "");
+  return Object.entries(detail)
+    .filter(([key, value]) => key !== "type" && key !== "icon" && value !== undefined && value !== null && value !== "")
+    .map(([key, value]) => `${key}: ${typeof value === "string" ? value : JSON.stringify(value, null, 2)}`)
+    .join("\n");
+}
+
+function rethrow(error: unknown): never {
+  throw problemOf(error);
+}
+
+export function problemOf(error: unknown): Problem {
+  if (error instanceof Problem) return error;
+  if (error instanceof DaemonAuthenticationError) {
+    return new Problem(error.reason === "password_required" ? "password_required" : "wrong_password", error.message);
+  }
+  const text = error instanceof Error ? error.message : String(error);
+  if (error instanceof DaemonConnectionError || /transport not connected|timed out|timeout|client (is )?closed|subscription released/i.test(text)) {
+    return new Problem("not_connected", "The computer cannot be reached.");
+  }
+  const clean = text.replace(/wss?:\/\/\S+/g, "the computer").slice(0, 500);
+  return new Problem(/not found|unknown agent/i.test(text) ? "not_found" : "refused", clean);
+}
