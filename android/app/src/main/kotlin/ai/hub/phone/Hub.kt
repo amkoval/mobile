@@ -3,9 +3,11 @@ package ai.hub.phone
 import android.content.Context
 import android.os.Handler
 import android.os.Looper
+import ai.hub.phone.core.ArchiveResult
 import ai.hub.phone.core.HubClient
 import ai.hub.phone.core.Inbox
 import ai.hub.phone.core.KeyState
+import ai.hub.phone.core.SessionReview
 
 /** What waits for the user, kept for the screens, the widget and the notifications, and the way answers go out. */
 object Hub {
@@ -54,6 +56,14 @@ object Hub {
         }
         return enrolled.approved
     }
+
+    /** The home machine's review of the hub's sessions. Blocks; throws with the reason. */
+    fun sessions(context: Context): SessionReview =
+        (connect(context) ?: throw IllegalStateException("Connect the app to the hub first.")).sessions()
+
+    /** Archives the named sessions, or every dead one. Blocks; throws with the reason. */
+    fun archiveSessions(context: Context, ids: List<String>, dead: Boolean): ArchiveResult =
+        (connect(context) ?: throw IllegalStateException("Connect the app to the hub first.")).archiveSessions(ids, dead)
 
     /** Signs an answer, sends it and reads the inbox again. Blocks. */
     fun send(context: Context, payload: String): Pair<Boolean, String> {

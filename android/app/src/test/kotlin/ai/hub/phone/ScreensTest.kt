@@ -17,6 +17,7 @@ import android.view.ViewGroup
 import android.widget.EditText
 import android.widget.FrameLayout
 import android.widget.TextView
+import ai.hub.phone.core.HubClient
 import ai.hub.phone.core.Pairing
 import ai.hub.phone.core.PlayApp
 import ai.hub.phone.core.Playlist
@@ -34,7 +35,9 @@ import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 import org.robolectric.shadows.ShadowAlertDialog
+import com.sun.net.httpserver.HttpServer
 import java.io.File
+import java.net.InetSocketAddress
 
 /** Opens each screen, checks what it shows and saves a picture of it to build/screenshots. */
 @RunWith(RobolectricTestRunner::class)
@@ -85,7 +88,7 @@ class ScreensTest {
     fun inboxShowsWhatWaitsWithItsAnswers() {
         waiting(push, test, question, running = """{"id":"t2","title":"Docs check","state":"running","progress":"Runs the tests"}""")
         val shown = screen(InboxActivity::class.java, "inbox").texts()
-        assertTrue(shown.containsAll(listOf("PERMISSION · HIGH RISK", "git push origin main", "npm test", "Send answer", "Start hands-free mode", "running · Runs the tests")))
+        assertTrue(shown.containsAll(listOf("PERMISSION · HIGH RISK", "git push origin main", "npm test", "Send answer", "Start hands-free mode", "running · Runs the tests", "Clean up sessions")))
         assertEquals(2, shown.count { it == "Allow" })
     }
 
@@ -104,6 +107,88 @@ class ScreensTest {
         assertTrue(refusal in inbox.texts())
         assertEquals("Hub", inbox.all().filterIsInstance<EditText>().single().text.toString())
         picture(inbox, "inbox-refused")
+    }
+
+    /** A hub on this machine that answers the session routes as the connector does; records what was posted. */
+    private fun sessionsHub(review: () -> String, archive: (String) -> String): Pair<HttpServer, MutableList<String>> {
+        val posted = mutableListOf<String>()
+        val server = HttpServer.create(InetSocketAddress("127.0.0.1", 0), 0).apply {
+            createContext("/phone/sessions") { ex ->
+                val body = if (ex.requestMethod == "POST") archive(ex.requestBody.readBytes().decodeToString().also { posted += it }) else review()
+                val bytes = body.toByteArray()
+                ex.sendResponseHeaders(200, bytes.size.toLong())
+                ex.responseBody.write(bytes)
+                ex.close()
+            }
+            start()
+        }
+        val pairing = Pairing("http://127.0.0.1:${server.address.port}", "k".repeat(32))
+        Settings(app).pairing = pairing
+        Hub.connect = { HubClient(pairing) }
+        return server to posted
+    }
+
+    private fun Activity.until(text: String) {
+        val deadline = System.currentTimeMillis() + 10_000
+        while (texts().none { text in it } && System.currentTimeMillis() < deadline) {
+            Thread.sleep(20)
+            shadowOf(Looper.getMainLooper()).idle()
+        }
+        assertTrue("\"$text\" not shown in ${texts()}", texts().any { text in it })
+    }
+
+    private val review = """{"ok":true,"idle_days":3,"counts":{"active":3,"stale":2,"dead":4,"recent":1},
+        "active":[{"id":"a1","title":"Doc Recognizer coordinator","why":"working now"},{"id":"a2","title":"Release check","why":"asks you: Merge it?"},{"id":"a3","title":"AI Hub persistent","why":"persistent session switched on"}],
+        "stale":[{"id":"s1","title":"Bind importer","description":"Bind importer; objective bind; idle 9.2 d (last 2026-12-16); idle; task done: Importer merged.; nothing open","idle_days":9.2},
+                 {"id":"s2","title":"Docs audit","description":"Docs audit; no objective; idle 4 d (last 2026-12-21); closed; task failed: timeout; open: 2 sub-agents not archived","idle_days":4}],
+        "dead":[]}"""
+
+    @Test
+    fun cleanupShowsTheReviewWithACheckboxPerStaleSession() {
+        val (server, posted) = sessionsHub({ review }) { """{"ok":true,"archived":[{"id":"x","title":"x"}],"refused":[]}""" }
+        try {
+            val screen = screen(CleanupActivity::class.java, "cleanup-loading")
+            screen.until("3 active (kept) · 2 stale · 4 dead")
+            val shown = screen.texts()
+            assertTrue(shown.containsAll(listOf("Archive dead (4)", "Archive selected", "Bind importer", "Docs audit", "STALE · IDLE OVER 3 DAYS", "ACTIVE · KEPT", "asks you: Merge it?")))
+            assertEquals(2, screen.all().filterIsInstance<android.widget.CheckBox>().size)
+            screen.all().filterIsInstance<android.widget.CheckBox>().first().performClick()
+            shadowOf(Looper.getMainLooper()).idle()
+            assertTrue("Archive selected (1)" in screen.texts())
+            checkLabels(screen)
+            picture(screen, "cleanup")
+            screen.all().filterIsInstance<TextView>().first { it.text == "Archive dead (4)" }.performClick()
+            screen.until("Archived 1 session.")
+            assertEquals("""{"dead":true}""", posted.single())
+        } finally {
+            server.stop(0)
+        }
+    }
+
+    @Test
+    fun aRefusedArchiveSaysWhyOnTheSessionsCard() {
+        val (server, posted) = sessionsHub({ review }) { """{"ok":true,"archived":[],"refused":[{"id":"s1","title":"Bind importer","reason":"active: a kept message waits for your reply"}]}""" }
+        try {
+            val screen = screen(CleanupActivity::class.java, "cleanup-start")
+            screen.until("Bind importer")
+            screen.all().filterIsInstance<android.widget.CheckBox>().first { it.text == "Bind importer" }.performClick()
+            shadowOf(Looper.getMainLooper()).idle()
+            screen.all().filterIsInstance<TextView>().first { it.text == "Archive selected (1)" }.performClick()
+            screen.until("Not archived: active: a kept message waits for your reply")
+            assertEquals("""{"ids":["s1"]}""", posted.single())
+            assertTrue(screen.texts().any { it.startsWith("Archived 0 sessions. 1 not archived.") })
+            picture(screen, "cleanup-refused")
+        } finally {
+            server.stop(0)
+        }
+    }
+
+    @Test
+    fun cleanupWithoutTheHubSaysWhy() {
+        Settings(app).pairing = Pairing("https://ai-hub.example", "k".repeat(32))
+        val screen = screen(CleanupActivity::class.java, "cleanup-offline")
+        screen.until("Hub not reached: Connect the app to the hub first.")
+        assertTrue("Try again" in screen.texts())
     }
 
     @Test

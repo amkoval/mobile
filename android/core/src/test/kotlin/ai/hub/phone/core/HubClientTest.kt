@@ -59,6 +59,26 @@ class HubClientTest {
         assertEquals("The hub refused the phone key.", error.message)
     }
 
+    @Test fun reviewsAndArchivesSessions() {
+        answer = """{"ok":true,"idle_days":7,"counts":{"active":2,"stale":1,"dead":4,"recent":0},"active":[{"id":"a1","title":"Busy","why":"working now"}],"stale":[{"id":"s1","title":"Old work","description":"Old work; objective bind; idle 9 d","idle_days":9.2}],"dead":[]}"""
+        val review = HubClient(pairing).sessions(7)
+        assertEquals("/phone/sessions", received.single().first)
+        assertEquals("2 active (kept) · 1 stale · 4 dead", review.summary())
+        assertEquals(StaleSession("s1", "Old work", "Old work; objective bind; idle 9 d", 9.2), review.staleSessions.single())
+        assertEquals(ActiveSession("a1", "Busy", "working now"), review.activeSessions.single())
+
+        answer = """{"ok":true,"archived":[{"id":"s1","title":"Old work"}],"refused":[{"id":"a1","title":"Busy","reason":"active: working now"}]}"""
+        val result = HubClient(pairing).archiveSessions(listOf("s1", "a1"))
+        assertEquals("""{"ids":["s1","a1"]}""", received.last().third)
+        assertEquals(ArchiveResult(listOf("s1"), listOf(Refusal("a1", "Busy", "active: working now"))), result)
+        HubClient(pairing).archiveSessions(emptyList(), dead = true)
+        assertEquals("""{"dead":true}""", received.last().third)
+
+        status = 504
+        answer = """{"ok":false,"error":"the home machine has not answered in 45 s"}"""
+        assertEquals("the home machine has not answered in 45 s", assertFailsWith<HubClient.HubError> { HubClient(pairing).sessions() }.message)
+    }
+
     @Test fun pairingLinksAndChecks() {
         val p = Pairing.fromLink("aihub://pair?url=https%3A%2F%2Fai-hub.vercel.app%2Fmcp&key=$key")
         assertEquals(Pairing("https://ai-hub.vercel.app", key), p)

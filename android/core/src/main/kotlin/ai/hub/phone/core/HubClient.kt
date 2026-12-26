@@ -4,6 +4,7 @@ import java.net.HttpURLConnection
 import java.net.URI
 import java.net.URLDecoder
 import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.buildJsonObject
@@ -39,6 +40,11 @@ data class Pairing(val hubUrl: String, val key: String) {
 /** Talks to the hub's /phone routes; outbound HTTPS only. */
 class HubClient(private val pairing: Pairing, private val timeoutMs: Int = 10_000) {
     class HubError(val status: Int, message: String) : Exception(message)
+
+    companion object {
+        /** The hub waits up to 45 s for the home machine. */
+        const val SESSIONS_TIMEOUT_MS = 60_000
+    }
 
     fun register(fcmToken: String, device: String, appVersion: String) {
         post("/phone/register", buildJsonObject {
@@ -84,17 +90,34 @@ class HubClient(private val pairing: Pairing, private val timeoutMs: Int = 10_00
         return (status in 200..299) to (field(text, "text") ?: "The hub answered HTTP $status.")
     }
 
+    /** The hub's review of the sessions it started; the home machine answers it, so it may take a while. */
+    fun sessions(idleDays: Int = 3): SessionReview {
+        val (status, text) = request("GET", "/phone/sessions?idle_days=$idleDays", null, allow = setOf(400, 502, 504), timeout = SESSIONS_TIMEOUT_MS)
+        if (status !in 200..299) throw HubError(status, field(text, "error") ?: "The hub answered HTTP $status.")
+        return SessionReview.parse(text)
+    }
+
+    /** Archives the named sessions, or every dead one with [dead]. A refusal names its reason. */
+    fun archiveSessions(ids: List<String>, dead: Boolean = false): ArchiveResult {
+        val body = buildJsonObject {
+            if (dead) put("dead", true) else put("ids", JsonArray(ids.map { JsonPrimitive(it) }))
+        }
+        val (status, text) = request("POST", "/phone/sessions/archive", body, allow = setOf(400, 502, 504), timeout = SESSIONS_TIMEOUT_MS)
+        if (status !in 200..299) throw HubError(status, field(text, "error") ?: "The hub answered HTTP $status.")
+        return ArchiveResult.parse(text)
+    }
+
     private fun field(text: String, name: String): String? =
         runCatching { ((Json.parseToJsonElement(text) as JsonObject)[name] as? JsonPrimitive)?.contentOrNull }.getOrNull()
 
     private fun post(path: String, body: JsonObject, allow: Set<Int> = emptySet()): Int = request("POST", path, body, allow).first
 
-    private fun request(method: String, path: String, body: JsonObject?, allow: Set<Int> = emptySet()): Pair<Int, String> {
+    private fun request(method: String, path: String, body: JsonObject?, allow: Set<Int> = emptySet(), timeout: Int = timeoutMs): Pair<Int, String> {
         val conn = URI(Pairing.normalize(pairing.hubUrl) + path).toURL().openConnection() as HttpURLConnection
         try {
             conn.requestMethod = method
             conn.connectTimeout = timeoutMs
-            conn.readTimeout = timeoutMs
+            conn.readTimeout = maxOf(timeoutMs, timeout)
             conn.setRequestProperty("Authorization", "Bearer ${pairing.key}")
             if (body != null) {
                 conn.doOutput = true

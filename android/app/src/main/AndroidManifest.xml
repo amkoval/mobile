@@ -50,6 +50,7 @@
         <activity android:name=".PermissionsActivity" android:exported="false" />
         <activity android:name=".LogsActivity" android:exported="false" />
         <activity android:name=".InboxActivity" android:exported="false" android:launchMode="singleTop" android:windowSoftInputMode="adjustResize" />
+        <activity android:name=".CleanupActivity" android:exported="false" />
         <!-- Share a playlist from YouTube or YouTube Music to save it; the screen asks before it saves. -->
         <activity
             android:name=".PlaylistsActivity"

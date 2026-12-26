@@ -130,6 +130,17 @@ class InboxActivity : Activity() {
             inbox.running.forEach { card.addView(row(it.title, text(listOfNotNull(it.state, it.progress).joinToString(" · "), 13f, Palette.muted), null)) }
             content.addView(card)
         }
+        cleanup()
+    }
+
+    /** The way to the Cleanup screen: sessions the hub started pile up. */
+    private fun cleanup() {
+        content.addView(section("SESSIONS"))
+        val card = box()
+        card.addView(text("Every hub task leaves agent sessions behind. Review them: active ones stay, dead ones can go, you pick among the stale ones.", 14f, Palette.muted))
+        card.gap(12)
+        card.addView(action("Clean up sessions", false) { startActivity(Intent(this, CleanupActivity::class.java)) })
+        content.addView(card)
     }
 
     private fun box(): LinearLayout = card().apply { setPadding(dp(16), dp(16), dp(16), dp(16)) }
