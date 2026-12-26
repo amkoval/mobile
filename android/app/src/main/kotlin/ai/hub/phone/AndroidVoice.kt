@@ -69,7 +69,10 @@ class AndroidVoice(private val context: Context) : Voice {
         speech.setAudioAttributes(attributes)
         speech.language = Locale.US
         WakeLog.add(context, "SAID $text")
-        if (speech.speak(text, TextToSpeech.QUEUE_ADD, null, id) != TextToSpeech.SUCCESS) return false
+        if (speech.speak(text, TextToSpeech.QUEUE_ADD, null, id) != TextToSpeech.SUCCESS) {
+            speaking.remove(id)
+            return false
+        }
         return runCatching { done.get(60, TimeUnit.SECONDS) }.getOrDefault(false)
     }
 

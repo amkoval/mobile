@@ -3,12 +3,10 @@ package ai.hub.phone.core
 import java.net.HttpURLConnection
 import java.net.URI
 import java.net.URLDecoder
-import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.buildJsonObject
-import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.put
 
 /** Hub URL and phone key, as typed into the app or from an aihub://pair link. */
@@ -91,35 +89,30 @@ class HubClient(private val pairing: Pairing, private val timeoutMs: Int = 10_00
     }
 
     /** The hub's review of the sessions it started; the home machine answers it, so it may take a while. */
-    fun sessions(idleDays: Int = 3): SessionReview {
-        val (status, text) = request("GET", "/phone/sessions?idle_days=$idleDays", null, allow = setOf(400, 502, 504), timeout = SESSIONS_TIMEOUT_MS)
-        if (status !in 200..299) throw HubError(status, field(text, "error") ?: "The hub answered HTTP $status.")
-        return SessionReview.parse(text)
-    }
+    fun sessions(idleDays: Int = 3): SessionReview =
+        SessionReview.parse(sessionCall("GET", "/phone/sessions?idle_days=$idleDays", null))
 
     /** Archives the named sessions, or every dead one with [dead]. A refusal names its reason. */
-    fun archiveSessions(ids: List<String>, dead: Boolean = false): ArchiveResult {
-        val body = buildJsonObject {
+    fun archiveSessions(ids: List<String>, dead: Boolean = false): ArchiveResult =
+        ArchiveResult.parse(sessionCall("POST", "/phone/sessions/archive", buildJsonObject {
             if (dead) put("dead", true) else put("ids", JsonArray(ids.map { JsonPrimitive(it) }))
-        }
-        val (status, text) = request("POST", "/phone/sessions/archive", body, allow = setOf(400, 502, 504), timeout = SESSIONS_TIMEOUT_MS)
-        if (status !in 200..299) throw HubError(status, field(text, "error") ?: "The hub answered HTTP $status.")
-        return ArchiveResult.parse(text)
-    }
+        }))
 
     /** Marks a session "manual cleanup only" ([keep]) or takes the mark off. A refusal (HTTP 409) throws with the hub's reason. */
-    fun keepSession(id: String, keep: Boolean): KeepResult {
-        val body = buildJsonObject {
+    fun keepSession(id: String, keep: Boolean): KeepResult =
+        KeepResult.parse(sessionCall("POST", "/phone/sessions/keep", buildJsonObject {
             put("id", id)
             put("keep", keep)
-        }
-        val (status, text) = request("POST", "/phone/sessions/keep", body, allow = setOf(400, 409, 502, 504), timeout = SESSIONS_TIMEOUT_MS)
+        }, refusals = setOf(400, 409, 502, 504)))
+
+    /** A session route: the home machine answers, so it waits longer; a refusal throws with the hub's reason. */
+    private fun sessionCall(method: String, path: String, body: JsonObject?, refusals: Set<Int> = setOf(400, 502, 504)): String {
+        val (status, text) = request(method, path, body, allow = refusals, timeout = SESSIONS_TIMEOUT_MS)
         if (status !in 200..299) throw HubError(status, field(text, "error") ?: "The hub answered HTTP $status.")
-        return KeepResult.parse(text)
+        return text
     }
 
-    private fun field(text: String, name: String): String? =
-        runCatching { ((Json.parseToJsonElement(text) as JsonObject)[name] as? JsonPrimitive)?.contentOrNull }.getOrNull()
+    private fun field(text: String, name: String): String? = runCatching { jsonObject(text, "").string(name) }.getOrNull()
 
     private fun post(path: String, body: JsonObject, allow: Set<Int> = emptySet()): Int = request("POST", path, body, allow).first
 

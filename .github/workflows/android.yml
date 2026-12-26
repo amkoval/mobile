@@ -8,6 +8,11 @@ on:
   workflow_dispatch:
 permissions:
   contents: read
+# One run at a time per branch, in push order: an older run that finished last would publish its older APK as
+# android-latest. Runs of other branches and pull requests give way to the newest push.
+concurrency:
+  group: android-${{ github.ref }}
+  cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
 jobs:
   build:
     runs-on: ubuntu-latest

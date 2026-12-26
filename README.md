@@ -18,7 +18,7 @@ Claude / ChatGPT ──https──► hub connector (Vercel) ──FCM push─�
 ### Install
 
 1. Download `ai-hub-phone.apk` from the [android-latest release](https://github.com/amkoval/mobile/releases/tag/android-latest) on the phone and install it (allow installing from the browser once). Later builds install over it.
-2. Open **AI Hub**, tap **Configuration**, enter the hub URL and the phone key (or open an `aihub://pair?url=…&key=…` link) and tap **Connect**.
+2. Open **AI Hub**, tap **Configuration**, enter the hub URL and the phone key (or open an `aihub://pair?url=…&key=…` link) and tap **Connect**. A link to another hub than the paired one connects only after you confirm it.
 3. Tap **Permissions** and allow each row; a green check mark shows what is already granted. Display over other apps is needed to open YouTube or the dialer from the background.
 4. Ask Claude "check my phone" (`phone_status`).
 5. To play your own playlists, open one in YouTube or YouTube Music, tap **Share**, choose **AI Hub** and give it a short name. Then say "play my workout playlist", or tap it under **My playlists**. A private playlist has to be set to Unlisted to start by itself.

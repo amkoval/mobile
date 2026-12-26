@@ -34,7 +34,7 @@ class PlaylistsActivity : Activity() {
         val column = column()
         column.addView(titleBar("Playlists"))
         column.gap(16)
-        result = text("", 14f).apply { background = rounded(Palette.card, 16, Palette.line); setPadding(dp(16), dp(12), dp(16), dp(12)); visibility = View.GONE }
+        result = banner()
         column.addView(result)
         column.gap(12)
         list = card()
@@ -147,8 +147,5 @@ class PlaylistsActivity : Activity() {
             .setNegativeButton("Cancel", null).show()
     }
 
-    private fun say(text: String) {
-        result.text = text
-        result.visibility = View.VISIBLE
-    }
+    private fun say(text: String) = result.say(text)
 }

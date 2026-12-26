@@ -7,7 +7,6 @@ import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.buildJsonObject
-import kotlinx.serialization.json.doubleOrNull
 import kotlinx.serialization.json.put
 
 /**
@@ -26,14 +25,14 @@ class Actions(
     fun run(tool: String, args: JsonObject): Outcome =
         try {
             when (tool) {
-                "phone_call" -> call(args.string("number"), args.string("contact"))
-                "phone_contacts" -> contacts(args.string("query"))
-                "phone_play" -> args.string("playlist")?.takeIf { it.isNotBlank() }?.let(::playPlaylist) ?: play(args.string("url"), args.string("query"), PlayApp.parse(args.string("app")))
+                "phone_call" -> call(args.text("number"), args.text("contact"))
+                "phone_contacts" -> contacts(args.text("query"))
+                "phone_play" -> args.text("playlist")?.takeIf { it.isNotBlank() }?.let(::playPlaylist) ?: play(args.text("url"), args.text("query"), PlayApp.parse(args.text("app")))
                 "phone_playlists" -> playlists()
-                "phone_media" -> media(MediaCommand.parse(args.string("command")))
-                "phone_volume" -> volume(args.number("percent") ?: throw ActionError("Give the volume in percent."))
+                "phone_media" -> media(MediaCommand.parse(args.text("command")))
+                "phone_volume" -> volume(args.double("percent") ?: throw ActionError("Give the volume in percent."))
                 "phone_status" -> status()
-                "phone_find" -> find(args.string("action") ?: "ring")
+                "phone_find" -> find(args.text("action") ?: "ring")
                 else -> throw ActionError("The phone app does not know the tool \"$tool\"; update the app.")
             }
         } catch (e: ActionError) {
@@ -320,7 +319,5 @@ private fun kotlinx.serialization.json.JsonObjectBuilder.sessionJson(s: MediaSes
     put("artist", s.artist?.let(::JsonPrimitive) ?: JsonNull)
 }
 
-private fun JsonObject.string(key: String): String? = (this[key] as? JsonPrimitive)?.takeIf { it.isString }?.content
-
-private fun JsonObject.number(key: String): Double? = (this[key] as? JsonPrimitive)?.doubleOrNull
-
+/** A JSON string argument only: the hub sends no numbers or booleans where text is meant. */
+private fun JsonObject.text(key: String): String? = (this[key] as? JsonPrimitive)?.takeIf { it.isString }?.content

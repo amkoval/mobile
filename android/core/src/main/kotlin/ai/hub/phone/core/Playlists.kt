@@ -4,7 +4,6 @@ import java.net.URI
 import java.net.URLDecoder
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonObject
-import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.buildJsonArray
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.jsonArray
@@ -81,8 +80,7 @@ object Playlists {
     fun fromJson(text: String): List<Playlist> = try {
         Json.parseToJsonElement(text).jsonArray.mapNotNull { e ->
             val o = e as? JsonObject ?: return@mapNotNull null
-            fun s(key: String) = (o[key] as? JsonPrimitive)?.content
-            Playlist(s("name") ?: return@mapNotNull null, s("id")?.takeIf(ID::matches) ?: return@mapNotNull null, PlayApp.parse(s("app")), s("first")?.takeIf(VIDEO::matches))
+            Playlist(o.string("name") ?: return@mapNotNull null, o.string("id")?.takeIf(ID::matches) ?: return@mapNotNull null, PlayApp.parse(o.string("app")), o.string("first")?.takeIf(VIDEO::matches))
         }
     } catch (e: Exception) {
         emptyList()

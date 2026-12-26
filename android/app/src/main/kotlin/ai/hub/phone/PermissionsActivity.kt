@@ -29,7 +29,7 @@ class PermissionsActivity : Activity() {
                 end.removeAllViews()
                 end.addView(
                     if (granted) icon(R.drawable.ic_check, Palette.green, 28)
-                    else text("Allow", 14f, bold = true).apply { gravity = Gravity.CENTER; setPadding(dp(16), dp(8), dp(16), dp(8)); background = rounded(0xFF5B4BE0.toInt(), 18) },
+                    else text("Allow", 14f, bold = true).apply { gravity = Gravity.CENTER; setPadding(dp(16), dp(8), dp(16), dp(8)); background = rounded(Palette.button, 18) },
                     FrameLayout.LayoutParams(if (granted) dp(28) else FrameLayout.LayoutParams.WRAP_CONTENT, if (granted) dp(28) else FrameLayout.LayoutParams.WRAP_CONTENT),
                 )
                 row.contentDescription = "${access.name}, ${if (granted) "allowed" else "not allowed"}. ${access.why}"

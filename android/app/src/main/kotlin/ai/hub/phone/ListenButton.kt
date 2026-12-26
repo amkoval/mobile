@@ -31,6 +31,8 @@ class ListenButton(context: Context, onClick: () -> Unit) : View(context) {
         textAlign = Paint.Align.CENTER
         typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL)
     }
+    /** The width and state that the fill's gradient was made for. */
+    private var gradientFor = -1L
     private val mic = context.getDrawable(R.drawable.ic_mic)!!.mutate()
     private val stop = context.getDrawable(R.drawable.ic_stop)!!.mutate()
 
@@ -82,7 +84,12 @@ class ListenButton(context: Context, onClick: () -> Unit) : View(context) {
         canvas.drawCircle(c, c, radius + width * 0.05f, ring)
         ring.alpha = if (listening) ((1 - pulse) * 0x50).toInt() else 0x12
         canvas.drawCircle(c, c, radius + width * 0.10f * (if (listening) pulse else 1f), ring)
-        fill.shader = LinearGradient(c - radius, c - radius, c + radius, c + radius, from, to, Shader.TileMode.CLAMP)
+        // The pulse redraws 30 times a second: the gradient is made again only when the size or the state changed.
+        val key = width.toLong() shl 1 or if (listening) 1L else 0L
+        if (key != gradientFor) {
+            fill.shader = LinearGradient(c - radius, c - radius, c + radius, c + radius, from, to, Shader.TileMode.CLAMP)
+            gradientFor = key
+        }
         canvas.drawCircle(c, c, radius, fill)
 
         val icon = if (listening) stop else mic

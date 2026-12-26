@@ -78,7 +78,8 @@ class WakeWordService : Service() {
             return START_NOT_STICKY
         }
         try {
-            if (Build.VERSION.SDK_INT >= 29) {
+            // The microphone type exists from Android 11; Android 10 refuses a type it does not know.
+            if (Build.VERSION.SDK_INT >= 30) {
                 startForeground(NOTIFICATION_ID, notification("Starting…"), ServiceInfo.FOREGROUND_SERVICE_TYPE_MICROPHONE)
             } else {
                 startForeground(NOTIFICATION_ID, notification("Starting…"))

@@ -63,8 +63,9 @@ class HubClientTest {
         answer = """{"ok":true,"idle_days":7,"counts":{"active":2,"stale":1,"dead":4,"recent":0},"active":[{"id":"a1","title":"Busy","why":"working now"}],"stale":[{"id":"s1","title":"Old work","description":"Old work; objective bind; idle 9 d","idle_days":9.2}],"dead":[]}"""
         val review = HubClient(pairing).sessions(7)
         assertEquals("/phone/sessions", received.single().first)
-        assertEquals("2 active (kept) · 1 stale · 4 dead", review.summary())
-        assertEquals(StaleSession("s1", "Old work", "Old work; objective bind; idle 9 d", 9.2), review.staleSessions.single())
+        assertEquals("2 active · 1 stale · 4 dead", review.summary())
+        assertEquals(null, review.keptLine())
+        assertEquals(IdleSession("s1", "Old work", "Old work; objective bind; idle 9 d", 9.2), review.staleSessions.single())
         assertEquals(ActiveSession("a1", "Busy", "working now"), review.activeSessions.single())
 
         answer = """{"ok":true,"archived":[{"id":"s1","title":"Old work"}],"refused":[{"id":"a1","title":"Busy","reason":"active: working now"}]}"""
@@ -82,8 +83,9 @@ class HubClientTest {
     @Test fun readsKeptSessionsAndSetsTheKeepMark() {
         answer = """{"ok":true,"idle_days":3,"counts":{"active":1,"stale":0,"dead":0,"recent":0,"kept":1},"active":[{"id":"a1","title":"Busy","why":"working now; manual cleanup only"}],"stale":[],"dead":[],"kept":[{"id":"k1","title":"Old work","idle_days":9.2,"description":"Old work; no objective; idle 9.2 d; manual cleanup only"}]}"""
         val review = HubClient(pairing).sessions()
-        assertEquals("1 active (kept) · 0 stale · 0 dead · 1 marked keep", review.summary())
-        assertEquals(KeptSession("k1", "Old work", "Old work; no objective; idle 9.2 d; manual cleanup only", 9.2), review.keptSessions.single())
+        assertEquals("1 active · 0 stale · 0 dead", review.summary())
+        assertEquals("1 marked keep", review.keptLine())
+        assertEquals(IdleSession("k1", "Old work", "Old work; no objective; idle 9.2 d; manual cleanup only", 9.2), review.keptSessions.single())
         assertEquals(ActiveSession("a1", "Busy", "working now", kept = true), review.activeSessions.single())
 
         answer = """{"ok":true,"id":"k1","title":"Old work","keep":false,"task_id":"t3"}"""

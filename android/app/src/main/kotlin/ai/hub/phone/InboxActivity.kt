@@ -13,11 +13,8 @@ import android.content.pm.PackageManager
 import android.os.Bundle
 import android.text.InputType
 import android.text.format.DateFormat
-import android.view.View
 import android.view.ViewGroup.LayoutParams.WRAP_CONTENT
-import android.widget.EditText
 import android.widget.LinearLayout
-import android.widget.ScrollView
 import android.widget.TextView
 import ai.hub.phone.core.Answers
 import ai.hub.phone.core.DrivingTalk
@@ -40,15 +37,20 @@ class InboxActivity : Activity() {
     /** What the hub said when it refused an answer, by item, shown on the item's own card. */
     private val refusals = mutableMapOf<String, String>()
     private var shown: List<Any?>? = null
-    private var busy = false
+    private val jobs = OneAtATime(this)
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         settings = Settings(this)
+        savedInstanceState?.let { saved ->
+            val keys = saved.getStringArrayList(DRAFT_KEYS).orEmpty()
+            val texts = saved.getStringArrayList(DRAFT_TEXTS).orEmpty()
+            drafts.putAll(keys.zip(texts))
+        }
         val column = column()
         column.addView(titleBar("Waiting for you"))
         column.gap(12)
-        said = text("", 14f).apply { background = rounded(Palette.card, 16, Palette.line); setPadding(dp(16), dp(12), dp(16), dp(12)); visibility = View.GONE }
+        said = banner()
         column.addView(said)
         content = column()
         column.addView(content)
@@ -69,33 +71,31 @@ class InboxActivity : Activity() {
         super.onPause()
     }
 
-    /** Runs `what` in the background, one at a time, and shows what it returns. */
-    private fun work(what: () -> String?) {
-        if (busy) return say("One moment…")
-        busy = true
-        thread {
-            val text = runCatching(what).getOrElse { it.message ?: it.javaClass.simpleName }
-            runOnUiThread {
-                busy = false
-                text?.let(::say)
-                draw()
-            }
-        }
+    /** Typed answers survive a turn of the phone, which builds the screen anew. */
+    override fun onSaveInstanceState(outState: Bundle) {
+        super.onSaveInstanceState(outState)
+        outState.putStringArrayList(DRAFT_KEYS, ArrayList(drafts.keys))
+        outState.putStringArrayList(DRAFT_TEXTS, ArrayList(drafts.values))
     }
 
-    private fun say(text: String) {
-        said.text = text
-        said.visibility = View.VISIBLE
-        // The line is at the top: bring it into view, also when the user tapped far down the list.
-        (said.parent?.parent as? ScrollView)?.let { scroll -> scroll.post { scroll.smoothScrollTo(0, 0) } }
+    /** Runs `what` in the background, one at a time, and shows what it returns. */
+    private fun work(what: () -> String?) {
+        val started = jobs.start(what) { result ->
+            result.getOrElse { it.message ?: it.javaClass.simpleName }?.let(::say)
+            draw()
+        }
+        if (!started) say("One moment…")
     }
+
+    /** The line is at the top: it comes into view, also when the user tapped far down the list. */
+    private fun say(text: String) = said.say(text, toTop = true)
 
     /**
      * Sends one answer to [item]. When the hub refuses it, its reason stays on the item's card,
      * next to the button that was tapped, until the next try; nothing fails without a word.
      */
     private fun answer(item: InboxItem, payload: () -> String) {
-        if (busy) return say("One moment…")
+        if (jobs.busy) return say("One moment…")
         refusals.remove(item.key)
         work {
             val (ok, text) = Hub.send(applicationContext, payload())
@@ -116,10 +116,10 @@ class InboxActivity : Activity() {
             content.addView(text("Connect the app to the hub under Configuration first.", 15f, Palette.muted))
             return
         }
-        settings.inboxError?.let { content.addView(text("Hub not reached: $it", 14f, Palette.amber).apply { setPadding(dp(4), dp(8), dp(4), 0) }) }
+        settings.inboxError?.let { notice("Hub not reached: $it") }
         if (inbox == null) return
-        if (!inbox.bridgeAlive) content.addView(text("The home computer is offline, so nothing moves on until it is back.", 14f, Palette.amber).apply { setPadding(dp(4), dp(8), dp(4), 0) })
-        if (inbox.automationsStopped) content.addView(text("Automations are stopped.", 14f, Palette.amber).apply { setPadding(dp(4), dp(8), dp(4), 0) })
+        if (!inbox.bridgeAlive) notice("The home computer is offline, so nothing moves on until it is back.")
+        if (inbox.automationsStopped) notice("Automations are stopped.")
         if (!settings.keyApproved) key()
         if (inbox.waiting.isEmpty()) content.addView(text("Nothing waits for you.", 16f).apply { setPadding(dp(4), dp(16), dp(4), 0) })
         inbox.waiting.forEach(::item)
@@ -143,9 +143,7 @@ class InboxActivity : Activity() {
         content.addView(card)
     }
 
-    private fun box(): LinearLayout = card().apply { setPadding(dp(16), dp(16), dp(16), dp(16)) }
-
-    private fun add(card: View) = content.addView(card, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, WRAP_CONTENT).apply { topMargin = dp(12) })
+    private fun notice(value: String) = content.addView(warning(value).apply { setPadding(dp(4), dp(8), dp(4), 0) })
 
     /** Until the hub knows this phone's own key, the list can be read and not answered. */
     private fun key() {
@@ -169,7 +167,7 @@ class InboxActivity : Activity() {
             card.gap(10)
             card.addView(action("I have approved it", false) { work { if (Hub.enroll(applicationContext)) "This phone can answer now." else "The hub has no approval for this code yet." } })
         }
-        add(card)
+        content.addSpaced(card)
     }
 
     private fun item(item: InboxItem) {
@@ -188,9 +186,9 @@ class InboxActivity : Activity() {
         if (settings.keyApproved) {
             card.gap(12)
             if (item.asks) decide(card, item) else reply(card, item)
-            refusals[item.key]?.let { card.addView(text("Not sent: $it", 14f, Palette.amber).apply { setPadding(0, dp(10), 0, 0); setTextIsSelectable(true) }) }
+            refusals[item.key]?.let { card.addView(warning("Not sent: $it").apply { setPadding(0, dp(10), 0, 0) }) }
         }
-        add(card)
+        content.addSpaced(card)
     }
 
     private fun decide(card: LinearLayout, item: InboxItem) {
@@ -202,6 +200,7 @@ class InboxActivity : Activity() {
             else if (getSystemService(KeyguardManager::class.java).isDeviceLocked) say("Unlock the phone first.")
             else AlertDialog.Builder(this).setTitle("Allow this high-risk request?").setMessage(item.text)
                 .setPositiveButton("Allow once") { _, _ -> send(true) }.setNegativeButton("Cancel", null).show()
+                .getButton(AlertDialog.BUTTON_POSITIVE).filterTouchesWhenObscured = true
         }
         // Another app drawn over this one must not lend it the tap.
         allow.filterTouchesWhenObscured = true
@@ -210,14 +209,8 @@ class InboxActivity : Activity() {
     }
 
     private fun reply(card: LinearLayout, item: InboxItem) {
-        val field = EditText(this).apply {
-            hint = if (item.kind == ItemKind.MESSAGE) "Your reply" else "Your answer"
-            contentDescription = hint
-            inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_MULTI_LINE or InputType.TYPE_TEXT_FLAG_CAP_SENTENCES
-            setTextColor(Palette.text)
-            setHintTextColor(Palette.muted)
-            background = rounded(Palette.background, 12, Palette.line)
-            setPadding(dp(14), dp(12), dp(14), dp(12))
+        val type = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_MULTI_LINE or InputType.TYPE_TEXT_FLAG_CAP_SENTENCES
+        val field = input(if (item.kind == ItemKind.MESSAGE) "Your reply" else "Your answer", type).apply {
             setText(drafts[item.key].orEmpty())
             addTextChangedListener(object : android.text.TextWatcher {
                 override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) = Unit
@@ -316,6 +309,8 @@ class InboxActivity : Activity() {
         private const val SWITCH = 1
         private const val START = 2
         private const val TRY = 3
+        private const val DRAFT_KEYS = "draft_keys"
+        private const val DRAFT_TEXTS = "draft_texts"
 
         fun open(context: Context): PendingIntent =
             PendingIntent.getActivity(context, 0, Intent(context, InboxActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK), PendingIntent.FLAG_IMMUTABLE)

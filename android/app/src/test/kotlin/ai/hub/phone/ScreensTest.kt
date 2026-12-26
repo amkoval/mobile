@@ -156,7 +156,7 @@ class ScreensTest {
         val (server, posted) = sessionsHub({ review }) { """{"ok":true,"archived":[{"id":"x","title":"x"}],"refused":[]}""" }
         try {
             val screen = screen(CleanupActivity::class.java, "cleanup-loading")
-            screen.until("3 active (kept) · 2 stale · 4 dead")
+            screen.until("3 active · 2 stale · 4 dead")
             val shown = screen.texts()
             assertTrue(shown.containsAll(listOf("Archive dead (4)", "Archive selected", "Bind importer", "Docs audit", "STALE · IDLE OVER 3 DAYS", "ACTIVE · KEPT", "asks you: Merge it?")))
             assertEquals(2, screen.all().filterIsInstance<android.widget.CheckBox>().size)
@@ -216,7 +216,8 @@ class ScreensTest {
             screen.until("Kept Bind importer: manual cleanup only.")
             assertEquals("""{"id":"s1","keep":true}""", posted.single())
             val shown = screen.texts()
-            assertTrue(shown.containsAll(listOf("KEPT · MANUAL CLEANUP ONLY", "Release notes", "Archive selected", "1 active (kept) · 1 stale · 0 dead · 2 marked keep", "working now")))
+            assertTrue(shown.containsAll(listOf("KEPT · MANUAL CLEANUP ONLY", "Release notes", "Archive selected", "1 active · 1 stale · 0 dead", "2 marked keep", "working now")))
+            assertEquals(1, summaryLines(screen))
             assertTrue(shown.any { it.startsWith("Bind importer; objective bind;") })
             // A kept session has no archive checkbox; its switch is on, and the selection forgot it.
             assertEquals(listOf("Docs audit"), screen.all().filterIsInstance<android.widget.CheckBox>().map { it.text.toString() })
@@ -440,6 +441,111 @@ class ScreensTest {
         dialog.getButton(AlertDialog.BUTTON_POSITIVE).performClick()
         shadowOf(Looper.getMainLooper()).idle()
         assertEquals(listOf("Gym" to PlayApp.YOUTUBE_MUSIC), Settings(app).playlists.map { it.name to it.app })
+    }
+
+    /** The counts at the top of Cleanup: one line, also with kept sessions and on a small phone. */
+    private fun summaryLines(screen: Activity) = screen.all().filterIsInstance<TextView>().single { it.text.endsWith(" dead") }.lineCount
+
+    @Test
+    @Config(qualifiers = "w320dp-h568dp-xhdpi")
+    fun cleanupCountsStayOnOneLineOnASmallPhone() {
+        val big = keptReview.replace(""""counts":{"active":1,"stale":1,"dead":0,"recent":0,"kept":2}""", """"counts":{"active":12,"stale":31,"dead":14,"recent":0,"kept":12}""")
+        val (server, _) = sessionsHub({ big }) { "{}" }
+        try {
+            val screen = screen(CleanupActivity::class.java, "cleanup-small-start")
+            screen.until("12 active · 31 stale · 14 dead")
+            assertEquals(1, summaryLines(screen))
+            assertEquals(1, screen.all().filterIsInstance<TextView>().single { it.text == "12 marked keep" }.lineCount)
+            checkLabels(screen)
+            picture(screen, "cleanup-small")
+        } finally {
+            server.stop(0)
+        }
+    }
+
+    @Test
+    fun aFailedKeyCheckDoesNotHideTheInbox() {
+        val inbox = """{"at":"2026-12-20T17:00:00Z","bridge_alive":true,"key":"approved","waiting":[$question],"running":[]}"""
+        val server = HttpServer.create(InetSocketAddress("127.0.0.1", 0), 0).apply {
+            createContext("/phone/inbox") { ex -> inbox.toByteArray().let { ex.sendResponseHeaders(200, it.size.toLong()); ex.responseBody.write(it) }; ex.close() }
+            createContext("/phone/key") { ex -> ex.sendResponseHeaders(500, -1); ex.close() }
+            start()
+        }
+        val signer = Hub.signer
+        try {
+            Hub.signer = object : AnswerSigner {
+                override fun publicKey() = "public"
+                override fun sign(payload: String) = "signed"
+            }
+            val pairing = Pairing("http://127.0.0.1:${server.address.port}", "k".repeat(32))
+            Settings(app).run {
+                this.pairing = pairing
+                keyCode = "ABCD2345"
+                keyApproved = false
+                inboxError = "old"
+            }
+            Hub.connect = { HubClient(pairing) }
+            assertEquals(listOf("Name of the tool"), Hub.refresh(app)?.waiting?.map { it.title })
+            assertEquals(null, Settings(app).inboxError)
+            assertFalse(Settings(app).keyApproved)
+        } finally {
+            Hub.signer = signer
+            server.stop(0)
+        }
+    }
+
+    @Test
+    fun aPairingLinkToAnotherHubAsksFirst() {
+        val mine = Pairing("https://my-hub.example", "k".repeat(32))
+        Settings(app).pairing = mine
+        val link = Intent(Intent.ACTION_VIEW, android.net.Uri.parse("aihub://pair?url=https%3A%2F%2Fother.example&key=${"x".repeat(32)}"))
+        val config = Robolectric.buildActivity(ConfigActivity::class.java, link).setup().get()
+        shadowOf(Looper.getMainLooper()).idle()
+        val dialog = ShadowAlertDialog.getLatestAlertDialog()
+        assertTrue(shadowOf(dialog).message.toString().contains("other.example instead of my-hub.example"))
+        assertTrue(dialog.getButton(AlertDialog.BUTTON_POSITIVE).filterTouchesWhenObscured)
+        dialog.getButton(AlertDialog.BUTTON_NEGATIVE).performClick()
+        shadowOf(Looper.getMainLooper()).idle()
+        assertEquals(mine, Settings(app).pairing)
+        assertEquals("https://my-hub.example", config.all().filterIsInstance<EditText>().first().text.toString())
+    }
+
+    @Test
+    fun aTypedAnswerSurvivesTurningThePhone() {
+        waiting(question)
+        val controller = Robolectric.buildActivity(InboxActivity::class.java).setup()
+        shadowOf(Looper.getMainLooper()).idle()
+        controller.get().all().filterIsInstance<EditText>().single().setText("Hub, not Home")
+        controller.recreate()
+        shadowOf(Looper.getMainLooper()).idle()
+        assertEquals("Hub, not Home", controller.get().all().filterIsInstance<EditText>().single().text.toString())
+    }
+
+    @Test
+    fun theHighRiskConfirmationIgnoresTapsThroughOverlays() {
+        waiting(push)
+        val inbox = screen(InboxActivity::class.java, "inbox-high-confirm")
+        inbox.all().filterIsInstance<TextView>().first { it.text == "Allow" }.performClick()
+        assertTrue(ShadowAlertDialog.getLatestAlertDialog().getButton(AlertDialog.BUTTON_POSITIVE).filterTouchesWhenObscured)
+    }
+
+    @Test
+    fun aResultAfterTheScreenClosedGoesNowhere() {
+        val controller = Robolectric.buildActivity(LogsActivity::class.java).setup()
+        val gate = java.util.concurrent.CountDownLatch(1)
+        var delivered = false
+        val jobs = OneAtATime(controller.get())
+        assertTrue(jobs.start({ gate.await() }) { delivered = true })
+        assertFalse(jobs.start({}) {})
+        controller.pause().stop().destroy()
+        gate.countDown()
+        val deadline = System.currentTimeMillis() + 5_000
+        while (jobs.busy && System.currentTimeMillis() < deadline) {
+            Thread.sleep(20)
+            shadowOf(Looper.getMainLooper()).idle()
+        }
+        assertFalse(jobs.busy)
+        assertFalse(delivered)
     }
 
     @Test

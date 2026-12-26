@@ -14,10 +14,12 @@ import android.view.View
 import android.view.ViewGroup.LayoutParams.MATCH_PARENT
 import android.view.ViewGroup.LayoutParams.WRAP_CONTENT
 import android.view.WindowInsets
+import android.widget.EditText
 import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.TextView
+import kotlin.concurrent.thread
 
 /** The app's look: colours and the few building blocks its screens share. */
 object Palette {
@@ -27,6 +29,8 @@ object Palette {
     val text = Color.rgb(0xF3, 0xF5, 0xFF)
     val muted = Color.rgb(0xA9, 0xB2, 0xD0)
     val accent = Color.rgb(0x8B, 0x7D, 0xFF)
+    /** The filled buttons. */
+    val button = Color.rgb(0x5B, 0x4B, 0xE0)
     val green = Color.rgb(0x4A, 0xDE, 0x80)
     val amber = Color.rgb(0xFB, 0xBF, 0x24)
 }
@@ -69,12 +73,70 @@ fun LinearLayout.gap(heightDp: Int) = addView(View(context), LinearLayout.Layout
 
 fun Context.section(title: String): TextView = text(title, 13f, Palette.muted, bold = true).apply { setPadding(dp(4), dp(20), 0, dp(8)) }
 
+/** A card with room inside, for one thing on its own. */
+fun Context.box(): LinearLayout = card().apply { setPadding(dp(16), dp(16), dp(16), dp(16)) }
+
+/** Adds [view] full width with a gap above it, as one card of a list. */
+fun LinearLayout.addSpaced(view: View) = addView(view, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply { topMargin = context.dp(12) })
+
+/** The line that says what became of the last tap; hidden until [say] shows it. */
+fun Context.banner(selectable: Boolean = false): TextView = text("", 14f).apply {
+    background = rounded(Palette.card, 16, Palette.line)
+    setPadding(dp(16), dp(12), dp(16), dp(12))
+    visibility = View.GONE
+    if (selectable) setTextIsSelectable(true)
+}
+
+/** Shows [value] in a [banner]; [toTop] scrolls the screen up to it, also when the user tapped far down the list. */
+fun TextView.say(value: String, toTop: Boolean = false) {
+    text = value
+    visibility = View.VISIBLE
+    if (toTop) (parent?.parent as? ScrollView)?.let { scroll -> scroll.post { scroll.smoothScrollTo(0, 0) } }
+}
+
+/** Something that went wrong or needs care, such as why the hub refused an answer; it can be copied. */
+fun Context.warning(value: String, size: Float = 14f): TextView = text(value, size, Palette.amber).apply { setTextIsSelectable(true) }
+
+/** A text field in the app's look. */
+fun Context.input(hint: String, type: Int): EditText = EditText(this).apply {
+    this.hint = hint
+    contentDescription = hint
+    inputType = type
+    setTextColor(Palette.text)
+    setHintTextColor(Palette.muted)
+    background = rounded(Palette.background, 12, Palette.line)
+    setPadding(dp(14), dp(12), dp(14), dp(12))
+}
+
+/**
+ * Blocking work off the main thread, one job at a time. The result comes back on the main thread, and only while the
+ * screen still exists: a reply that arrives after the user left it has nowhere to go.
+ */
+class OneAtATime(private val activity: Activity) {
+    var busy = false
+        private set
+
+    /** Starts [work] and hands its result to [then]; returns false, doing nothing, while another job runs. */
+    fun <T> start(work: () -> T, then: (Result<T>) -> Unit): Boolean {
+        if (busy) return false
+        busy = true
+        thread {
+            val result = runCatching(work)
+            activity.runOnUiThread {
+                busy = false
+                if (!activity.isDestroyed) then(result)
+            }
+        }
+        return true
+    }
+}
+
 /** A wide filled button. */
 fun Context.action(label: String, primary: Boolean = true, onClick: () -> Unit): TextView =
     text(label, 16f, Palette.text, bold = true).apply {
         gravity = Gravity.CENTER
         minHeight = dp(52)
-        background = pressable(if (primary) rounded(Color.rgb(0x5B, 0x4B, 0xE0), 16) else rounded(Palette.card, 16, Palette.line))
+        background = pressable(if (primary) rounded(Palette.button, 16) else rounded(Palette.card, 16, Palette.line))
         asButton(onClick)
     }
 

@@ -1,13 +1,7 @@
 package ai.hub.phone.core
 
-import java.time.Instant
-import kotlinx.serialization.json.Json
-import kotlinx.serialization.json.JsonArray
-import kotlinx.serialization.json.JsonObject
-import kotlinx.serialization.json.JsonPrimitive
-import kotlinx.serialization.json.booleanOrNull
+import kotlinx.serialization.json.JsonObjectBuilder
 import kotlinx.serialization.json.buildJsonObject
-import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.put
 
 /** MESSAGE: a message a session keeps until the user replies or marks it done. */
@@ -55,11 +49,11 @@ data class Inbox(
     companion object {
         /** Reads the hub's answer. An item of an unknown kind is left out: this app version cannot answer it. */
         fun parse(text: String): Inbox {
-            val o = Json.parseToJsonElement(text) as? JsonObject ?: throw IllegalArgumentException("The hub's inbox is not readable.")
+            val o = jsonObject(text, "The hub's inbox is not readable.")
             return Inbox(
                 atMs = o.time("at") ?: throw IllegalArgumentException("The hub's inbox has no time."),
-                bridgeAlive = o.flag("bridge_alive"),
-                automationsStopped = o.flag("automations_stopped"),
+                bridgeAlive = o.flag("bridge_alive") ?: false,
+                automationsStopped = o.flag("automations_stopped") ?: false,
                 handsFreeUntilMs = o.time("hands_free_until"),
                 key = KeyState.entries.firstOrNull { it.name.lowercase() == o.string("key") } ?: KeyState.NONE,
                 waiting = o.objects("waiting").mapNotNull { i ->
@@ -83,11 +77,6 @@ data class Inbox(
         }
     }
 }
-
-private fun JsonObject.string(name: String) = (this[name] as? JsonPrimitive)?.contentOrNull
-private fun JsonObject.flag(name: String) = (this[name] as? JsonPrimitive)?.booleanOrNull ?: false
-private fun JsonObject.time(name: String) = string(name)?.let { runCatching { Instant.parse(it).toEpochMilli() }.getOrNull() }
-private fun JsonObject.objects(name: String) = (this[name] as? JsonArray)?.filterIsInstance<JsonObject>().orEmpty()
 
 enum class Via(val wire: String) { TAP("tap"), VOICE("voice") }
 
@@ -125,7 +114,7 @@ object Answers {
         put("on", on)
     }
 
-    private fun signed(via: Via, atMs: Long, body: kotlinx.serialization.json.JsonObjectBuilder.() -> Unit) = buildJsonObject {
+    private fun signed(via: Via, atMs: Long, body: JsonObjectBuilder.() -> Unit) = buildJsonObject {
         put("v", 1)
         put("at", atMs)
         put("via", via.wire)

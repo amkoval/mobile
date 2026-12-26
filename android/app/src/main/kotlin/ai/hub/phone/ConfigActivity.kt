@@ -30,7 +30,7 @@ class ConfigActivity : Activity() {
         column.addView(titleBar("Configuration"))
 
         column.addView(section("CONNECTION"))
-        val hub = card().apply { setPadding(dp(16), dp(16), dp(16), dp(16)) }
+        val hub = box()
         url = field(hub, "Hub URL", "https://….vercel.app", InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_URI)
         key = field(hub, "Phone key", "", InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_PASSWORD)
         hub.addView(action("Connect") { connect() })
@@ -93,15 +93,9 @@ class ConfigActivity : Activity() {
 
     private fun field(into: LinearLayout, name: String, example: String, type: Int): EditText {
         into.addView(text(name, 13f, Palette.muted))
-        val field = EditText(this).apply {
-            hint = example
-            inputType = type
+        val field = input(example, type).apply {
             setSingleLine()
-            setTextColor(Palette.text)
-            setHintTextColor(Palette.muted)
             contentDescription = name
-            background = rounded(Palette.background, 12, Palette.line)
-            setPadding(dp(14), dp(12), dp(14), dp(12))
         }
         into.addView(field, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply { topMargin = dp(6); bottomMargin = dp(14) })
         return field
@@ -133,12 +127,37 @@ class ConfigActivity : Activity() {
         into.addView(row(title, text(detail, 13f, Palette.muted), switch).apply { setOnClickListener { switch.toggle() } })
     }
 
+    /**
+     * A pairing link fills in the fields and connects. Any web page or app can open such a link, so one that would
+     * replace the pairing with another hub connects only after the user confirms that hub.
+     */
     private fun handleLink(intent: Intent?) {
         val link = intent?.data?.toString() ?: return
-        runCatching { Pairing.fromLink(link) }
-            .onSuccess { url.setText(it.hubUrl); key.setText(it.key); connect() }
-            .onFailure { status.text = it.message ?: "Not a pairing link." }
+        val pairing = runCatching { Pairing.fromLink(link) }.getOrElse {
+            status.text = it.message ?: "Not a pairing link."
+            return
+        }
+        url.setText(pairing.hubUrl)
+        key.setText(pairing.key)
+        val current = settings.pairing
+        if (current == null || current.hubUrl == pairing.hubUrl) return connect()
+        status.text = "Not connected: confirm the other hub first."
+        AlertDialog.Builder(this)
+            .setTitle("Connect to another hub?")
+            .setMessage("This link connects the phone to ${host(pairing)} instead of ${host(current)}. Connect only if you opened the link yourself.")
+            .setPositiveButton("Connect") { _, _ -> connect() }
+            .setNegativeButton("Cancel") { _, _ ->
+                url.setText(current.hubUrl)
+                key.setText(current.key)
+                status.text = "This phone is paired with the hub."
+            }
+            .setCancelable(false)
+            .show()
+            // Another app drawn over this one must not lend it the tap.
+            .getButton(AlertDialog.BUTTON_POSITIVE).filterTouchesWhenObscured = true
     }
+
+    private fun host(pairing: Pairing) = runCatching { java.net.URI(pairing.hubUrl).host }.getOrNull() ?: pairing.hubUrl
 
     private fun connect() {
         // A whole pairing link pasted into either field works too (Telegram shows it as plain text).
