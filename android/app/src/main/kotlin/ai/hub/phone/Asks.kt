@@ -34,11 +34,13 @@ object Asks {
 
     internal fun build(context: Context, item: InboxItem, quiet: Boolean): Notification {
         val channel = if (quiet) HubApp.CHANNEL else HubApp.ASKS
+        // A notification cuts a long text, so a command says where all of it is.
+        val body = if (item.confirm) "Open this to read all of it and to allow or deny it.\n${item.text}" else item.text
         val builder = Notification.Builder(context, channel)
             .setSmallIcon(R.drawable.ic_mark)
             .setContentTitle(item.title)
-            .setContentText(item.text)
-            .setStyle(Notification.BigTextStyle().bigText(item.text))
+            .setContentText(body)
+            .setStyle(Notification.BigTextStyle().bigText(body))
             .setContentIntent(InboxActivity.open(context))
             .setVisibility(Notification.VISIBILITY_PRIVATE)
             .setPublicVersion(Notification.Builder(context, channel).setSmallIcon(R.drawable.ic_mark).setContentTitle("A request waits for you").build())

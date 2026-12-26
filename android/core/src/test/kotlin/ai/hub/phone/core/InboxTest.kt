@@ -28,6 +28,36 @@ class InboxTest {
         assertTrue(inbox.handsFree(inbox.atMs) && !inbox.handsFree(inbox.handsFreeUntilMs!!))
     }
 
+    private val card = "AI Hub on HOME asks to run this once.\n| Remove-Item C:\\old"
+    private val hash = MessageDigest.getInstance("SHA-256").digest(card.toByteArray()).joinToString("") { "%02x".format(it) }
+    private fun command(check: String = hash, way: String = "wait") = Inbox.parse(
+        """{"at":"2026-12-20T17:00:00.000Z","key":"approved","confirm_key":"pending","waiting":[
+          {"kind":"permission","id":"t1","request_id":"r1","check":"$check","title":"Cleanup","text":${kotlinx.serialization.json.JsonPrimitive(card)},"risk":"low","way":"$way","say":"May I?","confirm":true}],
+          "commands":[{"id":"c1","title":"Cleanup","command":"Remove-Item C:\\old","state":"done","asked_by":"session","requested_at":"2026-12-20T16:00:00.000Z","outcome":"exit code 0","output":"ok"},{"title":"no id"}]}""",
+    )
+
+    @Test fun aCommandIsAllowedOnlyByATapOnItsOwnText() {
+        val inbox = command(way = "say-yes")
+        val item = inbox.waiting.single()
+        assertTrue(item.confirm && item.highRisk && item.intact)
+        assertNull(item.say)
+        assertEquals("""{"v":1,"at":5,"via":"tap","kind":"permission","id":"t1","request_id":"r1","check":"$hash","decision":"allow"}""", Answers.decision(item, true, Via.TAP, 5))
+        assertFailsWith<IllegalArgumentException> { Answers.decision(item, true, Via.VOICE, 5) }
+        val changed = command(check = "0".repeat(64)).waiting.single()
+        assertTrue(!changed.intact)
+        assertFailsWith<IllegalArgumentException> { Answers.decision(changed, true, Via.TAP, 5) }
+        assertTrue("deny" in Answers.decision(changed, false, Via.TAP, 5))
+        assertEquals(KeyState.PENDING, inbox.confirmKey)
+        assertNull(Inbox.parse(json).confirmKey)
+        assertEquals(listOf("exit code 0" to "ok"), inbox.commands.map { it.outcome to it.output })
+    }
+
+    /** The admin service of the home computer has the same case. */
+    @Test fun theKeyNumberIsTheOneTheInstallerShows() = assertEquals(
+        "A9PBS6V6HW2KT4K6MGE8",
+        KeyNumber.of("MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAEaxfR8uEsQkf4vOblY6RA8ncDfYEt6zOg9KE5RdiYwpZP40Li/hp/m47n60p8D54WK84zV2sxXs7LtkBoN79R9Q=="),
+    )
+
     @Test fun anUnknownRiskIsHigh() = assertTrue(Inbox.parse(json).waiting[0].copy(risk = null).highRisk)
 
     @Test fun signsExactlyWhatTheHubChecks() {

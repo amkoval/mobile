@@ -10,6 +10,7 @@ import android.content.ClipboardManager
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
+import android.graphics.Typeface
 import android.os.Bundle
 import android.text.InputType
 import android.text.format.DateFormat
@@ -17,6 +18,7 @@ import android.view.ViewGroup.LayoutParams.WRAP_CONTENT
 import android.widget.LinearLayout
 import android.widget.TextView
 import ai.hub.phone.core.Answers
+import ai.hub.phone.core.CommandRun
 import ai.hub.phone.core.DrivingTalk
 import ai.hub.phone.core.Inbox
 import ai.hub.phone.core.InboxItem
@@ -94,11 +96,11 @@ class InboxActivity : Activity() {
      * Sends one answer to [item]. When the hub refuses it, its reason stays on the item's card,
      * next to the button that was tapped, until the next try; nothing fails without a word.
      */
-    private fun answer(item: InboxItem, payload: () -> String) {
+    private fun answer(item: InboxItem, signed: String? = null, payload: () -> String) {
         if (jobs.busy) return say("One moment…")
         refusals.remove(item.key)
         work {
-            val (ok, text) = Hub.send(applicationContext, payload())
+            val (ok, text) = Hub.send(applicationContext, payload(), signed)
             runOnUiThread { if (ok) answered(item) else refusals[item.key] = text }
             if (ok) text else null
         }
@@ -108,7 +110,7 @@ class InboxActivity : Activity() {
         val inbox = Hub.cached(this)
         age.text = inbox?.let { "As of ${DateFormat.getTimeFormat(this).format(Date(it.atMs))}" }.orEmpty()
         // Drawn again only when something changed, so that it does not close the keyboard under the user's fingers.
-        val now = listOf(inbox?.copy(atMs = 0), refusals.toMap(), settings.inboxError, settings.keyApproved, settings.keyCode, DrivingService.running, settings.pairing)
+        val now = listOf(inbox?.copy(atMs = 0), refusals.toMap(), settings.inboxError, settings.keyApproved, settings.keyCode, settings.commandsApproved, settings.commandNumber, DrivingService.running, settings.pairing)
         if (now == shown) return
         shown = now
         content.removeAllViews()
@@ -123,6 +125,10 @@ class InboxActivity : Activity() {
         if (!settings.keyApproved) key()
         if (inbox.waiting.isEmpty()) content.addView(text("Nothing waits for you.", 16f).apply { setPadding(dp(4), dp(16), dp(4), 0) })
         inbox.waiting.forEach(::item)
+        if (inbox.commands.isNotEmpty()) {
+            content.addView(section("COMMANDS ON THE HOME COMPUTER"))
+            inbox.commands.forEach(::ran)
+        }
         driving(inbox)
         if (inbox.running.isNotEmpty()) {
             content.addView(section("RUNNING"))
@@ -131,6 +137,7 @@ class InboxActivity : Activity() {
             content.addView(card)
         }
         cleanup()
+        if (inbox.confirmKey != null) commandKey()
     }
 
     /** The way to the Cleanup screen: sessions the hub started pile up. */
@@ -170,22 +177,71 @@ class InboxActivity : Activity() {
         content.addSpaced(card)
     }
 
+    /** The second key, which allows commands. Its number is compared when the admin service is installed. */
+    private fun commandKey() {
+        content.addView(section("KEY FOR COMMANDS"))
+        val card = box()
+        val number = settings.commandNumber
+        if (number == null) {
+            card.addView(text("Commands on the home computer that delete or change things need your fingerprint or PIN each time. For this the phone makes a second key. You confirm its code once, in Claude or ChatGPT.", 14f, Palette.muted))
+            card.gap(12)
+            card.addView(action("Make the key for commands") { work { Hub.enrollCommands(applicationContext); null } })
+            return content.addView(card)
+        }
+        val code = number.take(8)
+        if (settings.commandsApproved) {
+            card.addView(text("This phone can allow commands, with your fingerprint or PIN each time.", 14f, Palette.muted))
+        } else {
+            card.addView(text("Say or paste in Claude or ChatGPT: \"AI Hub, approve phone code\" and the code. Approve no other code than this one.", 14f, Palette.muted))
+            card.addView(text(code.chunked(4).joinToString(" "), 28f, bold = true).apply { setPadding(0, dp(10), 0, dp(10)); setTextIsSelectable(true) })
+            card.addView(
+                action("Copy the code") {
+                    getSystemService(ClipboardManager::class.java).setPrimaryClip(ClipData.newPlainText("AI Hub", "AI Hub, approve phone code $code"))
+                    say("Copied. Paste it in Claude or ChatGPT.")
+                },
+            )
+            card.gap(10)
+            card.addView(action("I have approved this code", false) { work { if (Hub.enrollCommands(applicationContext)) "This phone can allow commands now." else "The hub has no approval for this code yet." } })
+        }
+        card.gap(12)
+        card.addView(text("Number of this key, to compare on the home computer:", 14f, Palette.muted))
+        card.addView(text(number.chunked(4).joinToString(" "), 16f).apply { typeface = Typeface.MONOSPACE; setPadding(0, dp(6), 0, 0); setTextIsSelectable(true) })
+        content.addView(card)
+    }
+
+    /** A command that needed the phone, and how it ended. A tap shows all of its output. */
+    private fun ran(run: CommandRun) {
+        val card = box()
+        val time = run.requestedAtMs?.let { DateFormat.getTimeFormat(this).format(Date(it)) }
+        val bad = run.state == "failed" || run.state == "refused"
+        card.addView(text(listOfNotNull(run.state.uppercase(), run.outcome, time).joinToString(" · "), 12f, if (bad) Palette.amber else Palette.muted, bold = true))
+        card.gap(4)
+        card.addView(text(run.title, 16f, bold = true))
+        card.gap(6)
+        val lines = mutableListOf<TextView>()
+        fun part(value: String, color: Int) = text(value, 13f, color).apply { typeface = Typeface.MONOSPACE; maxLines = SHORT; lines += this }
+        card.addView(part(run.command, Palette.text))
+        run.output?.takeIf { it.isNotBlank() }?.let { card.gap(6); card.addView(part(it.trim(), Palette.muted)) }
+        card.asButton { lines.forEach { it.maxLines = if (it.maxLines == SHORT) Int.MAX_VALUE else SHORT } }
+        content.addSpaced(card)
+    }
+
     private fun item(item: InboxItem) {
         val card = box()
         val kind = when (item.kind) {
             ItemKind.QUESTION -> "QUESTION"
             ItemKind.MESSAGE -> "MESSAGE"
-            else -> if (item.highRisk) "PERMISSION · HIGH RISK" else "PERMISSION"
+            else -> if (item.confirm) "COMMAND · NEEDS YOUR FINGERPRINT OR PIN" else if (item.highRisk) "PERMISSION · HIGH RISK" else "PERMISSION"
         }
         card.addView(text(kind, 12f, if (item.highRisk) Palette.amber else Palette.muted, bold = true))
         card.gap(4)
         card.addView(text(item.title, 16f, bold = true))
         card.gap(6)
-        card.addView(text(item.text, 14f).apply { setTextIsSelectable(true) })
+        card.addView(text(item.text, 14f).apply { setTextIsSelectable(true); if (item.confirm) typeface = Typeface.MONOSPACE })
         item.expiresAtMs?.let { card.addView(text("Until ${DateFormat.getTimeFormat(this).format(Date(it))}", 12f, Palette.muted).apply { setPadding(0, dp(6), 0, 0) }) }
         if (settings.keyApproved) {
             card.gap(12)
-            if (item.asks) decide(card, item) else reply(card, item)
+            if (item.confirm) decideCommand(card, item) else if (item.asks) decide(card, item) else reply(card, item)
             refusals[item.key]?.let { card.addView(warning("Not sent: $it").apply { setPadding(0, dp(10), 0, 0) }) }
         }
         content.addSpaced(card)
@@ -205,6 +261,26 @@ class InboxActivity : Activity() {
         // Another app drawn over this one must not lend it the tap.
         allow.filterTouchesWhenObscured = true
         buttons.addView(allow, LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f).apply { marginStart = dp(10) })
+        card.addView(buttons)
+    }
+
+    /** Deny is a tap. Allow needs the key for commands, and so the fingerprint or PIN; that prompt is the second question. */
+    private fun decideCommand(card: LinearLayout, item: InboxItem) {
+        val buttons = LinearLayout(this)
+        buttons.addView(action("Deny", false) { answer(item) { Answers.decision(item, false, Via.TAP, System.currentTimeMillis()) } }, LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f))
+        if (!item.intact) card.addView(warning("This text is not the one the home computer wrote, so it cannot be allowed.").apply { setPadding(0, 0, 0, dp(10)) })
+        else if (!settings.commandsApproved) card.addView(text("To allow it, set up the key for commands at the end of this screen.", 14f, Palette.amber).apply { setPadding(0, 0, 0, dp(10)) })
+        else {
+            val allow = action("Allow") {
+                if (jobs.busy) return@action say("One moment…")
+                val payload = Answers.decision(item, true, Via.TAP, System.currentTimeMillis())
+                Hub.commandSigner.sign(this, item.title, payload) { result ->
+                    result.onSuccess { signed -> answer(item, signed) { payload } }.onFailure { refusals[item.key] = it.message ?: it.javaClass.simpleName; draw() }
+                }
+            }
+            allow.filterTouchesWhenObscured = true
+            buttons.addView(allow, LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f).apply { marginStart = dp(10) })
+        }
         card.addView(buttons)
     }
 
@@ -309,6 +385,8 @@ class InboxActivity : Activity() {
         private const val SWITCH = 1
         private const val START = 2
         private const val TRY = 3
+        /** Lines of a command or its output before a tap shows the rest. */
+        private const val SHORT = 6
         private const val DRAFT_KEYS = "draft_keys"
         private const val DRAFT_TEXTS = "draft_texts"
 

@@ -44,7 +44,7 @@ class HubWidget : AppWidgetProvider() {
             }
             return RemoteViews(context.packageName, R.layout.widget).apply {
                 setTextViewText(R.id.summary, inbox?.summary() ?: "AI Hub")
-                setTextViewText(R.id.first, first?.let { "${it.title}: ${it.text}" } ?: "Nothing waits for you")
+                setTextViewText(R.id.first, first?.let { "${it.title}: ${it.text.take(300)}" } ?: "Nothing waits for you")
                 setTextViewText(R.id.age, listOfNotNull(problem, inbox?.let { "as of ${DateFormat.getTimeFormat(context).format(Date(it.atMs))}" }).joinToString(" · "))
                 setTextColor(R.id.age, if (problem != null) Palette.amber else Palette.muted)
                 setViewVisibility(R.id.first, if (inbox == null) View.GONE else View.VISIBLE)

@@ -7,6 +7,7 @@ import ai.hub.phone.core.ArchiveResult
 import ai.hub.phone.core.HubClient
 import ai.hub.phone.core.Inbox
 import ai.hub.phone.core.KeepResult
+import ai.hub.phone.core.KeyNumber
 import ai.hub.phone.core.KeyState
 import ai.hub.phone.core.SessionReview
 
@@ -14,8 +15,9 @@ import ai.hub.phone.core.SessionReview
 object Hub {
     private const val NOT_PAIRED = "Connect the app to the hub first."
 
-    /** Tests replace these two. */
+    /** Tests replace these three. */
     internal var signer: AnswerSigner = KeystoreSigner
+    internal var commandSigner: CommandSigner = KeystoreCommandSigner
     internal var connect: (Context) -> HubClient? = { context -> Settings(context).pairing?.let { HubClient(it) } }
 
     /** Called on the main thread after each change, while a screen shows the inbox. */
@@ -40,6 +42,8 @@ object Hub {
             // the key unapproved for now; it must not hide the inbox that was read, nor its notifications.
             settings.keyApproved = inbox.key == KeyState.APPROVED && settings.keyCode != null &&
                 (settings.keyApproved || runCatching { enroll(context) }.getOrDefault(false))
+            settings.commandsApproved = inbox.confirmKey == KeyState.APPROVED && settings.commandNumber != null &&
+                (settings.commandsApproved || runCatching { enrollCommands(context) }.getOrDefault(false))
             Asks.show(context, inbox, alert)
             DrivingService.changed(inbox)
             fresh = inbox
@@ -64,6 +68,17 @@ object Hub {
         return enrolled.approved
     }
 
+    /** The same for the key that allows commands. */
+    fun enrollCommands(context: Context): Boolean {
+        val key = commandSigner.publicKey()
+        val enrolled = client(context).enrollKey(key, HubMessagingService.deviceName(), commands = true)
+        Settings(context).run {
+            commandNumber = KeyNumber.of(key)
+            commandsApproved = enrolled.approved
+        }
+        return enrolled.approved
+    }
+
     /** The home machine's review of the hub's sessions. Blocks; throws with the reason. */
     fun sessions(context: Context): SessionReview = client(context).sessions()
 
@@ -73,11 +88,11 @@ object Hub {
     /** Marks a session "manual cleanup only" or takes the mark off. Blocks; throws with the reason. */
     fun keepSession(context: Context, id: String, keep: Boolean): KeepResult = client(context).keepSession(id, keep)
 
-    /** Signs an answer, sends it and reads the inbox again. Blocks. */
-    fun send(context: Context, payload: String): Pair<Boolean, String> {
+    /** Signs an answer, unless the key for commands [signed] it already, sends it and reads the inbox again. Blocks. */
+    fun send(context: Context, payload: String, signed: String? = null): Pair<Boolean, String> {
         val client = connect(context) ?: return false to NOT_PAIRED
         val result = try {
-            client.answer(payload, signer.sign(payload))
+            client.answer(payload, signed ?: signer.sign(payload))
         } catch (e: Exception) {
             return false to "Not sent: ${e.message ?: e.javaClass.simpleName}"
         }

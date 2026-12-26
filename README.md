@@ -39,6 +39,8 @@ cd android
 
 - To answer, the app makes its own signing key in the phone's hardware (**Make the key**). Confirm its code once in Claude or ChatGPT. The phone key alone can only read the list.
 - A permission's notification has **Allow** (after unlocking, Android 12 or later) and **Deny**. A high-risk one only opens the app, which shows the full text and asks twice.
+- **Commands on the home computer** that delete or change things show the whole command, its folder, its rights and who asked. **Allow** asks for the fingerprint or PIN each time and signs with a second key, the **key for commands**, which the phone's hardware uses only then. Set it up once at the end of the screen and confirm its code as above. It needs Android 11 or later and a screen lock. **Deny** is a tap. There is no Allow in the notification, by voice or in a chat. How the last commands ended stands below, with their output.
+- The 20-character number under **Key for commands** is compared once when the admin service is installed on the home computer.
 - **Hands-free mode** reads notices and requests aloud and hears "yes", "no" and "later", with speech recognition on the phone only. It asks at most 5 times in 10 minutes and never during a call. A yes counts only for what the hub marks as small; the rest waits for **I'm parked**. **Try the voice** asks a question that does nothing; what was said and heard is under Logs.
 
 ### Updates

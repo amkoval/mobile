@@ -49,6 +49,16 @@ class Settings(context: Context) {
         get() = prefs.getBoolean("key_approved", false)
         set(value) = prefs.edit().putBoolean("key_approved", value).apply()
 
+    /** The number of this phone's key for commands, once it was handed in; its first 8 characters are the code to approve. */
+    var commandNumber: String?
+        get() = prefs.getString("command_number", null)
+        set(value) = prefs.edit().putString("command_number", value).apply()
+
+    /** The user approved this phone's key for commands. Only for the screens, as [keyApproved]. */
+    var commandsApproved: Boolean
+        get() = prefs.getBoolean("commands_approved", false)
+        set(value) = prefs.edit().putBoolean("commands_approved", value).apply()
+
     /** The version the hub last named. */
     var hubVersion: String?
         get() = prefs.getString("hub_version", null)

@@ -265,6 +265,102 @@ class ScreensTest {
         assertEquals("git push origin main", ShadowAlertDialog.getLatestAlertDialog().findViewById<TextView>(android.R.id.message).text)
     }
 
+    private val commandText = "AI Hub on HOME asks to run this once.\n\nCommand (PowerShell):\n| Remove-Item C:\\data-old -Recurse\nFolder: C:\\data\nRuns as administrator: no\nAsked by: cleanup session"
+
+    /** An inbox with one command, as the hub sends it. */
+    private fun commandInbox(check: String? = null, confirmKey: String = "approved"): String {
+        val hash = check ?: java.security.MessageDigest.getInstance("SHA-256").digest(commandText.toByteArray()).joinToString("") { "%02x".format(it) }
+        val shown = kotlinx.serialization.json.JsonPrimitive(commandText)
+        return """{"at":"2026-12-20T17:00:00Z","bridge_alive":true,"key":"approved","confirm_key":"$confirmKey","running":[],
+            "waiting":[{"kind":"permission","id":"t9","request_id":"r9","check":"$hash","title":"Drive cleanup","text":$shown,"way":"wait","risk":"high","confirm":true}],
+            "commands":[{"id":"c1","title":"Throwaway file","command":"Remove-Item C:\\temp\\x.txt","state":"done","asked_by":"cleanup session","requested_at":"2026-12-20T16:00:00Z","outcome":"exit code 0","output":"removed"},
+                        {"id":"c2","title":"Old logs","command":"Remove-Item C:\\logs","state":"refused","asked_by":"cleanup session","requested_at":"2026-12-20T15:00:00Z","outcome":"no answer in time"}]}"""
+    }
+
+    private fun showCommand(inbox: String, approved: Boolean = true) {
+        waiting()
+        Settings(app).run {
+            this.inbox = inbox
+            commandNumber = "A9PBS6V6HW2KT4K6MGE8"
+            commandsApproved = approved
+        }
+    }
+
+    private fun Activity.tap(label: String) = all().filterIsInstance<TextView>().first { it.text == label }.performClick()
+
+    @Test
+    fun aCommandIsSentWithTheSignatureOfTheKeyForCommands() {
+        val inbox = commandInbox()
+        val sent = mutableListOf<String>()
+        val server = HttpServer.create(InetSocketAddress("127.0.0.1", 0), 0).apply {
+            createContext("/phone/inbox") { ex -> inbox.toByteArray().let { ex.sendResponseHeaders(200, it.size.toLong()); ex.responseBody.write(it) }; ex.close() }
+            createContext("/phone/answer") { ex ->
+                sent += ex.requestBody.readBytes().decodeToString()
+                """{"text":"Allowed once."}""".toByteArray().let { ex.sendResponseHeaders(200, it.size.toLong()); ex.responseBody.write(it) }
+                ex.close()
+            }
+            start()
+        }
+        val (ordinary, commands) = Hub.signer to Hub.commandSigner
+        try {
+            var prompt: Result<String> = Result.failure(IllegalStateException("Fingerprint cancelled"))
+            Hub.signer = object : AnswerSigner {
+                override fun publicKey() = "public"
+                override fun sign(payload: String) = "ordinary"
+            }
+            Hub.commandSigner = object : CommandSigner {
+                override fun publicKey() = "commands"
+                override fun sign(activity: Activity, title: String, payload: String, then: (Result<String>) -> Unit) = then(prompt)
+            }
+            showCommand(inbox)
+            val pairing = Pairing("http://127.0.0.1:${server.address.port}", "k".repeat(32))
+            Settings(app).pairing = pairing
+            Hub.connect = { HubClient(pairing) }
+            val screen = screen(InboxActivity::class.java, "inbox-command")
+            val shown = screen.texts()
+            assertTrue(shown.containsAll(listOf("COMMAND · NEEDS YOUR FINGERPRINT OR PIN", commandText, "Allow", "Deny", "Throwaway file", "removed", "A9PB S6V6 HW2K T4K6 MGE8")))
+            assertTrue(shown.any { it.startsWith("REFUSED · no answer in time") })
+            assertTrue(screen.all().first { it is TextView && it.text == "Allow" }.filterTouchesWhenObscured)
+            checkLabels(screen)
+            screen.tap("Allow")
+            screen.until("Not sent: Fingerprint cancelled")
+            assertTrue(sent.isEmpty())
+            prompt = Result.success("with-fingerprint")
+            screen.tap("Allow")
+            screen.until("Allowed once.")
+            assertTrue(""""signature":"with-fingerprint"""" in sent.single() && """decision\":\"allow""" in sent.single())
+            screen.tap("Deny")
+            val deadline = System.currentTimeMillis() + 10_000
+            while (sent.size < 2 && System.currentTimeMillis() < deadline) { Thread.sleep(20); shadowOf(Looper.getMainLooper()).idle() }
+            assertTrue(""""signature":"ordinary"""" in sent[1] && """decision\":\"deny""" in sent[1])
+        } finally {
+            Hub.signer = ordinary
+            Hub.commandSigner = commands
+            server.stop(0)
+        }
+    }
+
+    @Test
+    fun aCommandWithoutItsKeyOrWithAChangedTextCannotBeAllowed() {
+        showCommand(commandInbox(confirmKey = "pending"), approved = false)
+        val noKey = screen(InboxActivity::class.java, "inbox-command-key")
+        assertFalse("Allow" in noKey.texts())
+        assertTrue(noKey.texts().containsAll(listOf("Deny", "A9PB S6V6", "Copy the code")))
+        showCommand(commandInbox(check = "0".repeat(64)))
+        val changed = screen(InboxActivity::class.java, "inbox-command-changed")
+        assertFalse("Allow" in changed.texts())
+        assertTrue(changed.texts().any { it.startsWith("This text is not the one") } && "Deny" in changed.texts())
+        val notice = Asks.build(app, Hub.cached(app)!!.waiting.single(), false)
+        assertEquals(null, notice.actions)
+        assertTrue(notice.extras.getCharSequence(Notification.EXTRA_TEXT)!!.startsWith("Open this to read all of it"))
+    }
+
+    @Test
+    fun aHubWithoutTheKeyForCommandsIsNotOfferedOne() {
+        waiting(push)
+        assertFalse("KEY FOR COMMANDS" in screen(InboxActivity::class.java, "inbox-old-hub").texts())
+    }
+
     @Test
     fun withoutAnApprovedKeyTheInboxShowsTheCodeAndNoAnswers() {
         waiting(push, question)

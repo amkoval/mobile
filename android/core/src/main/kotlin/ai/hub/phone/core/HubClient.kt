@@ -70,11 +70,12 @@ class HubClient(private val pairing: Pairing, private val timeoutMs: Int = 10_00
     /** What the hub knows of this phone's signing key: the code that the user approves in a chat, and whether they did. */
     data class Enrolled(val code: String, val approved: Boolean)
 
-    /** Hands in the phone's public key; harmless to repeat. */
-    fun enrollKey(publicKey: String, device: String): Enrolled {
+    /** Hands in the phone's public key; harmless to repeat. [commands]: the key that allows commands. */
+    fun enrollKey(publicKey: String, device: String, commands: Boolean = false): Enrolled {
         val (_, text) = request("POST", "/phone/key", buildJsonObject {
             put("public_key", publicKey)
             put("device", device)
+            if (commands) put("purpose", "confirm")
         })
         return Enrolled(field(text, "code") ?: throw HubError(200, "The hub gave no code."), field(text, "state") == "approved")
     }

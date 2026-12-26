@@ -3,6 +3,7 @@ package ai.hub.phone.core
 import kotlinx.serialization.json.JsonObjectBuilder
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
+import java.security.MessageDigest
 
 /** MESSAGE: a message a session keeps until the user replies or marks it done. */
 enum class ItemKind(val wire: String) { PERMISSION("permission"), CLAUDE_CODE("claude_code"), QUESTION("question"), MESSAGE("message") }
@@ -19,18 +20,36 @@ data class InboxItem(
     val expiresAtMs: Long? = null,
     /** What to read aloud; only an item with it may be answered by voice. */
     val say: String? = null,
+    /** A command that only the key for commands may allow, with the fingerprint or PIN. */
+    val confirm: Boolean = false,
 ) {
     /** The same item in a later inbox. */
     val key: String get() = listOf(kind.wire, id, requestId.orEmpty(), check).joinToString("/")
-    val highRisk: Boolean get() = asks && risk != "low" && risk != "medium"
+    val highRisk: Boolean get() = asks && (confirm || risk != "low" && risk != "medium")
+
+    /** `check` is the hash of a command's text: false when the text shown is not the one the home computer wrote. */
+    val intact: Boolean get() = !confirm || check == sha256(text)
 
     /** A permission request: allowed or denied, not answered with text. */
     val asks: Boolean get() = kind == ItemKind.PERMISSION || kind == ItemKind.CLAUDE_CODE
 }
 
+/** A command that needed the phone, and how it ended. */
+data class CommandRun(val id: String, val title: String, val command: String, val state: String, val askedBy: String, val requestedAtMs: Long?, val outcome: String?, val output: String?)
+
 data class RunningTask(val id: String, val title: String, val state: String, val progress: String?)
 
 enum class KeyState { APPROVED, PENDING, NONE }
+
+/** The number of a phone key, which the user compares when the admin service is installed. Its first 8 characters are the hub's code. */
+object KeyNumber {
+    private const val ALPHABET = "ABCDEFGHJKMNPQRSTVWXYZ23456789"
+
+    fun of(publicKey: String): String = digest(publicKey).take(20).joinToString("") { ALPHABET[(it.toInt() and 0xff) % ALPHABET.length].toString() }
+}
+
+private fun digest(text: String) = MessageDigest.getInstance("SHA-256").digest(text.toByteArray(Charsets.UTF_8))
+private fun sha256(text: String) = digest(text).joinToString("") { "%02x".format(it) }
 
 data class Inbox(
     val atMs: Long,
@@ -40,6 +59,9 @@ data class Inbox(
     val key: KeyState,
     val waiting: List<InboxItem>,
     val running: List<RunningTask>,
+    /** The key for commands; null: this hub does not know such a key. */
+    val confirmKey: KeyState? = null,
+    val commands: List<CommandRun> = emptyList(),
 ) {
     fun handsFree(nowMs: Long) = handsFreeUntilMs != null && handsFreeUntilMs > nowMs
 
@@ -50,14 +72,16 @@ data class Inbox(
         /** Reads the hub's answer. An item of an unknown kind is left out: this app version cannot answer it. */
         fun parse(text: String): Inbox {
             val o = jsonObject(text, "The hub's inbox is not readable.")
+            fun key(name: String) = KeyState.entries.firstOrNull { it.name.lowercase() == o.string(name) }
             return Inbox(
                 atMs = o.time("at") ?: throw IllegalArgumentException("The hub's inbox has no time."),
                 bridgeAlive = o.flag("bridge_alive") ?: false,
                 automationsStopped = o.flag("automations_stopped") ?: false,
                 handsFreeUntilMs = o.time("hands_free_until"),
-                key = KeyState.entries.firstOrNull { it.name.lowercase() == o.string("key") } ?: KeyState.NONE,
+                key = key("key") ?: KeyState.NONE,
                 waiting = o.objects("waiting").mapNotNull { i ->
                     val kind = ItemKind.entries.firstOrNull { it.wire == i.string("kind") } ?: return@mapNotNull null
+                    val confirm = i.flag("confirm") == true
                     InboxItem(
                         kind = kind,
                         id = i.string("id") ?: return@mapNotNull null,
@@ -67,11 +91,25 @@ data class Inbox(
                         text = i.string("text") ?: "",
                         risk = i.string("risk"),
                         expiresAtMs = i.time("expires_at"),
-                        say = i.string("say")?.takeIf { i.string("way") == "say-yes" },
+                        say = i.string("say")?.takeIf { i.string("way") == "say-yes" && !confirm },
+                        confirm = confirm,
                     )
                 },
                 running = o.objects("running").mapNotNull { r ->
                     RunningTask(r.string("id") ?: return@mapNotNull null, r.string("title") ?: "Task", r.string("state") ?: "running", r.string("progress"))
+                },
+                confirmKey = key("confirm_key"),
+                commands = o.objects("commands").mapNotNull { c ->
+                    CommandRun(
+                        id = c.string("id") ?: return@mapNotNull null,
+                        title = c.string("title") ?: "Task",
+                        command = c.string("command") ?: "",
+                        state = c.string("state") ?: "",
+                        askedBy = c.string("asked_by") ?: "",
+                        requestedAtMs = c.time("requested_at"),
+                        outcome = c.string("outcome"),
+                        output = c.string("output"),
+                    )
                 },
             )
         }
@@ -84,6 +122,10 @@ enum class Via(val wire: String) { TAP("tap"), VOICE("voice") }
 object Answers {
     fun decision(item: InboxItem, allow: Boolean, via: Via, atMs: Long): String = signed(via, atMs) {
         require(item.asks) { "Only a request is allowed or denied." }
+        if (item.confirm && allow) {
+            require(via == Via.TAP) { "A command is allowed only by a tap." }
+            require(item.intact) { "The text of this command was changed on its way." }
+        }
         put("kind", item.kind.wire)
         put("id", item.id)
         item.requestId?.let { put("request_id", it) }
