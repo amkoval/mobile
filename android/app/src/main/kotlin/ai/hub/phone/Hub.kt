@@ -6,6 +6,7 @@ import android.os.Looper
 import ai.hub.phone.core.ArchiveResult
 import ai.hub.phone.core.HubClient
 import ai.hub.phone.core.Inbox
+import ai.hub.phone.core.KeepResult
 import ai.hub.phone.core.KeyState
 import ai.hub.phone.core.SessionReview
 
@@ -64,6 +65,10 @@ object Hub {
     /** Archives the named sessions, or every dead one. Blocks; throws with the reason. */
     fun archiveSessions(context: Context, ids: List<String>, dead: Boolean): ArchiveResult =
         (connect(context) ?: throw IllegalStateException("Connect the app to the hub first.")).archiveSessions(ids, dead)
+
+    /** Marks a session "manual cleanup only" or takes the mark off. Blocks; throws with the reason. */
+    fun keepSession(context: Context, id: String, keep: Boolean): KeepResult =
+        (connect(context) ?: throw IllegalStateException("Connect the app to the hub first.")).keepSession(id, keep)
 
     /** Signs an answer, sends it and reads the inbox again. Blocks. */
     fun send(context: Context, payload: String): Pair<Boolean, String> {

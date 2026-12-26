@@ -107,6 +107,17 @@ class HubClient(private val pairing: Pairing, private val timeoutMs: Int = 10_00
         return ArchiveResult.parse(text)
     }
 
+    /** Marks a session "manual cleanup only" ([keep]) or takes the mark off. A refusal (HTTP 409) throws with the hub's reason. */
+    fun keepSession(id: String, keep: Boolean): KeepResult {
+        val body = buildJsonObject {
+            put("id", id)
+            put("keep", keep)
+        }
+        val (status, text) = request("POST", "/phone/sessions/keep", body, allow = setOf(400, 409, 502, 504), timeout = SESSIONS_TIMEOUT_MS)
+        if (status !in 200..299) throw HubError(status, field(text, "error") ?: "The hub answered HTTP $status.")
+        return KeepResult.parse(text)
+    }
+
     private fun field(text: String, name: String): String? =
         runCatching { ((Json.parseToJsonElement(text) as JsonObject)[name] as? JsonPrimitive)?.contentOrNull }.getOrNull()
 

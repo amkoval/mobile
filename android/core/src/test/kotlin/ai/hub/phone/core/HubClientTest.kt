@@ -79,6 +79,22 @@ class HubClientTest {
         assertEquals("the home machine has not answered in 45 s", assertFailsWith<HubClient.HubError> { HubClient(pairing).sessions() }.message)
     }
 
+    @Test fun readsKeptSessionsAndSetsTheKeepMark() {
+        answer = """{"ok":true,"idle_days":3,"counts":{"active":1,"stale":0,"dead":0,"recent":0,"kept":1},"active":[{"id":"a1","title":"Busy","why":"working now; manual cleanup only"}],"stale":[],"dead":[],"kept":[{"id":"k1","title":"Old work","idle_days":9.2,"description":"Old work; no objective; idle 9.2 d; manual cleanup only"}]}"""
+        val review = HubClient(pairing).sessions()
+        assertEquals("1 active (kept) · 0 stale · 0 dead · 1 marked keep", review.summary())
+        assertEquals(KeptSession("k1", "Old work", "Old work; no objective; idle 9.2 d; manual cleanup only", 9.2), review.keptSessions.single())
+        assertEquals(ActiveSession("a1", "Busy", "working now", kept = true), review.activeSessions.single())
+
+        answer = """{"ok":true,"id":"k1","title":"Old work","keep":false,"task_id":"t3"}"""
+        assertEquals(KeepResult("k1", "Old work", false), HubClient(pairing).keepSession("k1", false))
+        assertEquals("/phone/sessions/keep" to """{"id":"k1","keep":false}""", received.last().first to received.last().third)
+
+        status = 409
+        answer = """{"ok":false,"id":"mine","title":null,"keep":true,"error":"not one of your hub sessions","task_id":"t4"}"""
+        assertEquals("not one of your hub sessions", assertFailsWith<HubClient.HubError> { HubClient(pairing).keepSession("mine", true) }.message)
+    }
+
     @Test fun pairingLinksAndChecks() {
         val p = Pairing.fromLink("aihub://pair?url=https%3A%2F%2Fai-hub.vercel.app%2Fmcp&key=$key")
         assertEquals(Pairing("https://ai-hub.vercel.app", key), p)

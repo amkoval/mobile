@@ -110,13 +110,21 @@ class ScreensTest {
     }
 
     /** A hub on this machine that answers the session routes as the connector does; records what was posted. */
-    private fun sessionsHub(review: () -> String, archive: (String) -> String): Pair<HttpServer, MutableList<String>> {
+    private fun sessionsHub(
+        review: () -> String,
+        keep: (String) -> Pair<Int, String> = { 200 to "{}" },
+        archive: (String) -> String,
+    ): Pair<HttpServer, MutableList<String>> {
         val posted = mutableListOf<String>()
         val server = HttpServer.create(InetSocketAddress("127.0.0.1", 0), 0).apply {
             createContext("/phone/sessions") { ex ->
-                val body = if (ex.requestMethod == "POST") archive(ex.requestBody.readBytes().decodeToString().also { posted += it }) else review()
+                val (code, body) = when {
+                    ex.requestMethod != "POST" -> 200 to review()
+                    ex.requestURI.path.endsWith("/keep") -> keep(ex.requestBody.readBytes().decodeToString().also { posted += it })
+                    else -> 200 to archive(ex.requestBody.readBytes().decodeToString().also { posted += it })
+                }
                 val bytes = body.toByteArray()
-                ex.sendResponseHeaders(200, bytes.size.toLong())
+                ex.sendResponseHeaders(code, bytes.size.toLong())
                 ex.responseBody.write(bytes)
                 ex.close()
             }
@@ -178,6 +186,63 @@ class ScreensTest {
             assertEquals("""{"ids":["s1"]}""", posted.single())
             assertTrue(screen.texts().any { it.startsWith("Archived 0 sessions. 1 not archived.") })
             picture(screen, "cleanup-refused")
+        } finally {
+            server.stop(0)
+        }
+    }
+
+    private val keptReview = """{"ok":true,"idle_days":3,"counts":{"active":1,"stale":1,"dead":0,"recent":0,"kept":2},
+        "active":[{"id":"a1","title":"Doc Recognizer coordinator","why":"working now; manual cleanup only"}],
+        "stale":[{"id":"s2","title":"Docs audit","description":"Docs audit; no objective; idle 4 d (last 2026-12-21); closed; task failed: timeout; nothing open","idle_days":4}],
+        "dead":[],
+        "kept":[{"id":"s1","title":"Bind importer","idle_days":9.2,"description":"Bind importer; objective bind; idle 9.2 d; idle; task done: Importer merged.; manual cleanup only"},
+                {"id":"k2","title":"Release notes","idle_days":12,"description":"Release notes; no objective; idle 12 d; closed; manual cleanup only"}]}"""
+
+    @Test
+    fun aKeepSwitchMarksTheSessionAndMovesItToKept() {
+        var current = review
+        val (server, posted) = sessionsHub({ current }, keep = { _ ->
+            current = keptReview
+            200 to """{"ok":true,"id":"s1","title":"Bind importer","keep":true,"task_id":"t9"}"""
+        }) { """{"ok":true,"archived":[],"refused":[]}""" }
+        try {
+            val screen = screen(CleanupActivity::class.java, "cleanup-keep-start")
+            screen.until("Bind importer")
+            assertEquals(2 + 3, screen.all().filterIsInstance<android.widget.Switch>().size)
+            screen.all().filterIsInstance<android.widget.CheckBox>().first { it.text == "Bind importer" }.performClick()
+            shadowOf(Looper.getMainLooper()).idle()
+            assertTrue("Archive selected (1)" in screen.texts())
+            screen.all().filterIsInstance<android.widget.Switch>().first { it.contentDescription == "Keep Bind importer for manual cleanup only" }.performClick()
+            screen.until("Kept Bind importer: manual cleanup only.")
+            assertEquals("""{"id":"s1","keep":true}""", posted.single())
+            val shown = screen.texts()
+            assertTrue(shown.containsAll(listOf("KEPT · MANUAL CLEANUP ONLY", "Release notes", "Archive selected", "1 active (kept) · 1 stale · 0 dead · 2 marked keep", "working now")))
+            assertTrue(shown.any { it.startsWith("Bind importer; objective bind;") })
+            // A kept session has no archive checkbox; its switch is on, and the selection forgot it.
+            assertEquals(listOf("Docs audit"), screen.all().filterIsInstance<android.widget.CheckBox>().map { it.text.toString() })
+            val switches = screen.all().filterIsInstance<android.widget.Switch>().associate { it.contentDescription.toString() to it.isChecked }
+            assertEquals(true, switches["Keep Bind importer for manual cleanup only"])
+            assertEquals(true, switches["Keep Doc Recognizer coordinator for manual cleanup only"])
+            assertEquals(false, switches["Keep Docs audit for manual cleanup only"])
+            checkLabels(screen)
+            picture(screen, "cleanup-kept")
+        } finally {
+            server.stop(0)
+        }
+    }
+
+    @Test
+    fun aRefusedKeepSaysWhyOnTheSessionsCard() {
+        val (server, posted) = sessionsHub({ keptReview }, keep = { 409 to """{"ok":false,"id":"k2","title":"Release notes","keep":false,"error":"the home machine could not set the label"}""" }) { "{}" }
+        try {
+            val screen = screen(CleanupActivity::class.java, "cleanup-keep-refused-start")
+            screen.until("Release notes")
+            screen.all().filterIsInstance<android.widget.Switch>().first { it.contentDescription == "Keep Release notes for manual cleanup only" }.performClick()
+            screen.until("Not sent: the home machine could not set the label")
+            assertEquals("""{"id":"k2","keep":false}""", posted.single())
+            assertEquals(true, screen.all().filterIsInstance<android.widget.Switch>().first { it.contentDescription == "Keep Release notes for manual cleanup only" }.isChecked)
+            checkLabels(screen)
+            picture(screen, "cleanup-keep-refused")
         } finally {
             server.stop(0)
         }
