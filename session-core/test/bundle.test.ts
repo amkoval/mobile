@@ -112,21 +112,28 @@ it.skipIf(!chrome && !process.env.CI)("works in a page, within the page's own li
     const socket = new WebSocket(targets.find((t) => t.type === "page")!.webSocketDebuggerUrl);
     await new Promise((resolve) => socket.once("open", resolve));
     let ids = 0;
-    const call = (method: string, params: object = {}) => socket.send(JSON.stringify({ id: ++ids, method, params }));
+    const answered = new Map<number, () => void>();
+    const call = (method: string, params: object = {}) =>
+      new Promise<void>((resolve) => {
+        answered.set(++ids, resolve);
+        socket.send(JSON.stringify({ id: ids, method, params }));
+      });
     let take = (_: string) => {};
     const problems: string[] = [];
     socket.on("message", (data) => {
-      const { method, params } = JSON.parse(String(data));
+      const { id, method, params } = JSON.parse(String(data));
+      answered.get(id)?.();
       if (method === "Runtime.bindingCalled") take(params.payload);
       if (method === "Runtime.exceptionThrown") problems.push(JSON.stringify(params.exceptionDetails));
       if (method === "Log.entryAdded" && params.entry.level === "error") problems.push(params.entry.text);
     });
-    call("Runtime.enable");
-    call("Log.enable");
-    call("Page.enable");
-    call("Runtime.addBinding", { name: "toHost" });
-    // The channel an app would give the page.
-    call("Page.addScriptToEvaluateOnNewDocument", {
+    await call("Runtime.enable");
+    await call("Log.enable");
+    await call("Page.enable");
+    // The channel an app would give the page. A slow browser would open the page before it has the channel, so each
+    // step waits for its answer.
+    await call("Runtime.addBinding", { name: "toHost" });
+    await call("Page.addScriptToEvaluateOnNewDocument", {
       source: "globalThis.aiHubHost = Object.assign(new EventTarget(), { postMessage: (text) => toHost(text) });",
     });
     await use(
