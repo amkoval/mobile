@@ -108,8 +108,8 @@ class DrivingTalk(
                     return true
                 }
             }
-            // Without the read-back there is no answer.
-            if (!voice.say("You said: $heard. Send it?")) return true
+            // Without the read-back there is no answer. A bare "yes" says nothing about what it allows, so the question comes with it.
+            if (!voice.say("${item.title} asked: $say Your answer: $heard. Send it?")) return true
             when (yesNoLater("Send it? Yes, no, or later.")) {
                 Spoken.YES -> {
                     finish(Answers.reply(item, heard, Via.VOICE, now()))

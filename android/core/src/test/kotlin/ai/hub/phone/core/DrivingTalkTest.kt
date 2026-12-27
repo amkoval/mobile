@@ -90,7 +90,7 @@ class DrivingTalkTest {
     @Test fun anAnswerIsReadBackBeforeItIsSent() {
         heard += listOf("call it huh", "no", "call it Hub", "yes")
         talk.handle(inbox(item(1, "Which name?", ItemKind.QUESTION)))
-        assertEquals(listOf("Docs asks: Which name? Say your answer, or later.", "You said: call it huh. Send it?", "Then say it again, or later.", "You said: call it Hub. Send it?", "Allowed."), said)
+        assertEquals(listOf("Docs asks: Which name? Say your answer, or later.", "Docs asked: Which name? Your answer: call it huh. Send it?", "Then say it again, or later.", "Docs asked: Which name? Your answer: call it Hub. Send it?", "Allowed."), said)
         assertTrue(sent.single().contains("\"answer\":\"call it Hub\""))
     }
 
