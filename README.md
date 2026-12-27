@@ -33,7 +33,7 @@ cd android
 
 ### What waits for you
 
-**Waiting for you** lists the permissions and questions of your AI Hub tasks, messages a session keeps for you, and what runs. The home-screen widget shows the same in short.
+**Waiting for you** lists the permissions and questions of your AI Hub tasks, messages a session keeps for you, and what runs. An `https://` address in a message opens with a tap. The home-screen widget shows the same in short.
 
 - A kept message (a session's `notify_user` with `keep`, when you asked it to push something important) comes as a notification that opens this screen. It stays until you type a **Reply** or tap **Done**; the session reads your reply.
 

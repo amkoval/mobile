@@ -74,7 +74,7 @@ object KeystoreCommandSigner : CommandSigner {
 
     @Synchronized
     override fun publicKey(): String {
-        check(Build.VERSION.SDK_INT >= 30) { "Allowing commands needs Android 11 or newer." }
+        if (Build.VERSION.SDK_INT < 30) throw IllegalStateException("Allowing commands needs Android 11 or newer.")
         if (!store.containsAlias(ALIAS)) {
             KeyPairGenerator.getInstance(KeyProperties.KEY_ALGORITHM_EC, "AndroidKeyStore").run {
                 initialize(

@@ -85,6 +85,16 @@ class ScreensTest {
     }
 
     @Test
+    fun aTapOpensTheHttpsAddressOfAMessageOnly() {
+        val text = "Confirm at https://vercel.com/oauth/device?user_code=ABCD-EFGH. Not http://example.com or example.com."
+        waiting(item("message", "m1", "Message from AI Hub", text), item("permission", "t1", "Fetch", "curl https://example.com/x", ",\"risk\":\"high\""))
+        val views = screen(InboxActivity::class.java, "inbox-link").all().filterIsInstance<TextView>()
+        fun links(shown: String) = views.first { it.text.toString() == shown }.urls.map { it.url }
+        assertEquals(listOf("https://vercel.com/oauth/device?user_code=ABCD-EFGH"), links(text))
+        assertEquals(emptyList<String>(), links("curl https://example.com/x"))
+    }
+
+    @Test
     fun inboxShowsWhatWaitsWithItsAnswers() {
         waiting(push, test, question, running = """{"id":"t2","title":"Docs check","state":"running","progress":"Runs the tests"}""")
         val shown = screen(InboxActivity::class.java, "inbox").texts()

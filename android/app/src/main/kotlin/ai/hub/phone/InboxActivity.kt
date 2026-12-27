@@ -14,6 +14,7 @@ import android.graphics.Typeface
 import android.os.Bundle
 import android.text.InputType
 import android.text.format.DateFormat
+import android.text.util.Linkify
 import android.view.ViewGroup.LayoutParams.WRAP_CONTENT
 import android.widget.LinearLayout
 import android.widget.TextView
@@ -237,7 +238,12 @@ class InboxActivity : Activity() {
         card.gap(4)
         card.addView(text(item.title, 16f, bold = true))
         card.gap(6)
-        card.addView(text(item.text, 14f).apply { setTextIsSelectable(true); if (item.confirm) typeface = Typeface.MONOSPACE })
+        card.addView(text(item.text, 14f).apply {
+            setTextIsSelectable(true)
+            if (item.confirm) typeface = Typeface.MONOSPACE
+            // The whole address stays readable, so a link shows where it goes. Commands get none: a tap there must not leave the card.
+            if (item.kind == ItemKind.MESSAGE) Linkify.addLinks(this, WEB_LINK, null)
+        })
         item.expiresAtMs?.let { card.addView(text("Until ${DateFormat.getTimeFormat(this).format(Date(it))}", 12f, Palette.muted).apply { setPadding(0, dp(6), 0, 0) }) }
         if (settings.keyApproved) {
             card.gap(12)
@@ -387,6 +393,8 @@ class InboxActivity : Activity() {
         private const val TRY = 3
         /** Lines of a command or its output before a tap shows the rest. */
         private const val SHORT = 6
+        /** Only https, without the punctuation of the sentence around it. */
+        private val WEB_LINK = java.util.regex.Pattern.compile("""https://\S*[\p{L}\p{N}/=]""")
         private const val DRAFT_KEYS = "draft_keys"
         private const val DRAFT_TEXTS = "draft_texts"
 
