@@ -9,11 +9,14 @@ import ai.hub.phone.sessions.Configured
 import ai.hub.phone.sessions.FileSaved
 import ai.hub.phone.sessions.Phase
 import ai.hub.phone.sessions.Vault
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.graphics.toAwtImage
+import androidx.compose.ui.platform.LocalWindowInfo
+import androidx.compose.ui.platform.WindowInfo
 import androidx.compose.ui.test.DesktopComposeUiTest
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.SemanticsMatcher
@@ -42,6 +45,7 @@ import kotlinx.serialization.json.jsonPrimitive
 class Preview private constructor(private val test: DesktopComposeUiTest, private val folder: File) {
     var dark by mutableStateOf(false)
     var scale by mutableStateOf(1f)
+    var focused by mutableStateOf(true)
     val opened = mutableListOf<String>()
 
     private val worker = Executors.newSingleThreadExecutor()
@@ -53,6 +57,7 @@ class Preview private constructor(private val test: DesktopComposeUiTest, privat
     val host = PreviewHost(
         NodeHost(node, File("../../session-core/dist/app-core.cjs")), Memory(), Memory(), FileSaved(folder), Platform.WINDOWS, ClientType.BROWSER, CoroutineScope(worker.asCoroutineDispatcher()),
         Build("of the test", newest = null) { File("build/licences/LIBRARIES.txt").readText() + "\n" + File("../../session-core/dist/NOTICES.txt").readText() },
+        ::qrCode,
     ) { opened += it; true }
 
     fun connect() = runBlocking {
@@ -63,8 +68,14 @@ class Preview private constructor(private val test: DesktopComposeUiTest, privat
 
     private fun show() = test.setContent {
         LaunchedEffect(Unit) { host.app.window(true) }
-        PreviewWindow(host, dark, scale)
+        val window = object : WindowInfo {
+            override val isWindowFocused get() = focused
+        }
+        CompositionLocalProvider(LocalWindowInfo provides window) { PreviewWindow(host, dark, scale) }
     }
+
+    /** All that is saved in files, which must never have a secret in it. */
+    fun saved() = folder.walk().filter { it.isFile }.joinToString("\n") { it.readText() }
 
     fun has(text: String) = until(text) { test.onAllNodesWithText(text, substring = true).fetchSemanticsNodes().isNotEmpty() }
     fun gone(text: String) = until("no $text") { test.onAllNodesWithText(text, substring = true).fetchSemanticsNodes().isEmpty() }

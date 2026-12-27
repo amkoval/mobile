@@ -4,11 +4,14 @@ import ai.hub.app.ui.AiHubTheme
 import ai.hub.app.ui.App
 import ai.hub.phone.app.About
 import ai.hub.phone.app.Computer
+import ai.hub.phone.app.PhoneLink
 import ai.hub.phone.app.Platform
 import ai.hub.phone.sessions.Configured
 import ai.hub.phone.sessions.PermissionRequest
 import ai.hub.phone.sessions.Phase
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.fillMaxSize
@@ -46,7 +49,12 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalWindowInfo
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.LiveRegionMode
@@ -57,6 +65,11 @@ import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
+import java.net.URI
+import kotlin.math.floor
+import kotlin.time.Duration.Companion.minutes
+import kotlin.time.Duration.Companion.seconds
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -81,6 +94,8 @@ fun PreviewWindow(preview: PreviewHost, dark: Boolean, textScale: Float = 1f, gu
     }
     if (licences) HostWindow("Licences", { licences = false }, guard, scrolls = false) { Licences(preview.build) }
     review?.let { about -> HostWindow("Allow this?", preview::reviewed, guard) { Decide(preview, about) } }
+    val offered by preview.offered.collectAsState()
+    offered?.let { one -> HostWindow("Connect this device?", { preview.withdraw(one) }, guard) { Offer(preview, one) } }
 }
 
 @Composable
@@ -120,22 +135,29 @@ private fun Connections(preview: PreviewHost) {
     val scope = rememberCoroutineScope()
     var changes by remember { mutableIntStateOf(0) }
     var address by remember { mutableStateOf<String?>(null) }
-    LaunchedEffect(changes) { address = preview.hub.address() }
+    val offered by preview.offered.collectAsState()
+    LaunchedEffect(changes, offered) { address = preview.hub.address() }
+    val computer by preview.app.computer.collectAsState()
     fun dashboard() {
         changes++
         preview.state.reload()
+    }
+
+    if (preview.showsPhoneCode) {
+        if (address != null || computer == Computer.PAIRED) ForPhone(preview)
+    } else {
+        Quiet("Without typing: on your computer, press Connect your phone under Connections, and read the code with the camera here. If the camera shows only a text, paste it into the first field.")
     }
 
     Heading("AI Hub")
     Text(address?.let { "Reads the objectives from $it." } ?: "Not connected. The dashboard needs it.")
     Quiet("This app only reads there. It takes nothing from your phone: notifications and answers stay in the AI Hub app.")
     Connect(
-        "Address or pairing link of the hub", "Phone key (not needed with a link)",
+        preview, "Address or pairing link of the hub", "Phone key (not needed with a link)",
         save = { link, key -> preview.hub.save(link, key).also { if (it == null) dashboard() } },
         remove = if (address == null) null else ({ scope.launch { preview.hub.forget(); dashboard() } }),
     )
 
-    val computer by preview.app.computer.collectAsState()
     Heading("Computer")
     Text(
         when (computer) {
@@ -146,7 +168,7 @@ private fun Connections(preview: PreviewHost) {
         },
     )
     Connect(
-        "Pairing link from Paseo on the computer", "Password (if the computer asks for one)",
+        preview, "Pairing link from Paseo on the computer", "Password (if the computer asks for one)",
         save = { link, password ->
             when (preview.app.configure(link, password)) {
                 Configured.DONE -> null
@@ -158,6 +180,96 @@ private fun Connections(preview: PreviewHost) {
         remove = if (computer == Computer.NONE) null else ({ scope.launch { preview.app.forget() } }),
     )
     if (computer != Computer.NONE) Quiet("Removing the computer also deletes its drafts and unsent messages here.")
+}
+
+/** How long the code can be seen: in all, and while another window is in use. */
+private val SEEN = 2.minutes
+private val AWAY = 5.seconds
+
+/** The code comes only after the warning, and never stays. It is only in the memory of this window. */
+@Composable
+private fun ForPhone(preview: PreviewHost) {
+    var step by remember { mutableStateOf(CodeStep.CLOSED) }
+    if (step == CodeStep.CLOSED) return OutlinedButton({ step = CodeStep.WARNED }) { Text("Connect your phone") }
+    Heading("Connect your phone")
+    Text("The code gives access to AI Hub and to this computer: show it to nobody and let nobody photograph it.")
+    if (step != CodeStep.SHOWN) {
+        if (step == CodeStep.HIDDEN) Text("The code is hidden again.", Modifier.semantics { liveRegion = LiveRegionMode.Polite })
+        return Button({ step = CodeStep.SHOWN }) { Text("Show the code") }
+    }
+    val focused = LocalWindowInfo.current.isWindowFocused
+    LaunchedEffect(Unit) {
+        delay(SEEN)
+        step = CodeStep.HIDDEN
+    }
+    LaunchedEffect(focused) {
+        if (focused) return@LaunchedEffect
+        delay(AWAY)
+        step = CodeStep.HIDDEN
+    }
+    val shown by produceState<PhoneCode?>(null) { value = preview.phoneCode() }
+    shown?.code?.let { code ->
+        Text("Read it with the camera of your phone, where AI Hub Preview has to be installed. It disappears after 2 minutes, and when you use another window.")
+        Picture(code)
+    }
+    shown?.notes?.forEach { Text(it) }
+    OutlinedButton({ step = CodeStep.HIDDEN }) { Text("Hide the code") }
+}
+
+private enum class CodeStep { CLOSED, WARNED, SHOWN, HIDDEN }
+
+/** Black on white in a dark window too, with the empty border and the whole pixels that a camera needs. */
+@Composable
+private fun Picture(code: Code) = Canvas(Modifier.widthIn(max = 440.dp).fillMaxWidth().aspectRatio(1f).semantics { contentDescription = "The code for your phone" }) {
+    drawRect(Color.White)
+    val square = floor(size.width / (code.size + 2 * BORDER)).coerceAtLeast(1f)
+    val start = floor((size.width - square * code.size) / 2)
+    for (y in 0 until code.size) for (x in 0 until code.size) {
+        if (code.dark(x, y)) drawRect(Color.Black, Offset(start + x * square, start + y * square), Size(square, square))
+    }
+}
+
+private const val BORDER = 4
+
+/** Says what a link would connect. It can come from anywhere, so nothing is saved before the button. */
+@Composable
+private fun Offer(preview: PreviewHost, offered: Offered) {
+    val link = when (offered) {
+        is Offered.Usable -> offered.link
+        is Offered.Refused -> return Text("This code cannot be used. ${offered.why} Nothing was changed.")
+    }
+    val scope = rememberCoroutineScope()
+    var busy by remember(offered) { mutableStateOf(false) }
+    var problem by remember(offered) { mutableStateOf<String?>(null) }
+    val replaced by produceState<Replaced?>(null, offered) { value = preview.replaced(link) }
+    link.hub?.let { hub ->
+        val host = URI(hub.hubUrl).rawAuthority
+        Heading("AI Hub")
+        Text(host)
+        replaced?.hub?.let { old -> Text(if (old == hub.hubUrl) "It is connected already. Its key is replaced." else "This replaces the connection to ${URI(old).rawAuthority}.") }
+    }
+    if (link.computer != null) {
+        Heading("Computer")
+        Text("A computer with Paseo")
+        when (replaced?.sameComputer) {
+            true -> Text("It is connected already. Its pairing link and password are replaced.")
+            false -> Text("This replaces the computer that is connected now, and deletes its drafts and unsent messages here.")
+            null -> {}
+        }
+    }
+    Quiet("Connect only if you have just read this code from the screen of your own computer. Whoever made the code decides what this app shows and who reads what you write.")
+    problem?.let { Text(it, Modifier.semantics { liveRegion = LiveRegionMode.Assertive }, color = MaterialTheme.colorScheme.error) }
+    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        Button({
+            busy = true
+            scope.launch {
+                problem = preview.accept(link)
+                busy = false
+                if (problem == null) preview.withdraw(offered)
+            }
+        }, enabled = !busy && replaced != null) { Text("Connect") }
+        OutlinedButton({ preview.withdraw(offered) }, enabled = !busy) { Text("Cancel") }
+    }
 }
 
 @Composable
@@ -190,7 +302,7 @@ private fun Licences(build: Build) {
 
 /** [save] gives null when it is done, otherwise what is wrong. */
 @Composable
-private fun Connect(link: String, secret: String, save: suspend (String, String) -> String?, remove: (() -> Unit)?) {
+private fun Connect(preview: PreviewHost, link: String, secret: String, save: suspend (String, String) -> String?, remove: (() -> Unit)?) {
     val scope = rememberCoroutineScope()
     var first by remember { mutableStateOf("") }
     var second by remember { mutableStateOf("") }
@@ -203,6 +315,11 @@ private fun Connect(link: String, secret: String, save: suspend (String, String)
     said?.let { Text(it, Modifier.semantics { liveRegion = LiveRegionMode.Polite }) }
     FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
         Button({
+            if (PhoneLink.claims(first)) {
+                preview.offer(first)
+                first = ""
+                return@Button
+            }
             busy = true
             scope.launch {
                 said = save(first, second) ?: "Saved.".also { first = ""; second = "" }

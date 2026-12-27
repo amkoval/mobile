@@ -5,7 +5,7 @@ import org.gradle.maven.MavenPomArtifact
 
 // Writes build/licences/LIBRARIES.txt: every library in the configuration extra["licencesOf"], with the licence its
 // POM or the parent of that names, and the texts an app has to show. It fails on what nobody has looked at yet: another licence than Apache
-// 2.0, or another Skiko than the one skia.txt was written for.
+// 2.0, an MIT one without its text in mit-<library>.txt, or another Skiko than the one skia.txt was written for.
 val of = extra["licencesOf"] as String
 val texts = rootDir.resolve("../compose/licences")
 val made = layout.buildDirectory.file("licences/LIBRARIES.txt")
@@ -45,8 +45,10 @@ tasks.register("licences") {
     outputs.file(made)
     doLast {
         val ids = modules.get()
+        fun mit(id: ModuleComponentIdentifier) = texts.resolve("mit-${id.module}.txt")
         val lines = ids.map { id ->
             val named = licences(id.group, id.module, id.version)
+            if (named.isNotEmpty() && named.all { Regex("(The )?MIT( License)?").matches(it) } && mit(id).isFile) return@map "${id.displayName} (MIT)"
             if (named.isEmpty() || named.any { !Regex("(The )?Apache([- ]| Software |  ?License, Version )?.*2\\.0.*").matches(it) }) {
                 throw GradleException("${id.displayName} is under $named. Look at it, and add what an app has to show to compose/licences.")
             }
@@ -59,6 +61,7 @@ tasks.register("licences") {
         val bar = "=".repeat(80)
         val parts = mutableListOf("The app contains these libraries, unchanged.\n\n" + lines.joinToString("\n"))
         parts += files.flatMap { file -> file.inputStream().use(::notices) }.distinct().map { "$bar\nNotice of a library\n$bar\n\n$it" }
+        parts += ids.map(::mit).filter { it.isFile }.map { it.readText().trim().lines() }.map { "$bar\n${it.first()}\n$bar\n\n${it.drop(1).joinToString("\n").trim()}" }
         ids.find { it.group == "org.jetbrains.skiko" }?.let { skiko ->
             val skia = texts.resolve("skia.txt").readText().trim()
             if ("Skiko ${skiko.version}," !in skia.lines().first()) throw GradleException("compose/licences/skia.txt is not for Skiko ${skiko.version}: see what that contains, and write it anew.")

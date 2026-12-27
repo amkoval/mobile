@@ -33,7 +33,7 @@ class PreviewApp : Application() {
             Build(packageManager.getPackageInfo(packageName, 0).versionName ?: "unknown", NEWEST) {
                 listOf("LIBRARIES.txt", "session-core/NOTICES.txt").joinToString("\n") { name -> assets.open(name).bufferedReader().use { it.readText() } }
             },
-            ::open,
+            openLink = ::open,
         )
     }
 

@@ -43,6 +43,41 @@ function Find-Jdk {
     throw 'JDK 21 is missing. Install the Microsoft Build of OpenJDK 21.'
 }
 
+# The taskbar puts a window with the same AppUserModelID to this entry (nameForTaskbar in desktop/host). The object that
+# makes shortcuts cannot write it, so Windows itself is called: IPropertyStore, with System.AppUserModel.ID.
+function Set-AppId([string]$Shortcut, [string]$Id) {
+    Add-Type -TypeDefinition @"
+using System;
+using System.Runtime.InteropServices;
+namespace AiHubPreview {
+    [StructLayout(LayoutKind.Sequential, Pack = 4)] public struct Key { public Guid Set; public int Id; }
+    [StructLayout(LayoutKind.Sequential)] public struct Value { public ushort Type; ushort a, b, c; public IntPtr Text; IntPtr d; }
+    [ComImport, Guid("886D8EEB-8CF2-4446-8D02-CDBA1DBDCF99"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
+    public interface Store {
+        void GetCount(out uint count);
+        void GetAt(uint index, out Key key);
+        void GetValue(ref Key key, out Value value);
+        void SetValue(ref Key key, ref Value value);
+        void Commit();
+    }
+    public static class Shortcut {
+        [DllImport("shell32.dll", CharSet = CharSet.Unicode, PreserveSig = false)]
+        static extern void SHGetPropertyStoreFromParsingName(string path, IntPtr context, int flags, ref Guid type, [MarshalAs(UnmanagedType.Interface)] out Store store);
+        public static void SetId(string path, string id) {
+            Guid type = typeof(Store).GUID;
+            Store store;
+            SHGetPropertyStoreFromParsingName(path, IntPtr.Zero, 2, ref type, out store);
+            Key key = new Key { Set = new Guid("9F4C2855-9F79-4B39-A8D0-E1D42DE1D5F3"), Id = 5 };
+            Value value = new Value { Type = 31, Text = Marshal.StringToCoTaskMemUni(id) };
+            try { store.SetValue(ref key, ref value); store.Commit(); }
+            finally { Marshal.FreeCoTaskMem(value.Text); Marshal.ReleaseComObject(store); }
+        }
+    }
+}
+"@
+    [AiHubPreview.Shortcut]::SetId($Shortcut, $Id)
+}
+
 $javaHome = $env:JAVA_HOME
 try {
     if ((Test-Path $To) -and (Get-ChildItem $To -Force) -and -not (Test-Path $current)) { throw "$To has other files in it." }
@@ -74,12 +109,16 @@ try {
     }
 
     New-Item -ItemType Directory -Path $StartMenu -Force | Out-Null
-    $link = (New-Object -ComObject WScript.Shell).CreateShortcut((Join-Path $StartMenu 'AI Hub Preview.lnk'))
+    $entry = Join-Path $StartMenu 'AI Hub Preview.lnk'
+    $link = (New-Object -ComObject WScript.Shell).CreateShortcut($entry)
+    $link.IconLocation = "$current\ai-hub-preview.ico"
     $link.TargetPath = "$current\runtime\bin\javaw.exe"
     $link.Arguments = "`"-XX:SharedArchiveFile=$current\app.jsa`" `"@$current\start.args`" ai.hub.desktop.MainKt"
     $link.WorkingDirectory = $To
     $link.Description = 'AI Hub Preview'
     $link.Save()
+    # Without it the app works all the same, and only gets a second button in the taskbar.
+    try { Set-AppId $entry 'ai.hub.preview' } catch { Write-Warning "The taskbar will not join the app to its Start menu entry: $($_.Exception.Message)" }
 
     Get-ChildItem $To -Directory -Filter 'app-*' | Where-Object FullName -ne $new | Remove-Item -Recurse -Force -ErrorAction SilentlyContinue
     Write-Host "Done. Start `"AI Hub Preview`" from the Start menu."

@@ -33,6 +33,7 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.launch
 import kotlinx.serialization.json.put
@@ -110,7 +111,7 @@ private fun Filters(state: AppState, list: ObjectiveList) {
     }
 }
 
-/** The other choices. The chip has the names of those that are on. */
+/** The other choices. The chip has the name of one that is on, or how many are; a screen reader hears all names. */
 @Composable
 private fun FilterMenu(list: ObjectiveList, modifier: Modifier, filter: (who: String?, about: String?) -> Unit) = Box(modifier) {
     val (who, about) = list.filter
@@ -119,7 +120,7 @@ private fun FilterMenu(list: ObjectiveList, modifier: Modifier, filter: (who: St
     val names = listOfNotNull(others.find { it.code == who }, states.find { it.code == about }).map { it.label }
     var open by remember { mutableStateOf(false) }
     FilterChip(
-        names.isNotEmpty(), { open = true }, { Text(names.ifEmpty { listOf("Filter") }.joinToString("\n")) },
+        names.isNotEmpty(), { open = true }, { Text(if (names.size > 1) "Filter (${names.size})" else names.firstOrNull() ?: "Filter", maxLines = 1, overflow = TextOverflow.Ellipsis) },
         Modifier.semantics {
             role = Role.DropdownList
             contentDescription = if (names.isEmpty()) "Filter" else "Filter: " + names.joinToString(", ")

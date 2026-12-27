@@ -112,13 +112,20 @@ internal object Together {
     private const val SET_QUOTA = 0x0100
 }
 
+private fun Arena.wide(value: String): MemorySegment = (value + "\u0000").toByteArray(Charsets.UTF_16LE).let { allocate(it.size.toLong(), 2).copyFrom(MemorySegment.ofArray(it)) }
+
+/** The taskbar takes the windows of this process for those of the shortcut with the same AppUserModelID, not for Java's. */
+fun nameForTaskbar(id: String): Boolean = Arena.ofConfined().use { arena ->
+    val name = SymbolLookup.libraryLookup("shell32", Arena.global()).function("SetCurrentProcessExplicitAppUserModelID", JAVA_INT, ADDRESS)
+    name.invokeWithArguments(arena.wide(id)) as Int == 0
+}
+
 /** The text size the user set in Windows (Accessibility, Text size), 1 to 2.25. Compose does not follow it by itself. */
 fun systemTextScale(): Float = Arena.ofConfined().use { arena ->
     val read = SymbolLookup.libraryLookup("advapi32", Arena.global()).function("RegGetValueW", JAVA_INT, ADDRESS, ADDRESS, ADDRESS, JAVA_INT, ADDRESS, ADDRESS, ADDRESS)
-    fun text(value: String) = (value + "\u0000").toByteArray(Charsets.UTF_16LE).let { arena.allocate(it.size.toLong(), 2).copyFrom(MemorySegment.ofArray(it)) }
     val value = arena.allocate(4, 4)
     val size = arena.allocate(4, 4).also { it.set(JAVA_INT, 0, 4) }
-    val failed = read.invokeWithArguments(MemorySegment.ofAddress(CURRENT_USER), text("Software\\Microsoft\\Accessibility"), text("TextScaleFactor"), ONLY_NUMBERS, NULL, value, size) as Int
+    val failed = read.invokeWithArguments(MemorySegment.ofAddress(CURRENT_USER), arena.wide("Software\\Microsoft\\Accessibility"), arena.wide("TextScaleFactor"), ONLY_NUMBERS, NULL, value, size) as Int
     if (failed != 0) 1f else (value.get(JAVA_INT, 0) / 100f).coerceIn(1f, 2.25f)
 }
 

@@ -81,12 +81,22 @@ The new interface, beside today's app and not yet for daily use: the dashboard w
 - `compose/ui`: the screens, the same files on both systems. They get only an `AppLink`; `ArchitectureTest` checks that.
 - `compose/host`: the window around them, with the connections and the approval of a session's request. It belongs to the host, so no screen can allow anything.
 - `android/preview` and `desktop/app`: the two apps. `android/host`: the hidden web view and the Keystore on Android.
-- **Connections** in the app also shows the version of the build and the licences: `NOTICES.txt` of the core, and a list that the build makes from the libraries it really uses (`compose/licences/`). The build fails when a library has another licence than Apache 2.0, or when Skiko, which contains Skia, changes: look at the new one and add its text.
+- **Connections** in the app also shows the version of the build and the licences: `NOTICES.txt` of the core, and a list that the build makes from the libraries it really uses (`compose/licences/`). The build fails when a library has another licence than Apache 2.0, or MIT without its text in `compose/licences/`, or when Skiko, which contains Skia, changes: look at the new one and add its text.
 
 What it does not do:
 
 - It has no push, phone commands or wake word, and on Android asks only for the internet permission.
 - It is not a device of the hub. With the phone key it only reads, and it answers nothing there: a request of the hub says to answer it in the AI Hub app. A request of a session on the paired computer can be answered in the host's window.
+
+### Connect the phone with a code
+
+On the computer, open **Connections**, then **Connect your phone** and **Show the code**. Read the code with the camera app of the phone. The preview there shows what it would connect and what that replaces, and saves nothing before **Connect**. It needs no camera permission. If a camera shows only a text, copy it and paste it into the first field of Connections on the phone, which asks in the same way.
+
+The code holds a link, `aihub-preview://connect#v=1&hub=…&key=…&computer=…&password=…`, with what is connected on the computer. `PhoneLink` in `android/core` makes and checks it: it refuses unknown, double or missing fields, another version, an address without encryption, and more than 1200 characters. An address that works only on the computer itself is left out, and the window says so.
+
+- **The code is as good as the keys in it.** It cannot expire by itself: a photo of it works until the phone key, the pairing of Paseo and its password are changed. So the window warns first, and hides the code after 2 minutes, after 5 seconds in which another window is in use, and when it is closed. It is not written to a file, a log or the clipboard, and the app core does not get it.
+- **On the phone** a window of its own takes the link and ends at once, so the link does not come back after a rotation, a restart or from the recent apps. Everything is in the fragment of the link, which Android leaves out of its log. What was not confirmed is forgotten when the app is left. A text that was copied stays in the clipboard of the phone until something else is copied.
+- **What is left:** any other app on the phone can register the same scheme. Android then asks which app to open, or opens the other one if this app is not installed, and that app gets the keys. The camera app reads them too. An Android App Link would close the first gap, but needs a web address of ours that Android can verify. Until there is one, use the code only on a phone whose apps you trust. The other way round, anybody can make such a code, which is why the phone asks.
 
 ### Android (android/preview, android/host)
 
@@ -105,7 +115,7 @@ cd android && ./gradlew :host:installDebugAndroidTest
 adb shell "am instrument -w -e offer '<offer>' -e relay <relay> -e controls <controls> ai.hub.phone.host.test/androidx.test.runner.AndroidJUnitRunner"
 ```
 
-`PreviewTest` in `android/preview` runs the whole app on an emulator against the invented computer. It clears the preview's connections. CI only builds it:
+`PreviewTest` in `android/preview` runs the whole app on an emulator against the invented computer, and opens a link with invented keys. It clears the preview's connections. CI only builds it:
 
 ```sh
 cd session-core && node_modules/.bin/esbuild ../desktop/sample/computer.ts --bundle --platform=node --outfile=/tmp/computer.cjs
@@ -113,7 +123,7 @@ node /tmp/computer.cjs                     # keep it running; it prints offer, h
 adb reverse tcp:<port> tcp:<port>          # for each of the ports
 cd android && ./gradlew :preview:installDebug :preview:installDebugAndroidTest
 adb shell pm clear ai.hub.preview          # it opens where it was left, and the test starts at the dashboard
-adb shell "am instrument -w -e offer '<offer>' -e hub '<hub>' ai.hub.preview.test/androidx.test.runner.AndroidJUnitRunner"
+adb shell "am instrument -w -e offer '<offer>' -e hub '<hub>' -e class ai.hub.preview.PreviewTest#theWholeAppWorks ai.hub.preview.test/androidx.test.runner.AndroidJUnitRunner"  # then clear it and run #connectsWithTheCodeOfTheComputer
 ```
 
 ### Windows (desktop/)
@@ -130,7 +140,7 @@ It runs the app core in Node beside it, through the same Kotlin host as on Andro
 powershell -ExecutionPolicy Bypass -File desktop\install.ps1
 ```
 
-It goes into `%LOCALAPPDATA%\Programs\AI Hub Preview`, with an entry in the Start menu. An update keeps the pairing and the drafts, asks to close a running app, and leaves the installed version in place when the build fails. To remove it, delete that folder and the entry, and `%LOCALAPPDATA%\AI Hub` for what it saved.
+It goes into `%LOCALAPPDATA%\Programs\AI Hub Preview`, with an entry in the Start menu. The icon is made from the one of the Android app. The app and the entry have the same AppUserModelID, `ai.hub.preview`, so the taskbar groups them although the program is Java's own `javaw.exe`. An update keeps the pairing and the drafts, asks to close a running app, and leaves the installed version in place when the build fails. To remove it, delete that folder and the entry, and `%LOCALAPPDATA%\AI Hub` for what it saved.
 
 It is a build of its own beside `android/`, and needs Windows, JDK 21 and Node 22 or later:
 

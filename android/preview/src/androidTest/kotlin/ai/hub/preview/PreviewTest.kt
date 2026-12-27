@@ -2,18 +2,23 @@ package ai.hub.preview
 
 import android.accessibilityservice.AccessibilityService
 import android.accessibilityservice.AccessibilityServiceInfo
+import android.app.UiAutomation
 import android.content.Intent
 import android.graphics.Bitmap
 import android.os.Build
 import android.os.Bundle
+import android.os.ParcelFileDescriptor
 import android.view.accessibility.AccessibilityNodeInfo
 import android.view.accessibility.AccessibilityWindowInfo
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import ai.hub.phone.app.Computer
+import ai.hub.phone.app.PhoneLink
+import ai.hub.phone.core.Pairing
 import ai.hub.phone.sessions.Configured
 import ai.hub.phone.sessions.Phase
 import java.io.File
+import java.util.Base64
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
@@ -172,15 +177,76 @@ class PreviewTest {
         has("Search sessions")
 
         click("Connections")
-        has("A computer is paired.")
+        scrollTo("A computer is paired.")
         picture("connections")
         scrollTo("Get the newest build")
         click("Licences")
         has("androidx.compose")
         picture("licences")
         click("Close")
-        until("only the connections") { true.takeIf { find("androidx.compose") == null } }
+        has("Get the newest build")
         back()
         has("Search sessions")
+    }
+
+    private fun shell(command: String) = ParcelFileDescriptor.AutoCloseInputStream(instrumentation.uiAutomation.executeShellCommand(command)).bufferedReader().use { it.readText() }
+
+    /** As the camera does it, with invented values. */
+    private fun open(link: String) = shell("am start -W -a android.intent.action.VIEW -d $link")
+
+    @Test
+    fun connectsWithTheCodeOfTheComputer() {
+        val preview = app.preview
+        val key = "invented-phone-key-0123456789"
+        val offer = Base64.getUrlEncoder().withoutPadding().encodeToString(
+            """{"v":2,"serverId":"invented","daemonPublicKeyB64":"${"A".repeat(43)}=","relay":{"endpoint":"relay.example:443","useTls":true}}""".toByteArray(),
+        )
+        val link = PhoneLink.of(Pairing("https://hub.example", key), PhoneLink.Computer("https://app.paseo.sh/#offer=$offer", "invented-password")).text()
+        fun nothing() = runBlocking { assertEquals(null, preview.hub.address()) }.also { assertEquals(Computer.NONE, preview.app.computer.value) }
+        runBlocking {
+            withTimeout(30_000) { preview.app.phase.first { it != Phase.Loading } }
+            assumeTrue(preview.app.computer.value == Computer.NONE && preview.hub.address() == null)
+            ours = true
+        }
+        shell("logcat -c")
+
+        open(link)
+        has("hub.example")
+        has("A computer with Paseo")
+        picture("offer")
+        nothing()
+        instrumentation.uiAutomation.setRotation(UiAutomation.ROTATION_FREEZE_90)
+        scrollTo("Cancel")
+        instrumentation.uiAutomation.setRotation(UiAutomation.ROTATION_UNFREEZE)
+        click("Cancel")
+        gone("Connect this device?")
+        nothing()
+
+        // It does not wait for whoever opens the app next.
+        open(link)
+        has("Connect this device?")
+        instrumentation.uiAutomation.performGlobalAction(AccessibilityService.GLOBAL_ACTION_HOME)
+        until("the window is left") { true.takeIf { preview.offered.value == null } }
+        app.startActivity(Intent(app, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+        has("Dashboard")
+        assertEquals(null, find("Connect this device?"))
+        nothing()
+
+        open("$link&more=1")
+        has("This code cannot be used.")
+        click("Close")
+        gone("This code cannot be used.")
+        nothing()
+
+        open(link)
+        until("the button works") { nodes(fresh()).firstOrNull { it.text?.toString() == "Connect" }?.let { text -> generateSequence(text) { it.parent }.firstOrNull { it.isClickable && it.isEnabled } } }
+            .performAction(AccessibilityNodeInfo.ACTION_CLICK)
+        gone("Connect this device?")
+        runBlocking { assertEquals("https://hub.example", preview.hub.address()) }
+        assertEquals(Computer.PAIRED, preview.app.computer.value)
+
+        for (secret in listOf(key, offer, "invented-password")) for (place in listOf("logcat -d", "dumpsys activity activities", "dumpsys activity recents")) {
+            assertTrue("$place has a secret", secret !in shell(place))
+        }
     }
 }

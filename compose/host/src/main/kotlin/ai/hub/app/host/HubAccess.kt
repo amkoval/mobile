@@ -33,6 +33,11 @@ class HubAccess(private val vault: Vault) {
     /** The address it reads from; null without one. */
     suspend fun address(): String? = withContext(Dispatchers.IO) { pairing()?.hubUrl }
 
+    /** With its key, for the window of the host only. */
+    suspend fun access(): Pairing? = withContext(Dispatchers.IO) { pairing() }
+
+    suspend fun save(fresh: Pairing): String? = withContext(Dispatchers.IO) { keep(fresh) }
+
     /** [address]: that of the hub, or a whole pairing link, which has the key in it. Null when it is saved, otherwise what is wrong. */
     suspend fun save(address: String, key: String): String? = withContext(Dispatchers.IO) {
         val text = address.trim()

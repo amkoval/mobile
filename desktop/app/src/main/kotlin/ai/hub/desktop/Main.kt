@@ -35,6 +35,7 @@ import java.awt.Desktop
 import java.io.File
 import java.net.URI
 import java.util.concurrent.Executors
+import javax.imageio.ImageIO
 import javax.swing.JOptionPane
 import kotlin.concurrent.thread
 import kotlinx.coroutines.asCoroutineDispatcher
@@ -57,6 +58,8 @@ fun main(arguments: Array<String>) {
     val once = "--once" in arguments
     val name = if (sample) "preview-sample" else "preview"
     val places = System.getProperty("ai.hub.home")?.let { Places(File(it, name)) } ?: Places.ofUser(name)
+    // Before the first window. The sample is not the app of the Start menu.
+    if (!sample) nameForTaskbar(APP_ID)
     if (!places.take()) {
         JOptionPane.showMessageDialog(null, "$TITLE is open already.", TITLE, JOptionPane.INFORMATION_MESSAGE)
         return
@@ -69,6 +72,7 @@ fun main(arguments: Array<String>) {
         NodeHost(node, File(files, "app-core.cjs")), DpapiVault(places.computer), DpapiVault(places.hub), saved,
         Platform.WINDOWS, ClientType.BROWSER, CoroutineScope(SupervisorJob() + worker.asCoroutineDispatcher()),
         Build(System.getProperty("ai.hub.version") ?: "unknown", newest = null) { listOf("LIBRARIES.txt", "NOTICES.txt").joinToString("\n") { File(files, it).readText() } },
+        ::qrCode,
     ) { link -> withContext(Dispatchers.IO) { runCatching { Desktop.getDesktop().browse(URI(link)) }.isSuccess } }
     val systemText = systemTextScale()
 
@@ -108,6 +112,8 @@ fun main(arguments: Array<String>) {
         }
 
         Window(onCloseRequest = ::close, state = window, title = if (sample) "$TITLE (sample data)" else TITLE, onKeyEvent = ::pressed) {
+            // Not the parameter icon, which makes one small picture and enlarges it.
+            LaunchedEffect(Unit) { this@Window.window.iconImages = icons }
             LaunchedEffect(window.isMinimized) { preview.app.window(!window.isMinimized) }
             LaunchedEffect(Unit) {
                 if (sample) connectSample(preview, node, files)
@@ -139,6 +145,12 @@ private suspend fun connectSample(preview: PreviewHost, node: File, files: File)
 }
 
 private const val TITLE = "AI Hub Preview"
+
+/** The entry in the Start menu has the same one, see install.ps1. */
+private const val APP_ID = "ai.hub.preview"
+
+/** One for each size, made by the build. */
+private val icons by lazy { listOf(16, 20, 24, 32, 40, 48, 64, 256).map { size -> ImageIO.read(checkNotNull(Places::class.java.getResource("/icon-$size.png"))) } }
 
 /** In percent, beside the texts of the core, which does not get it. */
 private const val TEXT_SIZE = "host:textSize"

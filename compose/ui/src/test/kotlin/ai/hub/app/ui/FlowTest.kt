@@ -119,7 +119,12 @@ class FlowTest {
         onNodeWithText("State").assertDoesNotExist()
 
         // The name says what is on, also to a screen reader.
-        onNodeWithContentDescription("Filter: Agent working").assertExists()
+        onNodeWithContentDescription("Filter: Agent working").assert(hasText("Agent working"))
+        // Two do not fit beside the other chip.
+        val state = list.getValue("part").jsonObject.getValue("choices").jsonObject.getValue("state").jsonArray.map { it.jsonObject }.first { it.word("count") != "0" }
+        hearFilter("agent", state.word("code"))
+        onNodeWithContentDescription("Filter: Agent working, ${state.word("label")}").assert(hasText("Filter (2)"))
+        hearFilter("agent", null)
         onNodeWithContentDescription("Clear the filter").performClick()
         waitForIdle()
         assertEquals(listOf(null, null), asked())

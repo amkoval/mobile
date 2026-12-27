@@ -200,6 +200,12 @@ class AppHost(
         Configured.DONE
     }
 
+    /** What another device needs to reach the paired computer, for the window of the host only. Null without one. */
+    suspend fun access(): PhoneLink.Computer? = done { access?.let { PhoneLink.Computer(it.link, it.password) } }
+
+    /** Whether [link] leads to the computer that is paired already. Null without one. */
+    suspend fun pairedWith(link: String): Boolean? = done { access?.let { Target.parse(it.link)?.computer == Target.parse(link)?.computer } }
+
     /** Removes the computer and everything saved of its sessions. The rest of the app stays. */
     suspend fun forget() = done {
         vault.write(null)

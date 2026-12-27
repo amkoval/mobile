@@ -153,6 +153,9 @@ class PreviewTest {
             onAllNodes(isRoot()).onFirst().performMouseInput { click(Offset(1f, 1f)) }
             app.gone("Who has to act")
             app.picture("$form-dashboard-dark-filter")
+            app.dark = false
+            app.picture("$form-dashboard-filter")
+            app.dark = true
             app.scale = 2f
             app.picture("$form-dashboard-dark-large-filter")
             onNodeWithContentDescription("Clear the filter").performClick()
