@@ -43,6 +43,17 @@ cd android
 - The 20-character number under **Key for commands** is compared once when the admin service is installed on the home computer.
 - **Hands-free mode** reads notices and requests aloud and hears "yes", "no" and "later", with speech recognition on the phone only. It asks at most 5 times in 10 minutes and never during a call. A yes counts only for what the hub marks as small; the rest waits for **I'm parked**. **Try the voice** asks a question that does nothing; what was said and heard is under Logs.
 
+### System: stop running apps
+
+**System** shows what runs on the phone and stops it, except what the phone needs and what you keep.
+
+- **Stop N apps** stops exactly the apps on the shown list. The first time, and whenever messengers are among them, it asks. AI Hub's own listening and hands-free mode are one entry of the list.
+- **Keep** (or **Choose apps to keep**) is your list of apps that are never stopped. Home screen, calls, messages, keyboard, alarm clock and the like are always kept; the screen names them.
+- **Last cleanup** says what stopped, what was kept and why, and what could not be controlled, such as an app that came back.
+- **AI apps, never in the background** switches on Android's "Battery usage: Restricted" for ChatGPT, Gemini, Claude and others. Android then ends their work about a minute after you leave them, also a voice chat you started yourself, and also after a restart. It does not hold the phone's assistant: **Change the phone's assistant** opens the setting for that.
+- It needs **AI Hub Test Host** with wireless debugging and its switch **Let AI Hub stop other apps** ([how and limits](https://github.com/amkoval/akm/blob/main/src/ai-hub/docs/test-host.md#phone-cleanup)). Without it, the screen opens each app's page so that you can stop it by hand.
+- A stopped app shows no messages, reminders or alarms until you open it again. Android does not say who started an app, so AI Hub cannot block only the starts you did not make.
+
 ### Updates
 
 With **Update by itself** (Configuration, off at first) the app installs new builds over Wi-Fi. It reads `ai-hub-phone.apk.json` from the release, checks the SHA-256, and Android accepts only the same signing key.

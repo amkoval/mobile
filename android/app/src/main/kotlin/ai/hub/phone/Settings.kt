@@ -1,6 +1,7 @@
 package ai.hub.phone
 
 import android.content.Context
+import ai.hub.phone.core.CleanupReport
 import ai.hub.phone.core.HandBack
 import ai.hub.phone.core.Pairing
 import ai.hub.phone.core.Playlist
@@ -68,6 +69,21 @@ class Settings(context: Context) {
     var alarmVolume: Int
         get() = prefs.getInt("alarm_volume", -1)
         set(value) = prefs.edit().putInt("alarm_volume", value).apply()
+
+    /** Apps a phone cleanup leaves running, by package. */
+    var keptApps: Set<String>
+        get() = prefs.getStringSet("kept_apps", null).orEmpty().toSet()
+        set(value) = prefs.edit().putStringSet("kept_apps", value).apply()
+
+    /** The user has seen what a phone cleanup does. */
+    var cleanupExplained: Boolean
+        get() = prefs.getBoolean("cleanup_explained", false)
+        set(value) = prefs.edit().putBoolean("cleanup_explained", value).apply()
+
+    /** What the last phone cleanup did. */
+    var lastCleanup: CleanupReport?
+        get() = prefs.getString("last_cleanup", null)?.let(CleanupReport::parse)
+        set(value) = prefs.edit().putString("last_cleanup", value?.toJson()).apply()
 
     /** Install new versions of the app without being asked. */
     var selfUpdate: Boolean

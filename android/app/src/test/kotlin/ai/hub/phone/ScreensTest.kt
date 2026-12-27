@@ -471,12 +471,12 @@ class ScreensTest {
         val main = home.all().filterIsInstance<ListenButton>().single()
         assertEquals("Start listening", main.contentDescription)
         val others = home.all().filter { it.isClickable && it !is ListenButton }
-        assertEquals(6, others.size)
+        assertEquals(7, others.size)
         assertTrue(others.all { it.width * it.height < main.width * main.height })
         val row = others.filter { (it as? TextView)?.text in listOf("My playlists", "Phone status") }
         assertEquals(2, row.size)
         assertTrue(row.sumOf { it.width } > home.window.decorView.width * 0.8)
-        assertTrue(home.texts().containsAll(listOf("Permissions", "Configuration", "Logs")))
+        assertTrue(home.texts().containsAll(listOf("Permissions", "Configuration", "Logs", "System")))
         assertFalse(home.texts().any { it == "Microphone" || it == "Hub URL" || it == "Share" })
     }
 
@@ -499,6 +499,104 @@ class ScreensTest {
     @Config(qualifiers = "w320dp-h568dp-xhdpi")
     fun homeOnASmallPhone() {
         screen(MainActivity::class.java, "home-small")
+    }
+
+    private fun phoneApp(name: String, label: String, activity: String, more: String = "") = """{"package":"$name","label":"$label","activity":"$activity"$more}"""
+
+    /** Stands in for AI Hub Test Host; [asked] records what was asked of it. */
+    private fun withTestHost(asked: MutableList<String>, vararg apps: String, stopped: String = "[]", test: () -> Unit) {
+        val real = PhoneControl.ask
+        PhoneControl.ask = { _, method, arg, packages ->
+            if (method != "state") asked += listOfNotNull(method, arg, packages.joinToString().ifEmpty { null }).joinToString(" ")
+            if (method == "stop") """{"results":$stopped}""" else """{"apps":[${apps.joinToString()}]}"""
+        }
+        try {
+            test()
+        } finally {
+            PhoneControl.ask = real
+        }
+    }
+
+    private val chatGpt = phoneApp("com.openai.chatgpt", "ChatGPT", "service")
+    private val google = phoneApp("com.google.android.googlequicksearchbox", "Google", "active", ""","assistant":true,"restricted":true""")
+    private val music = phoneApp("com.example.music", "Music", "service")
+    private val keyboard = phoneApp("com.example.keys", "Gboard", "active", ""","needed":"Keyboard"""")
+    private val whatsApp = phoneApp("com.whatsapp", "WhatsApp", "active")
+
+    private fun answerDialog(button: Int) {
+        ShadowAlertDialog.getLatestAlertDialog().getButton(button).performClick()
+        shadowOf(Looper.getMainLooper()).idle()
+    }
+
+    @Test
+    fun systemStopsAllButWhatIsKeptAndSaysWhatHappened() {
+        val asked = mutableListOf<String>()
+        Settings(app).keptApps = setOf("com.example.music")
+        val stopped = """[{"package":"com.openai.chatgpt","result":"stopped"},{"package":"com.google.android.googlequicksearchbox","result":"restarted","why":"Android started it again."}]"""
+        withTestHost(asked, chatGpt, google, music, keyboard, stopped = stopped) {
+            val screen = screen(SystemActivity::class.java, "system-loading")
+            screen.until("2 apps to stop")
+            checkLabels(screen)
+            picture(screen, "system")
+            screen.tap("Stop 2 apps")
+            assertTrue("nothing is stopped before the user confirms", asked.isEmpty())
+            answerDialog(AlertDialog.BUTTON_POSITIVE)
+            screen.until("Stopped 1 app. 1 app could not be kept stopped")
+            assertEquals(listOf("stop com.openai.chatgpt, com.google.android.googlequicksearchbox"), asked)
+            assertTrue(screen.texts().containsAll(listOf("Could not be controlled: 1", "Google: Android started it again.", "Stopped: 1", "Kept: 2", "Music: On your list\nGboard: Keyboard")))
+            picture(screen, "system-done")
+        }
+    }
+
+    @Test
+    fun systemKeepsMessengersWhenAskedTo() {
+        val asked = mutableListOf<String>()
+        Settings(app).cleanupExplained = true
+        withTestHost(asked, chatGpt, whatsApp) {
+            val screen = screen(SystemActivity::class.java, "system-messenger")
+            screen.until("2 apps to stop")
+            screen.tap("Stop 2 apps")
+            answerDialog(AlertDialog.BUTTON_POSITIVE)
+            screen.until("could not be kept stopped")
+            assertEquals(listOf("stop com.openai.chatgpt"), asked)
+            assertEquals(setOf("com.whatsapp"), Settings(app).keptApps)
+        }
+    }
+
+    @Test
+    fun systemHoldsAnAiAppOutOfTheBackground() {
+        val asked = mutableListOf<String>()
+        withTestHost(asked, chatGpt, google) {
+            val screen = screen(SystemActivity::class.java, "system-ai")
+            screen.until("2 apps to stop")
+            fun change(name: String) = screen.all().first { it.contentDescription == "Never let $name run in the background" }.performClick()
+            change("ChatGPT")
+            screen.until("ChatGPT may no longer run in the background.")
+            change("Google")
+            screen.until("Google may run in the background again.")
+            assertEquals(listOf("restrict com.openai.chatgpt", "unrestrict com.google.android.googlequicksearchbox"), asked)
+            screen.tap("Change the phone's assistant")
+            assertEquals(android.provider.Settings.ACTION_VOICE_INPUT_SETTINGS, shadowOf(app).nextStartedActivity.action)
+        }
+    }
+
+    @Test
+    @Config(qualifiers = "w320dp-h568dp-xhdpi")
+    fun systemOnASmallPhone() = withTestHost(mutableListOf(), chatGpt, google, music, keyboard) {
+        val screen = screen(SystemActivity::class.java, "system-small-start")
+        screen.until("3 apps to stop")
+        checkLabels(screen)
+        picture(screen, "system-small")
+    }
+
+    @Test
+    fun systemWithoutTestHostSaysWhyAndHelpsByHand() {
+        val screen = screen(SystemActivity::class.java, "system-start")
+        screen.until("AI Hub Test Host is not installed on this phone.")
+        assertTrue("STOP BY HAND" in screen.texts())
+        assertFalse(screen.texts().any { it.startsWith("Stop ") && it.endsWith("apps") })
+        checkLabels(screen)
+        picture(screen, "system-by-hand")
     }
 
     @Test

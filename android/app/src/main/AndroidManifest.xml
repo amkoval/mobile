@@ -23,8 +23,17 @@
     <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
     <uses-permission android:name="android.permission.UPDATE_PACKAGES_WITHOUT_USER_ACTION" />
 
-    <!-- Android's own speech, both ways. -->
+    <!-- The System screen: AI Hub Test Host stops apps for it. That app defines this, for apps with the same signature. -->
+    <uses-permission android:name="ai.hub.testhost.permission.CLEANUP" />
+
     <queries>
+        <package android:name="ai.hub.testhost" />
+        <!-- The apps the System screen lists to stop by hand. -->
+        <intent>
+            <action android:name="android.intent.action.MAIN" />
+            <category android:name="android.intent.category.LAUNCHER" />
+        </intent>
+        <!-- Android's own speech, both ways. -->
         <intent><action android:name="android.intent.action.TTS_SERVICE" /></intent>
         <intent><action android:name="android.speech.RecognitionService" /></intent>
     </queries>
@@ -52,6 +61,7 @@
         <activity android:name=".LogsActivity" android:exported="false" />
         <activity android:name=".InboxActivity" android:exported="false" android:launchMode="singleTop" android:windowSoftInputMode="adjustResize" />
         <activity android:name=".CleanupActivity" android:exported="false" />
+        <activity android:name=".SystemActivity" android:exported="false" />
         <!-- Share a playlist from YouTube or YouTube Music to save it; the screen asks before it saves. -->
         <activity
             android:name=".PlaylistsActivity"

@@ -16,7 +16,7 @@ import ai.hub.phone.core.Actions
 import kotlinx.serialization.json.JsonObject
 import kotlin.concurrent.thread
 
-/** Home: the large listening switch, the playlists, the phone check, and the ways to permissions, configuration and logs. */
+/** Home: the large listening switch, the playlists, the phone check, and the ways to permissions, configuration, logs and the phone's running apps. */
 class MainActivity : Activity() {
     private lateinit var listen: ListenButton
     private lateinit var headline: TextView
@@ -72,6 +72,7 @@ class MainActivity : Activity() {
         permissions = tile(tiles, R.drawable.ic_shield, "Permissions") { open(PermissionsActivity::class.java) }
         tile(tiles, R.drawable.ic_tune, "Configuration") { open(ConfigActivity::class.java) }
         tile(tiles, R.drawable.ic_log, "Logs") { open(LogsActivity::class.java) }
+        tile(tiles, R.drawable.ic_system, "System") { open(SystemActivity::class.java) }
         column.addView(tiles)
         show(column)
     }
@@ -94,7 +95,7 @@ class MainActivity : Activity() {
         super.onPause()
     }
 
-    /** One of the three buttons at the bottom; returns the small text under its name. */
+    /** One of the buttons at the bottom; returns the small text under its name. */
     private fun tile(row: LinearLayout, icon: Int, name: String, onClick: () -> Unit): TextView {
         val note = text("", 12f, Palette.muted).apply { gravity = Gravity.CENTER }
         val tile = LinearLayout(this).apply {

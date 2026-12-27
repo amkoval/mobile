@@ -1,0 +1,285 @@
+package ai.hub.phone
+
+import android.app.Activity
+import android.app.AlertDialog
+import android.content.ActivityNotFoundException
+import android.content.Intent
+import android.net.Uri
+import android.os.Bundle
+import android.text.format.DateUtils
+import android.view.ViewGroup.LayoutParams.MATCH_PARENT
+import android.view.ViewGroup.LayoutParams.WRAP_CONTENT
+import android.widget.LinearLayout
+import android.widget.Switch
+import android.widget.TextView
+import ai.hub.phone.core.AppActivity
+import ai.hub.phone.core.AppResult
+import ai.hub.phone.core.CleanupReport
+import ai.hub.phone.core.PhoneApp
+import ai.hub.phone.core.PhoneApps
+
+/**
+ * The phone's running apps: stops all but those the phone needs and those the user keeps, and says what stopped,
+ * stayed or could not be controlled. AI apps can also be held out of the background for good. Without AI Hub Test
+ * Host it lists the apps to stop by hand.
+ */
+class SystemActivity : Activity() {
+    private lateinit var content: LinearLayout
+    private lateinit var said: TextView
+    private var found: List<PhoneApp>? = null
+
+    /** Why the phone's apps cannot be listed or stopped from here. */
+    private var problem: String? = null
+    private var showNeeded = false
+    private val jobs = OneAtATime(this)
+    private val settings by lazy { Settings(this) }
+
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        val column = column()
+        column.addView(titleBar("System"))
+        column.gap(12)
+        said = banner(selectable = true)
+        column.addView(said, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply { bottomMargin = dp(12) })
+        content = column()
+        column.addView(content)
+        show(column)
+    }
+
+    override fun onResume() {
+        super.onResume()
+        draw()
+        load()
+    }
+
+    private fun load() {
+        jobs.start({ PhoneControl.apps(applicationContext) }, ::listed)
+    }
+
+    private fun listed(result: Result<List<PhoneApp>>) {
+        found = result.getOrNull()
+        problem = result.exceptionOrNull()?.reason()
+        draw()
+    }
+
+    private fun Throwable.reason() = message ?: javaClass.simpleName
+
+    /** Runs [what], then lists the apps again. A failure is shown, never swallowed. */
+    private fun work(note: String, what: () -> String) {
+        val started = jobs.start({
+            val text = runCatching(what).getOrElse { "Not done: ${it.reason()}" }
+            text to runCatching { PhoneControl.apps(applicationContext) }
+        }) { result ->
+            val (text, fresh) = result.getOrThrow()
+            said.say(text, toTop = true)
+            listed(fresh)
+        }
+        said.say(if (started) note else "One moment…", toTop = true)
+        if (!started) draw()
+    }
+
+    private fun keep(app: PhoneApp, on: Boolean) {
+        settings.keptApps = if (on) settings.keptApps + app.packageName else settings.keptApps - app.packageName
+        draw()
+    }
+
+    /** Asks the first time, and whenever a messenger would fall silent. */
+    private fun askThenClean(apps: PhoneApps) {
+        val wanted = apps.toStop.map { it.packageName }.toSet()
+        val messengers = apps.messengers
+        if (settings.cleanupExplained && messengers.isEmpty()) return clean(wanted)
+        fun go() {
+            settings.cleanupExplained = true
+            clean(wanted)
+        }
+        val names = messengers.joinToString(", ") { it.label }
+        val dialog = AlertDialog.Builder(this)
+            .setTitle("Stop ${count(wanted.size)}?")
+            .setMessage(
+                "A stopped app shows no messages, reminders or alarms until you open it again. Unsaved work in it can be lost." +
+                    if (messengers.isEmpty()) "" else "\n\nMessengers among them: $names.",
+            )
+            .setNegativeButton("Cancel", null)
+        if (messengers.isEmpty()) {
+            dialog.setPositiveButton("Stop") { _, _ -> go() }
+        } else {
+            dialog.setPositiveButton("Keep messengers") { _, _ ->
+                settings.keptApps += messengers.map { it.packageName }
+                go()
+            }
+            dialog.setNeutralButton("Stop them too") { _, _ -> go() }
+        }
+        dialog.show()
+    }
+
+    private fun clean(wanted: Set<String>) = work("Stopping the apps…") {
+        val report = PhoneControl.cleanUp(applicationContext, wanted)
+        val left = report.notControlled.size
+        "Stopped ${count(report.stopped.size)}." + if (left == 0) "" else " ${count(left)} could not be kept stopped, see below."
+    }
+
+    private fun count(apps: Int) = "$apps app${if (apps == 1) "" else "s"}"
+
+    private fun choose(choices: List<PhoneApp>) {
+        val chosen = settings.keptApps.toMutableSet()
+        AlertDialog.Builder(this)
+            .setTitle("Never stop these apps")
+            .setMultiChoiceItems(choices.map { it.label }.toTypedArray(), choices.map { it.packageName in chosen }.toBooleanArray()) { _, i, on ->
+                if (on) chosen += choices[i].packageName else chosen -= choices[i].packageName
+            }
+            .setPositiveButton("Save") { _, _ ->
+                settings.keptApps = chosen
+                draw()
+            }
+            .setNegativeButton("Cancel", null)
+            .show()
+    }
+
+    private fun draw() {
+        content.removeAllViews()
+        val apps = found
+        val why = problem
+        when {
+            apps != null -> controlled(PhoneApps(apps, settings.keptApps))
+            why != null -> byHand(why)
+            else -> content.addView(muted("Looking at what runs…"))
+        }
+    }
+
+    private fun muted(value: String, size: Float = 15f) = text(value, size, Palette.muted).apply { setPadding(dp(4), 0, dp(4), 0) }
+
+    private fun small(value: String) = text(value, 13f, Palette.muted)
+
+    private fun controlled(apps: PhoneApps) {
+        val card = box()
+        card.addView(text("RUNNING APPS", 12f, Palette.muted, bold = true))
+        card.addView(text(if (apps.toStop.isEmpty()) "Nothing to stop" else "${count(apps.toStop.size)} to stop", 24f, bold = true))
+        card.addView(text("${apps.kept.count { it.running }} kept by you · ${apps.needed.size} needed by the phone", 14f, Palette.muted))
+        card.gap(12)
+        card.addView(if (apps.toStop.isEmpty()) action("Look again", false) { load() } else action("Stop ${count(apps.toStop.size)}") { askThenClean(apps) })
+        content.addView(card)
+        settings.lastCleanup?.let(::report)
+        if (apps.toStop.isNotEmpty()) list("WILL BE STOPPED", apps.toStop) { row(it.label, doing(it), keepSwitch(it, false)) }
+        if (apps.kept.isNotEmpty()) {
+            list("KEPT · YOUR LIST", apps.kept) { row(it.label, doing(it), keepSwitch(it, true)) }
+        } else {
+            content.addView(section("KEPT · YOUR LIST"))
+            content.addView(muted("No apps yet. Turn on Keep for an app you want to leave running."))
+        }
+        content.gap(12)
+        content.addView(action("Choose apps to keep", false) { choose(apps.choices) })
+        if (apps.ai.isNotEmpty()) {
+            list("AI APPS · NEVER IN THE BACKGROUND", apps.ai) { row(it.label, doing(it), restrictSwitch(it)) }
+            content.gap(8)
+            content.addView(muted("Switched on, Android ends the app's work soon after you leave it, also after a restart of the phone. This includes a voice chat you started yourself.", 13f))
+            apps.ai.firstOrNull { it.assistant }?.let { assistant ->
+                content.gap(8)
+                content.addView(muted("${assistant.label} is the phone's assistant. Android keeps the assistant running, also with this switch on. To end that, choose None or another assistant.", 13f))
+                content.gap(12)
+                content.addView(action("Change the phone's assistant", false) { openAssistantSettings() })
+            }
+        }
+        if (apps.needed.isNotEmpty()) {
+            if (showNeeded) {
+                list("NEEDED BY THE PHONE · NEVER STOPPED", apps.needed) { row(it.label, small(it.needed.orEmpty()), null) }
+            } else {
+                content.addView(section("NEEDED BY THE PHONE · NEVER STOPPED"))
+                content.addView(action("Show ${count(apps.needed.size)}", false) {
+                    showNeeded = true
+                    draw()
+                })
+            }
+        }
+        limits("A cleanup stops what runs now. Another app or Android itself can start an app again; the phone's assistant comes back.")
+    }
+
+    private fun openAssistantSettings() = try {
+        startActivity(Intent(android.provider.Settings.ACTION_VOICE_INPUT_SETTINGS))
+    } catch (e: ActivityNotFoundException) {
+        startActivity(Intent(android.provider.Settings.ACTION_MANAGE_DEFAULT_APPS_SETTINGS))
+    }
+
+    private fun list(title: String, apps: List<PhoneApp>, line: (PhoneApp) -> LinearLayout) {
+        content.addView(section(title))
+        content.addView(card().apply { apps.forEach { addView(line(it)) } })
+    }
+
+    private fun limits(first: String) {
+        content.addView(section("WHAT ANDROID DOES NOT ALLOW"))
+        content.addView(muted("$first\n\nAndroid does not say whether you or something else started an app, so AI Hub cannot block only the starts you did not make.", 13f))
+    }
+
+    private fun doing(app: PhoneApp) = small(listOfNotNull(app.activity.words, "the phone's assistant".takeIf { app.assistant }).joinToString(" · "))
+
+    private fun switch(on: Boolean, description: String, change: (Boolean) -> Unit) = Switch(this).apply {
+        isChecked = on
+        contentDescription = description
+        setOnCheckedChangeListener { _, checked -> change(checked) }
+    }
+
+    private fun keepSwitch(app: PhoneApp, on: Boolean) = switch(on, "Keep ${app.label} running") { keep(app, it) }.apply {
+        text = "Keep"
+        textSize = 14f
+        setTextColor(Palette.muted)
+        switchPadding = dp(8)
+    }
+
+    private fun restrictSwitch(app: PhoneApp) = switch(app.restricted, "Never let ${app.label} run in the background") { on ->
+        work("Changing ${app.label}…") {
+            PhoneControl.restrict(applicationContext, app.packageName, on)
+            if (on) "${app.label} may no longer run in the background." else "${app.label} may run in the background again."
+        }
+    }.apply { isEnabled = app.needed == null || app.restricted }
+
+    private fun report(report: CleanupReport) {
+        val time = DateUtils.formatDateTime(this, report.at, DateUtils.FORMAT_SHOW_DATE or DateUtils.FORMAT_SHOW_TIME or DateUtils.FORMAT_ABBREV_MONTH)
+        content.addView(section("LAST CLEANUP · $time"))
+        val card = box()
+        fun group(title: String, color: Int, results: List<AppResult>, text: String) {
+            if (results.isEmpty()) return
+            if (card.childCount > 0) card.gap(10)
+            card.addView(text("$title: ${results.size}", 14f, color, bold = true))
+            card.addView(small(text))
+        }
+        fun reasons(results: List<AppResult>) = results.joinToString("\n") { listOfNotNull(it.label, it.why).joinToString(": ") }
+        group("Could not be controlled", Palette.amber, report.notControlled, reasons(report.notControlled))
+        group("Stopped", Palette.green, report.stopped, report.stopped.joinToString { it.label })
+        group("Kept", Palette.text, report.kept, reasons(report.kept))
+        if (card.childCount == 0) card.addView(small("Nothing ran that could be stopped."))
+        content.addView(card)
+    }
+
+    private fun byHand(why: String) {
+        val card = box()
+        card.addView(text("Apps cannot be stopped from here now", 18f, bold = true))
+        card.gap(6)
+        card.addView(warning(why))
+        card.gap(6)
+        card.addView(text("Android lets no ordinary app stop others. AI Hub Test Host can do it with wireless debugging, once you allow it there.", 14f, Palette.muted))
+        card.gap(12)
+        packageManager.getLaunchIntentForPackage(PhoneControl.TEST_HOST)?.let { testHost ->
+            card.addView(action("Open AI Hub Test Host") { startActivity(testHost) })
+            card.gap(10)
+        }
+        card.addView(action("Try again", false) { load() })
+        content.addView(card)
+
+        content.addView(section("STOP BY HAND"))
+        content.addView(muted("Open an app here and tap \"Force stop\". To keep it out of the background, open its battery usage there and choose \"Restricted\"."))
+        val apps = PhoneControl.byHand(this)
+        if (apps.isNotEmpty()) {
+            content.gap(12)
+            content.addView(card().apply { apps.forEach { addView(infoRow(it)) } })
+        }
+        if (MediaListener.lasting() == null) {
+            content.gap(12)
+            content.addView(muted("With notification access (under Permissions) this list also names other apps that work in the background."))
+        }
+        limits("Without AI Hub Test Host, AI Hub cannot see all running apps.")
+    }
+
+    private fun infoRow(app: PhoneApp) =
+        row(app.label, small(if (app.activity == AppActivity.SERVICE) "Has a lasting notification" else "AI app"), text("Open", 14f, Palette.accent, bold = true)) {
+            startActivity(Intent(android.provider.Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.fromParts("package", app.packageName, null)))
+        }
+}
