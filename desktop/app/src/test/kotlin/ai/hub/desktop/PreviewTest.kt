@@ -1,0 +1,166 @@
+package ai.hub.desktop
+
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.test.click
+import androidx.compose.ui.test.ExperimentalTestApi
+import androidx.compose.ui.test.hasClickAction
+import androidx.compose.ui.test.hasContentDescription
+import androidx.compose.ui.test.hasSetTextAction
+import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.isRoot
+import androidx.compose.ui.test.onAllNodesWithText
+import androidx.compose.ui.test.onFirst
+import androidx.compose.ui.test.onLast
+import androidx.compose.ui.test.onNodeWithContentDescription
+import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performMouseInput
+import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.performTextInput
+import androidx.compose.ui.test.performTextReplacement
+import kotlin.test.assertEquals
+import kotlin.test.Test
+import kotlinx.serialization.json.JsonPrimitive
+
+/** What the requester does, on the whole app. The pictures it makes are to be looked at. */
+@OptIn(ExperimentalTestApi::class)
+class PreviewTest {
+    @Test
+    fun allowsARequestOnlyInTheWindowOfTheHost() = Preview.run(412, 860) { app ->
+        app.has("Papers and taxes")
+        onAllNodesWithText("Papers and taxes").onFirst().performClick()
+        app.has("Open the session")
+        // This one waits at the hub, where the preview cannot answer.
+        onNodeWithText("Review").performClick()
+        app.has("Answer this in the AI Hub app.")
+        app.picture("narrow-elsewhere")
+        onNodeWithText("Open the session").performClick()
+        app.has("I have to read the letter")
+        app.has("Asks for permission")
+        onNodeWithText("Review").performClick()
+        app.has("Allow this?")
+        app.has("Reason for a refusal")
+        app.picture("narrow-allow")
+        onNodeWithText("Allow").performClick()
+        app.gone("Allow this?")
+        app.gone("Asks for permission")
+        // One Back leads to the objective, not to the list of the sessions.
+        onNodeWithContentDescription("Back").performClick()
+        app.has("Next step")
+    }
+
+    @Test
+    fun answersWritesAndStops() = Preview.run { app ->
+        app.has("Trip to Lviv")
+        runOnUiThread { app.host.state.go("sessions/s2") }
+        app.has("Night train")
+        onNodeWithText("Night train").performClick()
+        onNodeWithText("Reply").performClick()
+        app.gone("Night train")
+
+        onNode(hasText("Message") and hasSetTextAction()).performTextInput("Not on a Sunday")
+        waitForIdle()
+        runOnUiThread { app.host.state.go("sessions/s1") }
+        app.has("Nothing was said here yet.")
+        app.gone("Not on a Sunday")
+        // The list knows of it, and it is there again in the session.
+        fun drafts() = app.host.state.sessions!!.view.rows.filter { it.draft }.map { it.id }
+        app.until("the draft is kept") { drafts() == listOf("s2") }
+        runOnUiThread { app.host.state.go("sessions/s2") }
+        app.has("Not on a Sunday")
+        onNodeWithContentDescription("Send now").performClick()
+        app.until("the message is taken") { onAllNodes(hasText("Not on a Sunday") and hasSetTextAction()).fetchSemanticsNodes().isEmpty() }
+        app.until("the draft is gone") { drafts().isEmpty() }
+        app.until("the message is sent") { app.host.state.outbox.isEmpty() }
+
+        onNodeWithText("Stop").performClick()
+        waitForIdle()
+        assertEquals(null, app.host.state.notice)
+    }
+
+    @Test
+    fun opensALinkThroughTheHost() = Preview.run { app ->
+        app.has("Trip to Lviv")
+        runOnUiThread { app.host.state.act("sessions", "link") { put("url", JsonPrimitive("https://example.org/")) } }
+        app.until("the link is open") { app.opened == listOf("https://example.org/") }
+    }
+
+    @Test
+    fun connectsAndRemoves() = Preview.run(412, 860, connect = false) { app ->
+        app.has("Connections")
+        app.picture("narrow-not-connected")
+        onNodeWithText("Connections").performClick()
+        app.has("Not connected. The dashboard needs it.")
+        val links = onAllNodes(hasSetTextAction())
+        links[0].performTextInput("aihub://pair?url=https%3A%2F%2Fhub.example&key=short")
+        onAllNodesWithText("Connect")[0].performClick()
+        app.has("at least 24 characters")
+        links[2].performTextInput("https://example.org/")
+        onAllNodesWithText("Connect")[1].performScrollTo().performClick()
+        app.has("This is not a pairing link of Paseo.")
+        app.picture("narrow-connections")
+
+        links[0].performTextReplacement(app.hub)
+        onAllNodesWithText("Connect")[0].performScrollTo().performClick()
+        links[2].performTextReplacement(app.offer)
+        onAllNodesWithText("Connect")[1].performScrollTo().performClick()
+        app.has("A computer is paired.")
+        app.has("Version of the test")
+        onNodeWithText("Licences").performScrollTo().performClick()
+        app.has("org.jetbrains.skiko")
+        app.picture("narrow-licences")
+        onAllNodesWithText("Close").onLast().performClick()
+        app.has("Reads the objectives from http://127.0.0.1")
+        onNodeWithText("Close").performScrollTo().performClick()
+        app.has("Trip to Lviv")
+        onAllNodesWithText("Sessions").onFirst().performClick()
+        app.has("Phone app: larger text")
+
+        onNodeWithText("Connections").performClick()
+        onAllNodesWithText("Remove")[1].performScrollTo().performClick()
+        app.has("Not connected. The sessions need it.")
+        onNodeWithText("Close").performScrollTo().performClick()
+        app.gone("Phone app: larger text")
+    }
+
+    @Test
+    fun looksRight() {
+        for ((form, size) in mapOf("narrow" to (412 to 860), "wide" to (1200 to 800))) Preview.run(size.first, size.second) { app ->
+            fun go(path: String, shows: String) {
+                runOnUiThread { app.host.state.go(path) }
+                app.has(shows)
+            }
+            app.has("Choose the train")
+            app.picture("$form-dashboard")
+            go("dashboard/trip", "Main agent")
+            app.picture("$form-objective")
+            go("sessions", "Phone app: larger text")
+            app.picture("$form-sessions")
+            go("sessions/s5", "works on both screens")
+            app.picture("$form-session")
+            go("sessions/s2", "Night train")
+            app.picture("$form-question")
+            app.dark = true
+            app.picture("$form-question-dark")
+            go("dashboard", "Choose the train")
+            app.picture("$form-dashboard-dark")
+            onNodeWithContentDescription("Filter").performClick()
+            app.picture("$form-dashboard-dark-menu", whole = true)
+            onNodeWithText("Agent working (", substring = true).performClick()
+            app.has(hasContentDescription("Filter: Agent working"))
+            onNodeWithText("Active (", substring = true).performClick()
+            app.has(hasContentDescription("Filter: Agent working, Active"))
+            onAllNodes(isRoot()).onFirst().performMouseInput { click(Offset(1f, 1f)) }
+            app.gone("Who has to act")
+            app.picture("$form-dashboard-dark-filter")
+            app.scale = 2f
+            app.picture("$form-dashboard-dark-large-filter")
+            onNodeWithContentDescription("Clear the filter").performClick()
+            app.has("Choose the train")
+            app.picture("$form-dashboard-dark-large")
+            app.dark = false
+            go("sessions/s5", "works on both screens")
+            app.picture("$form-session-large")
+        }
+    }
+}

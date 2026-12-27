@@ -4,6 +4,8 @@ Contract version 1. The schema is [v1.schema.json](v1.schema.json) (JSON Schema 
 
 An interface draws what the events say and sends commands. Whatever it would otherwise have to work out belongs in the core: grouping, order, search, what can be done with a session or a message, reading Markdown, drafts, sending again.
 
+An app with more than sessions uses the [app contract](app/README.md), which contains this one.
+
 ## Channel
 
 One JSON text per message, in order, both ways.
@@ -28,7 +30,10 @@ Every command has an `id` chosen by the interface and gets exactly one `result` 
 
 ## What the host must do
 
+An app in Kotlin has this already: `Sessions` in `android/core` (package `ai.hub.phone.sessions`) does all of it for any `CoreHost`, such as the hidden web view of the phone app.
+
 - **Save:** on `save`, write the value under its key, in order and at once; on null, delete it. Give all of it back in `start`. This is what lets the core be ended at any time: a message is saved before it goes out. The values hold private text, so they belong in the private storage of the app.
+- **Send safely:** choose the `message` id of a `send` and save the message before giving it to the core. If the core ends before its `result`, give it again with the same id and `again: true`; it is then never delivered twice.
 - **Keys:** the pairing link and the password never appear in an event. The host keeps them in the key store of the system and passes them to `connect`.
 - **Restart:** when the web view or the process ends, start it again and repeat steps 1 to 5.
 - **Not in the contract:** notifications, microphone and speech, the key store, and AI Hub's signed approvals. They stay with the host. For reading aloud, `speech` gives the text.

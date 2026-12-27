@@ -7,8 +7,10 @@ buildscript {
     }
     dependencies {
         classpath("org.jetbrains.kotlin:kotlin-gradle-plugin:2.5.0")
-        if (rootProject.findProject(":app") != null || gradle.startParameter.taskNames.any { it.startsWith(":app") }) {
+        classpath("org.jetbrains.kotlin:kotlin-serialization:2.5.0")
+        if (rootProject.findProject(":app") != null || gradle.startParameter.taskNames.any { it.startsWith(":app") || it.startsWith(":preview") }) {
             classpath("com.android.tools.build:gradle:9.5.0")
+            classpath("org.jetbrains.kotlin:compose-compiler-gradle-plugin:2.5.0")
         }
     }
 }

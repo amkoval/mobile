@@ -8,7 +8,7 @@ import * as z from "zod";
 export const CONTRACT = 1;
 
 const time = z.string().describe("ISO 8601, UTC");
-const named = <T extends z.ZodType>(id: string, schema: T, description?: string): T =>
+export const named = <T extends z.ZodType>(id: string, schema: T, description?: string): T =>
   schema.meta({ id, ...(description ? { description } : {}) }) as T;
 
 export const ProblemCode = named(
@@ -314,6 +314,8 @@ export const Command = named(
       text: z.string(),
       mode: SendMode.optional().describe("Default: now."),
       images: z.array(Image).optional(),
+      message: z.uuid().optional().describe("Its id, a random UUID. With it, a host can give the same `send` again after the core ended without a result."),
+      again: z.boolean().optional().describe("This `send` was given before, to a core that ended without a result. The message is not delivered twice."),
     }),
     command("release", "Sends a held message now. When a request is open, Paseo drops that request.", { message }),
     command("resend", "Sends a failed or unknown message again.", { message }),

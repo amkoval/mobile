@@ -67,6 +67,9 @@ class HubClient(private val pairing: Pairing, private val timeoutMs: Int = 10_00
     /** What waits for the user and what runs, as the hub's JSON (see [Inbox.parse]). */
     fun inbox(): String = request("GET", "/phone/inbox", null).second
 
+    /** All objectives with their state and what waits, as the hub's JSON. */
+    fun objectives(): String = request("GET", "/phone/objectives", null).second
+
     /** What the hub knows of this phone's signing key: the code that the user approves in a chat, and whether they did. */
     data class Enrolled(val code: String, val approved: Boolean)
 

@@ -1,0 +1,4 @@
+<!-- Another colour than today's app, so the two are not mixed up. -->
+<shape xmlns:android="http://schemas.android.com/apk/res/android" android:shape="rectangle">
+    <solid android:color="#1F5EA8" />
+</shape>

@@ -64,6 +64,16 @@ export class SessionCore {
     }
   }
 
+  /** A session of the last list, also one that the view leaves out. */
+  session(id: string): Session | undefined {
+    return this.sessions.get(id);
+  }
+
+  /** The session of the AI Hub coordinator, the one used last when there are several. */
+  coordinator(): string | undefined {
+    return [...this.sessions.values()].filter((s) => s.coordinator).sort((a, b) => b.activeAt.localeCompare(a.activeAt))[0]?.id;
+  }
+
   private async run(command: Command): Promise<Done | void> {
     if (command.do === "start") return this.start(command);
     if (!this.started) throw new Problem("bad_command", "The first command is `start`.");
@@ -107,11 +117,7 @@ export class SessionCore {
         return this.draft(command.session, command.text);
       case "send":
         if (!command.text.trim() && !command.images?.length) throw new Problem("bad_command", "The message is empty.");
-        if (this.drafts.has(command.session)) {
-          this.draft(command.session, "");
-          this.emit({ type: "draft", session: command.session, text: "" });
-        }
-        return { message: this.outbox.add(command.session, command.text, command.mode ?? "now", command.images ?? []) };
+        return this.send(command);
       case "release":
       case "resend":
       case "discard":
@@ -261,6 +267,16 @@ export class SessionCore {
     else this.drafts.delete(session);
     this.save(DRAFT + session, text || null);
     if (had !== this.drafts.has(session)) this.publishListSoon();
+  }
+
+  /** The message is saved before its draft goes, so the end of the app between the two loses nothing. */
+  private send({ session, text, mode = "now", images = [], message = crypto.randomUUID(), again = false }: Do<"send">): Done {
+    this.outbox.add(message, session, text, mode, images, again);
+    if (this.drafts.has(session)) {
+      this.draft(session, "");
+      this.emit({ type: "draft", session, text: "" });
+    }
+    return { message };
   }
 
   private async answer(command: Do<"answer">): Promise<void> {

@@ -70,6 +70,24 @@ it("works as a program, and ends with its input", async () => {
   }
 });
 
+it("contains the app core as a program, which opens the first module", async () => {
+  const child = spawn(process.execPath, [join(dist, "app-core.cjs")], { stdio: ["pipe", "pipe", "inherit"] });
+  try {
+    const lines = createInterface({ input: child.stdout })[Symbol.asyncIterator]();
+    const next = async () => JSON.parse((await lines.next()).value!);
+    const say = (message: object) => child.stdin.write(`${JSON.stringify(message)}\n`);
+    expect(await next()).toMatchObject({ type: "ready", contract: 1, sessions: CONTRACT });
+    say({ id: "1", do: "start", contract: 1, platform: "windows" });
+    expect(await next()).toEqual({ type: "result", id: "1", ok: true });
+    say({ do: "interface", message: { id: "2", do: "attach", contract: 1 } });
+    expect(await next()).toMatchObject({ type: "interface", message: { type: "shell", module: "dashboard" } });
+    child.stdin.end();
+    expect(await ended(child)).toBe(0);
+  } finally {
+    child.kill();
+  }
+});
+
 it.skipIf(!chrome && !process.env.CI)("works in a page, within the page's own limits", async () => {
   const server = createServer((request, response) => {
     const name = request.url?.slice(1) ?? "";

@@ -1,0 +1,111 @@
+package ai.hub.desktop
+
+import ai.hub.app.host.Build
+import ai.hub.app.host.PreviewHost
+import ai.hub.app.host.PreviewWindow
+import ai.hub.phone.app.Platform
+import ai.hub.phone.sessions.ClientType
+import ai.hub.phone.sessions.Configured
+import ai.hub.phone.sessions.FileSaved
+import ai.hub.phone.sessions.Phase
+import ai.hub.phone.sessions.Vault
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.graphics.toAwtImage
+import androidx.compose.ui.test.DesktopComposeUiTest
+import androidx.compose.ui.test.ExperimentalTestApi
+import androidx.compose.ui.test.SemanticsMatcher
+import androidx.compose.ui.test.captureToImage
+import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.onRoot
+import androidx.compose.ui.test.onAllNodesWithText
+import androidx.compose.ui.test.isRoot
+import androidx.compose.ui.test.runDesktopComposeUiTest
+import java.io.File
+import java.nio.file.Files
+import java.util.concurrent.Executors
+import javax.imageio.ImageIO
+import kotlin.test.assertEquals
+import kotlin.test.assertNull
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.asCoroutineDispatcher
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.runBlocking
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.jsonObject
+import kotlinx.serialization.json.jsonPrimitive
+
+/** The whole preview without its window: the screens, the host, the real core in Node, and the invented computer and hub. */
+@OptIn(ExperimentalTestApi::class)
+class Preview private constructor(private val test: DesktopComposeUiTest, private val folder: File) {
+    var dark by mutableStateOf(false)
+    var scale by mutableStateOf(1f)
+    val opened = mutableListOf<String>()
+
+    private val worker = Executors.newSingleThreadExecutor()
+    private val node = checkNotNull(installedNode()) { "This test needs Node 22 or later." }
+    private val computer = ProcessBuilder(node.path, "--disable-warning=ExperimentalWarning", File("../sample/computer.ts").canonicalPath).redirectError(ProcessBuilder.Redirect.INHERIT).start()
+    private val told = Json.parseToJsonElement(computer.inputStream.bufferedReader().readLine()).jsonObject
+    val offer = told.getValue("offer").jsonPrimitive.content
+    val hub = told.getValue("hub").jsonPrimitive.content
+    val host = PreviewHost(
+        NodeHost(node, File("../../session-core/dist/app-core.cjs")), Memory(), Memory(), FileSaved(folder), Platform.WINDOWS, ClientType.BROWSER, CoroutineScope(worker.asCoroutineDispatcher()),
+        Build("of the test", newest = null) { File("build/licences/LIBRARIES.txt").readText() + "\n" + File("../../session-core/dist/NOTICES.txt").readText() },
+    ) { opened += it; true }
+
+    fun connect() = runBlocking {
+        host.app.phase.first { it != Phase.Loading }
+        assertNull(host.hub.save(hub, ""))
+        assertEquals(Configured.DONE, host.app.configure(offer, null))
+    }
+
+    private fun show() = test.setContent {
+        LaunchedEffect(Unit) { host.app.window(true) }
+        PreviewWindow(host, dark, scale)
+    }
+
+    fun has(text: String) = until(text) { test.onAllNodesWithText(text, substring = true).fetchSemanticsNodes().isNotEmpty() }
+    fun gone(text: String) = until("no $text") { test.onAllNodesWithText(text, substring = true).fetchSemanticsNodes().isEmpty() }
+    fun has(what: SemanticsMatcher) = until(what.description) { test.onAllNodes(what).fetchSemanticsNodes().isNotEmpty() }
+
+    fun until(what: String, holds: () -> Boolean) = try {
+        test.waitUntil(what, 20_000, holds)
+    } catch (error: Throwable) {
+        picture("failed")
+        throw error
+    }
+
+    /** Beside the test results, to look at. The last root is the window in front; [whole] draws all of them. */
+    fun picture(name: String, whole: Boolean = false) {
+        test.waitForIdle()
+        val folder = File(System.getProperty("pictures")).apply { mkdirs() }
+        if (whole) return ImageIO.write(test.captureToImage().toAwtImage(), "png", File(folder, "$name.png")).let {}
+        val roots = test.onAllNodes(isRoot())
+        ImageIO.write(roots[roots.fetchSemanticsNodes().lastIndex].captureToImage().toAwtImage(), "png", File(folder, "$name.png"))
+    }
+
+    private class Memory : Vault {
+        private var secret: String? = null
+        override fun read() = secret
+        override fun write(secret: String?) { this.secret = secret }
+    }
+
+    companion object {
+        fun run(width: Int = 1200, height: Int = 800, connect: Boolean = true, block: DesktopComposeUiTest.(Preview) -> Unit) = runDesktopComposeUiTest(width, height) {
+            val folder = Files.createTempDirectory("preview").toFile()
+            val preview = Preview(this, folder)
+            try {
+                if (connect) preview.connect()
+                preview.show()
+                block(preview)
+            } finally {
+                runBlocking { preview.host.app.end() }
+                preview.computer.destroy()
+                preview.worker.shutdown()
+                folder.deleteRecursively()
+            }
+        }
+    }
+}

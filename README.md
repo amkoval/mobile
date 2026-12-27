@@ -62,15 +62,92 @@ CI (`.github/workflows/android.yml`) runs both and publishes the APK as the `and
 
 ## Session core (session-core/)
 
-Paseo sessions without an interface: connection to the computer, session list with labels and grouping, conversations, sending. One TypeScript core for the phone app and a desktop app; it uses Paseo's own client library (Apache-2.0). An interface talks to it only in JSON messages, described in [session-core/contract/README.md](session-core/contract/README.md). No app uses it yet.
+Paseo sessions without an interface: connection to the computer, session list with labels and grouping, conversations, sending. One TypeScript core for Android and Windows; it uses Paseo's own client library (Apache-2.0). An interface talks to it only in JSON messages, described in [session-core/contract/README.md](session-core/contract/README.md). AI Hub Preview below uses it; the AI Hub phone app does not contain it.
+
+**App core** (`src/app/`, used by [AI Hub Preview](#ai-hub-preview-compose-android-and-windows)): the whole app without its screens. It has modules (Dashboard and Sessions), navigation with Back, view state and actions, so that two interfaces can show the same app. Its messages, and how to add a module, are in [session-core/contract/app/README.md](session-core/contract/app/README.md). The host side is `AppHost` in `android/core` (package `ai.hub.phone.app`). Interface code belongs in the package `ai.hub.app.ui` and gets only an `AppLink`: `ArchitectureTest` in `android/core` fails when it reaches the hub client, Paseo, keys, storage or the network.
 
 ```
 cd session-core
 pnpm install
 pnpm test          # against a fake daemon; builds the bundle and runs it in Node and Chrome
-pnpm run schema    # after a change of src/contract.ts
-pnpm run bundle    # dist/: the page, the Node program, and NOTICES.txt, which an app must show
+pnpm run schema    # after a change of a contract.ts
+pnpm run bundle    # dist/: the pages, the Node programs, and NOTICES.txt, which an app must show
 ```
+
+## AI Hub Preview (compose/, Android and Windows)
+
+The new interface, beside today's app and not yet for daily use: the dashboard with its objectives, and the sessions with their list, conversations, writing, drafts and Stop. On Android it is an app of its own (`ai.hub.preview`, shown as **AI Hub Compose**), so today's app stays as it is.
+
+- `compose/ui`: the screens, the same files on both systems. They get only an `AppLink`; `ArchitectureTest` checks that.
+- `compose/host`: the window around them, with the connections and the approval of a session's request. It belongs to the host, so no screen can allow anything.
+- `android/preview` and `desktop/app`: the two apps. `android/host`: the hidden web view and the Keystore on Android.
+- **Connections** in the app also shows the version of the build and the licences: `NOTICES.txt` of the core, and a list that the build makes from the libraries it really uses (`compose/licences/`). The build fails when a library has another licence than Apache 2.0, or when Skiko, which contains Skia, changes: look at the new one and add its text.
+
+What it does not do:
+
+- It has no push, phone commands or wake word, and on Android asks only for the internet permission.
+- It is not a device of the hub. With the phone key it only reads, and it answers nothing there: a request of the hub says to answer it in the AI Hub app. A request of a session on the paired computer can be answered in the host's window.
+
+### Android (android/preview, android/host)
+
+Install `ai-hub-preview.apk` from the [ai-hub-preview-android-latest release](https://github.com/amkoval/mobile/releases/tag/ai-hub-preview-android-latest). Later builds install over it; **Get the newest build** under Connections opens the download. `.github/workflows/preview-android.yml` builds it from `main`, signed with the same test key as the AI Hub app, and only checks pull requests.
+
+- **Hidden web view:** `WebViewHost` answers only the two packaged files and refuses every other request. The page's security policy lets it connect to the relay of the paired computer only. It needs Android System WebView 111 or later.
+- **What is saved:** drafts and unsent messages are in the app's private storage, the pairing link, password and phone key encrypted with a key of the Android Keystore. All stay out of backups.
+- **In the background:** the core ends 5 minutes after the window was left, and Android may stop its connection before that. An unsent message goes out the next time the core runs.
+
+`WebViewHostTest` in `android/host` runs the real web view and Keystore against the fake daemon, on an emulator, and starts the app core there too. CI only builds it. It wipes nothing but its own test data:
+
+```sh
+(cd session-core && node test/daemon.ts)   # keep it running; it prints offer, relay and controls
+adb reverse tcp:<relay> tcp:<relay> && adb reverse tcp:<controls> tcp:<controls>
+cd android && ./gradlew :host:installDebugAndroidTest
+adb shell "am instrument -w -e offer '<offer>' -e relay <relay> -e controls <controls> ai.hub.phone.host.test/androidx.test.runner.AndroidJUnitRunner"
+```
+
+`PreviewTest` in `android/preview` runs the whole app on an emulator against the invented computer. It clears the preview's connections. CI only builds it:
+
+```sh
+cd session-core && node_modules/.bin/esbuild ../desktop/sample/computer.ts --bundle --platform=node --outfile=/tmp/computer.cjs
+node /tmp/computer.cjs                     # keep it running; it prints offer, hub and ports
+adb reverse tcp:<port> tcp:<port>          # for each of the ports
+cd android && ./gradlew :preview:installDebug :preview:installDebugAndroidTest
+adb shell pm clear ai.hub.preview          # it opens where it was left, and the test starts at the dashboard
+adb shell "am instrument -w -e offer '<offer>' -e hub '<hub>' ai.hub.preview.test/androidx.test.runner.AndroidJUnitRunner"
+```
+
+### Windows (desktop/)
+
+It runs the app core in Node beside it, through the same Kotlin host as on Android (`AppHost` in `android/core`). Ctrl with plus, minus and 0 changes the text size; Escape goes back.
+
+- `desktop/host`: starts the core and starts it again after a crash. Node belongs to a Windows job object, so it ends with the app however the app ends. The pairing link and password are in one file protected by Windows for this user (DPAPI). They reach Node only over its standard input, never on a command line or in an environment variable.
+- `desktop/app`: the window, and the folder it is started from.
+- Saved values are in `%LOCALAPPDATA%\AI Hub`. Drafts and unsent messages there are plain text, which other users of the computer cannot read but every program of this user can. DPAPI does not keep the pairing from such a program either.
+
+**Install or update** it for this user from a checkout; it needs Node 22 or later, pnpm and JDK 21, and no administrator rights:
+
+```
+powershell -ExecutionPolicy Bypass -File desktop\install.ps1
+```
+
+It goes into `%LOCALAPPDATA%\Programs\AI Hub Preview`, with an entry in the Start menu. An update keeps the pairing and the drafts, asks to close a running app, and leaves the installed version in place when the build fails. To remove it, delete that folder and the entry, and `%LOCALAPPDATA%\AI Hub` for what it saved.
+
+It is a build of its own beside `android/`, and needs Windows, JDK 21 and Node 22 or later:
+
+```
+cd session-core && pnpm install && pnpm run bundle && cd ..\android
+.\gradlew -p ..\desktop :core:test                       # the contracts, the host of the app core, the architecture
+.\gradlew -p ..\desktop :host:test                       # against the fake daemon: crash, restart, killing the app
+.\gradlew -p ..\desktop :ui:test :app:test              # the screens, and the whole app; pictures in desktop/app/build/pictures
+.\gradlew -p ..\desktop :app:dist -Pto=D:\ai-hub-sample  # the app with an invented computer
+D:\ai-hub-sample\start-sample.cmd
+```
+
+The app has no program file of its own, because Smart App Control can block an unsigned one: Microsoft's signed Java starts it. The folder cannot be moved after the build.
+
+## Messages of the hub part (hub-contract/)
+
+A design, not in use yet: what an interface sees of requests, commands and questions, and why it can never allow one itself. See [hub-contract/README.md](hub-contract/README.md).
 
 ## Termux phone server (older, tailnet)
 

@@ -1,0 +1,966 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "AI Hub: messages of the hub part",
+  "description": "Contract version 1. Command goes to the host, Event comes from it. SignedAnswer goes from the host to the hub and never to an interface. Made from contract.ts; do not edit.",
+  "$defs": {
+    "Command": {
+      "oneOf": [
+        {
+          "type": "object",
+          "properties": {
+            "id": {
+              "type": "string",
+              "description": "Chosen by the interface; the `result` carries it."
+            },
+            "do": {
+              "type": "string",
+              "const": "start"
+            },
+            "contract": {
+              "type": "integer",
+              "minimum": -9007199254740991,
+              "maximum": 9007199254740991,
+              "description": "The version the interface was written for."
+            }
+          },
+          "required": [
+            "id",
+            "do",
+            "contract"
+          ],
+          "additionalProperties": false,
+          "description": "First, once. `inbox` and `draft` follow."
+        },
+        {
+          "type": "object",
+          "properties": {
+            "id": {
+              "type": "string",
+              "description": "Chosen by the interface; the `result` carries it."
+            },
+            "do": {
+              "type": "string",
+              "const": "wake"
+            }
+          },
+          "required": [
+            "id",
+            "do"
+          ],
+          "additionalProperties": false,
+          "description": "The app came to the front: reads the inbox now and keeps it fresh."
+        },
+        {
+          "type": "object",
+          "properties": {
+            "id": {
+              "type": "string",
+              "description": "Chosen by the interface; the `result` carries it."
+            },
+            "do": {
+              "type": "string",
+              "const": "background"
+            }
+          },
+          "required": [
+            "id",
+            "do"
+          ],
+          "additionalProperties": false,
+          "description": "The app is no longer in front."
+        },
+        {
+          "type": "object",
+          "properties": {
+            "id": {
+              "type": "string",
+              "description": "Chosen by the interface; the `result` carries it."
+            },
+            "do": {
+              "type": "string",
+              "const": "review"
+            },
+            "item": {
+              "type": "string",
+              "description": "Id of an item in the last `inbox`."
+            }
+          },
+          "required": [
+            "id",
+            "do",
+            "item"
+          ],
+          "additionalProperties": false,
+          "description": "Opens the host's own approval window for this item. The result only says that it opened; how it goes comes as `approval`. There is no command that allows."
+        },
+        {
+          "type": "object",
+          "properties": {
+            "id": {
+              "type": "string",
+              "description": "Chosen by the interface; the `result` carries it."
+            },
+            "do": {
+              "type": "string",
+              "const": "deny"
+            },
+            "item": {
+              "type": "string",
+              "description": "Id of an item in the last `inbox`."
+            }
+          },
+          "required": [
+            "id",
+            "do",
+            "item"
+          ],
+          "additionalProperties": false,
+          "description": "Refuses a request or a command."
+        },
+        {
+          "type": "object",
+          "properties": {
+            "id": {
+              "type": "string",
+              "description": "Chosen by the interface; the `result` carries it."
+            },
+            "do": {
+              "type": "string",
+              "const": "reply"
+            },
+            "item": {
+              "type": "string",
+              "description": "Id of an item in the last `inbox`."
+            },
+            "text": {
+              "type": "string",
+              "minLength": 1
+            }
+          },
+          "required": [
+            "id",
+            "do",
+            "item",
+            "text"
+          ],
+          "additionalProperties": false,
+          "description": "Answers a question or a message with text. Never counts as an allow. The draft is cleared when it arrived."
+        },
+        {
+          "type": "object",
+          "properties": {
+            "id": {
+              "type": "string",
+              "description": "Chosen by the interface; the `result` carries it."
+            },
+            "do": {
+              "type": "string",
+              "const": "done"
+            },
+            "item": {
+              "type": "string",
+              "description": "Id of an item in the last `inbox`."
+            }
+          },
+          "required": [
+            "id",
+            "do",
+            "item"
+          ],
+          "additionalProperties": false,
+          "description": "Closes a message without a reply."
+        },
+        {
+          "type": "object",
+          "properties": {
+            "id": {
+              "type": "string",
+              "description": "Chosen by the interface; the `result` carries it."
+            },
+            "do": {
+              "type": "string",
+              "const": "draft"
+            },
+            "item": {
+              "type": "string",
+              "description": "Id of an item in the last `inbox`."
+            },
+            "text": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "id",
+            "do",
+            "item",
+            "text"
+          ],
+          "additionalProperties": false,
+          "description": "The reply being typed. The host keeps it; it is never sent by itself."
+        },
+        {
+          "type": "object",
+          "properties": {
+            "id": {
+              "type": "string",
+              "description": "Chosen by the interface; the `result` carries it."
+            },
+            "do": {
+              "type": "string",
+              "const": "keys"
+            }
+          },
+          "required": [
+            "id",
+            "do"
+          ],
+          "additionalProperties": false,
+          "description": "Opens the host's own window for the keys of this device: make them, see the code to approve."
+        }
+      ]
+    },
+    "Event": {
+      "anyOf": [
+        {
+          "type": "object",
+          "properties": {
+            "type": {
+              "type": "string",
+              "const": "ready"
+            },
+            "contract": {
+              "type": "integer",
+              "minimum": -9007199254740991,
+              "maximum": 9007199254740991
+            },
+            "device": {
+              "type": "string",
+              "enum": [
+                "phone",
+                "desktop"
+              ]
+            }
+          },
+          "required": [
+            "type",
+            "contract",
+            "device"
+          ],
+          "description": "The host waits for `start`."
+        },
+        {
+          "type": "object",
+          "properties": {
+            "type": {
+              "type": "string",
+              "const": "hub"
+            },
+            "state": {
+              "type": "string",
+              "enum": [
+                "not_paired",
+                "connecting",
+                "online",
+                "offline"
+              ]
+            }
+          },
+          "required": [
+            "type",
+            "state"
+          ],
+          "description": "The connection to the hub changed."
+        },
+        {
+          "type": "object",
+          "properties": {
+            "type": {
+              "type": "string",
+              "const": "inbox"
+            },
+            "inbox": {
+              "$ref": "#/$defs/Inbox"
+            },
+            "current": {
+              "type": "boolean",
+              "description": "False: kept from before; the hub has not been read since."
+            }
+          },
+          "required": [
+            "type",
+            "inbox",
+            "current"
+          ],
+          "description": "The whole inbox, on each change."
+        },
+        {
+          "type": "object",
+          "properties": {
+            "type": {
+              "type": "string",
+              "const": "approval"
+            },
+            "item": {
+              "type": "string"
+            },
+            "step": {
+              "type": "string",
+              "enum": [
+                "open",
+                "prompt",
+                "sending",
+                "allowed",
+                "denied",
+                "closed"
+              ],
+              "description": "prompt: the system asks for the fingerprint, PIN or Windows Hello. allowed: the hub accepted it; how a command ends comes in `runs`. closed: without an answer."
+            },
+            "problem": {
+              "description": "With closed: why it did not count.",
+              "$ref": "#/$defs/ProblemCode"
+            },
+            "message": {
+              "description": "In the words of the hub.",
+              "type": "string"
+            }
+          },
+          "required": [
+            "type",
+            "item",
+            "step"
+          ],
+          "description": "How the approval window goes on. The last step is allowed, denied or closed."
+        },
+        {
+          "type": "object",
+          "properties": {
+            "type": {
+              "type": "string",
+              "const": "draft"
+            },
+            "item": {
+              "type": "string"
+            },
+            "text": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "type",
+            "item",
+            "text"
+          ],
+          "description": "The text to put into the reply field: after `start` for each kept one, and empty after `reply`."
+        },
+        {
+          "type": "object",
+          "properties": {
+            "type": {
+              "type": "string",
+              "const": "result"
+            },
+            "id": {
+              "type": "string"
+            },
+            "ok": {
+              "type": "boolean",
+              "const": true
+            }
+          },
+          "required": [
+            "type",
+            "id",
+            "ok"
+          ],
+          "description": "A command was done. For deny, reply and done: the hub accepted it."
+        },
+        {
+          "type": "object",
+          "properties": {
+            "type": {
+              "type": "string",
+              "const": "result"
+            },
+            "id": {
+              "type": "string"
+            },
+            "ok": {
+              "type": "boolean",
+              "const": false
+            },
+            "problem": {
+              "$ref": "#/$defs/ProblemCode"
+            },
+            "message": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "type",
+            "id",
+            "ok",
+            "problem"
+          ],
+          "description": "A command failed. `message` is an addition in the words of the hub, not the text to show."
+        }
+      ]
+    },
+    "Inbox": {
+      "type": "object",
+      "properties": {
+        "at": {
+          "type": "string",
+          "description": "When the hub wrote it."
+        },
+        "items": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/Item"
+          },
+          "description": "In the order to show."
+        },
+        "runs": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/Run"
+          },
+          "description": "The last ones, newest first."
+        },
+        "running": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "id": {
+                "type": "string"
+              },
+              "title": {
+                "type": "string"
+              },
+              "state": {
+                "type": "string"
+              },
+              "progress": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "id",
+              "title",
+              "state"
+            ]
+          },
+          "description": "Tasks at work or queued."
+        },
+        "homeOnline": {
+          "type": "boolean",
+          "description": "False: the home computer does not answer, so an answer has no effect for now."
+        },
+        "automationsStopped": {
+          "type": "boolean"
+        },
+        "handsFreeUntil": {
+          "description": "Hands-free mode is on. It is switched in the host's own window.",
+          "type": "string"
+        },
+        "keys": {
+          "type": "object",
+          "properties": {
+            "answers": {
+              "$ref": "#/$defs/KeyState"
+            },
+            "allows": {
+              "$ref": "#/$defs/KeyState"
+            }
+          },
+          "required": [
+            "answers",
+            "allows"
+          ],
+          "description": "answers: signs deny, replies and done. allows: signs an allow and works only with the system's prompt. Their codes appear in the host's window only."
+        }
+      },
+      "required": [
+        "at",
+        "items",
+        "runs",
+        "running",
+        "homeOnline",
+        "automationsStopped",
+        "keys"
+      ]
+    },
+    "Item": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "description": "Made by the host, meaningless to the interface. An item that changed has another id."
+        },
+        "kind": {
+          "type": "string",
+          "enum": [
+            "request",
+            "command",
+            "question",
+            "message"
+          ],
+          "description": "request: an agent asks for permission. command: something that runs on the home computer after approval on the phone. message: kept by a session until the requester reacts."
+        },
+        "title": {
+          "type": "string"
+        },
+        "text": {
+          "type": "string",
+          "description": "The whole text. Show all of it; a command in a fixed-width font."
+        },
+        "risk": {
+          "description": "For request and command. What the hub does not name low or medium is high.",
+          "type": "string",
+          "enum": [
+            "low",
+            "medium",
+            "high"
+          ]
+        },
+        "expiresAt": {
+          "description": "Without an answer by then it counts as a no.",
+          "type": "string"
+        },
+        "can": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "enum": [
+              "review",
+              "deny",
+              "reply",
+              "done"
+            ]
+          },
+          "description": "The commands that apply to it now."
+        },
+        "allow": {
+          "description": "For request and command.",
+          "$ref": "#/$defs/Allow"
+        },
+        "replyMax": {
+          "description": "With reply: the most characters.",
+          "type": "integer",
+          "minimum": -9007199254740991,
+          "maximum": 9007199254740991
+        },
+        "failed": {
+          "description": "The last answer did not count. Stays until the next try.",
+          "type": "object",
+          "properties": {
+            "problem": {
+              "$ref": "#/$defs/ProblemCode"
+            },
+            "message": {
+              "description": "In the words of the hub.",
+              "type": "string"
+            }
+          },
+          "required": [
+            "problem"
+          ]
+        }
+      },
+      "required": [
+        "id",
+        "kind",
+        "title",
+        "text",
+        "can"
+      ],
+      "description": "One thing that waits for the requester."
+    },
+    "Allow": {
+      "type": "object",
+      "properties": {
+        "where": {
+          "type": "string",
+          "enum": [
+            "here",
+            "phone",
+            "nowhere"
+          ],
+          "description": "here: `review` opens the host's approval window. phone: this device may only deny it. nowhere: see `problem`."
+        },
+        "prompt": {
+          "type": "boolean",
+          "description": "The system asks for the fingerprint, PIN or Windows Hello."
+        },
+        "problem": {
+          "description": "With nowhere: why not.",
+          "$ref": "#/$defs/ProblemCode"
+        }
+      },
+      "required": [
+        "where",
+        "prompt"
+      ],
+      "description": "Whether and how the requester can allow this on this device. For showing only: the host and the hub check it again."
+    },
+    "ProblemCode": {
+      "type": "string",
+      "enum": [
+        "not_paired",
+        "offline",
+        "unsure",
+        "not_open",
+        "phone_only",
+        "no_key",
+        "key_waiting",
+        "no_prompt",
+        "cancelled",
+        "text_changed",
+        "refused",
+        "busy",
+        "bad_command",
+        "wrong_contract"
+      ],
+      "description": "What went wrong; the interface chooses its text by this code. offline: nothing was sent. unsure: sent, but no reply came; the next inbox shows whether it counted. not_open: answered elsewhere, expired or changed. no_key, key_waiting: the key it needs is not made, or not approved. no_prompt: the system has no fingerprint, PIN or Windows Hello to ask for. text_changed: the text is not the one the home computer wrote. refused: the hub said no. busy: another approval is open."
+    },
+    "Run": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string"
+        },
+        "title": {
+          "type": "string"
+        },
+        "command": {
+          "type": "string"
+        },
+        "state": {
+          "type": "string",
+          "enum": [
+            "waiting",
+            "allowed",
+            "refused",
+            "running",
+            "done",
+            "failed",
+            "unknown"
+          ],
+          "description": "unknown: a state this version has no name for."
+        },
+        "askedBy": {
+          "type": "string"
+        },
+        "requestedAt": {
+          "type": "string",
+          "description": "ISO 8601, UTC"
+        },
+        "outcome": {
+          "type": "string"
+        },
+        "output": {
+          "description": "Shortened, and secrets taken out, by the home computer.",
+          "type": "string"
+        }
+      },
+      "required": [
+        "id",
+        "title",
+        "command",
+        "state",
+        "askedBy"
+      ],
+      "description": "A command that needed the phone, and how it ended."
+    },
+    "KeyState": {
+      "type": "string",
+      "enum": [
+        "approved",
+        "waiting",
+        "none"
+      ],
+      "description": "waiting: made, but the requester has not approved it yet."
+    },
+    "SignedAnswer": {
+      "anyOf": [
+        {
+          "type": "object",
+          "properties": {
+            "v": {
+              "type": "number",
+              "const": 1
+            },
+            "at": {
+              "type": "integer",
+              "minimum": -9007199254740991,
+              "maximum": 9007199254740991,
+              "description": "Milliseconds since 1970, by the device's clock. The hub takes it for two minutes."
+            },
+            "via": {
+              "type": "string",
+              "enum": [
+                "tap",
+                "voice"
+              ]
+            },
+            "kind": {
+              "type": "string",
+              "const": "permission"
+            },
+            "id": {
+              "type": "string"
+            },
+            "request_id": {
+              "type": "string"
+            },
+            "check": {
+              "type": "string",
+              "description": "From the hub; ties the answer to exactly this request or question."
+            },
+            "decision": {
+              "type": "string",
+              "enum": [
+                "allow",
+                "deny"
+              ]
+            }
+          },
+          "required": [
+            "v",
+            "at",
+            "via",
+            "kind",
+            "id",
+            "request_id",
+            "check",
+            "decision"
+          ]
+        },
+        {
+          "type": "object",
+          "properties": {
+            "v": {
+              "type": "number",
+              "const": 1
+            },
+            "at": {
+              "type": "integer",
+              "minimum": -9007199254740991,
+              "maximum": 9007199254740991,
+              "description": "Milliseconds since 1970, by the device's clock. The hub takes it for two minutes."
+            },
+            "via": {
+              "type": "string",
+              "enum": [
+                "tap",
+                "voice"
+              ]
+            },
+            "kind": {
+              "type": "string",
+              "const": "claude_code"
+            },
+            "id": {
+              "type": "string"
+            },
+            "check": {
+              "type": "string",
+              "description": "From the hub; ties the answer to exactly this request or question."
+            },
+            "decision": {
+              "type": "string",
+              "enum": [
+                "allow",
+                "deny"
+              ]
+            }
+          },
+          "required": [
+            "v",
+            "at",
+            "via",
+            "kind",
+            "id",
+            "check",
+            "decision"
+          ]
+        },
+        {
+          "type": "object",
+          "properties": {
+            "v": {
+              "type": "number",
+              "const": 1
+            },
+            "at": {
+              "type": "integer",
+              "minimum": -9007199254740991,
+              "maximum": 9007199254740991,
+              "description": "Milliseconds since 1970, by the device's clock. The hub takes it for two minutes."
+            },
+            "via": {
+              "type": "string",
+              "enum": [
+                "tap",
+                "voice"
+              ]
+            },
+            "kind": {
+              "type": "string",
+              "const": "question"
+            },
+            "id": {
+              "type": "string"
+            },
+            "check": {
+              "type": "string",
+              "description": "From the hub; ties the answer to exactly this request or question."
+            },
+            "answer": {
+              "type": "string",
+              "minLength": 1
+            }
+          },
+          "required": [
+            "v",
+            "at",
+            "via",
+            "kind",
+            "id",
+            "check",
+            "answer"
+          ]
+        },
+        {
+          "type": "object",
+          "properties": {
+            "v": {
+              "type": "number",
+              "const": 1
+            },
+            "at": {
+              "type": "integer",
+              "minimum": -9007199254740991,
+              "maximum": 9007199254740991,
+              "description": "Milliseconds since 1970, by the device's clock. The hub takes it for two minutes."
+            },
+            "via": {
+              "type": "string",
+              "enum": [
+                "tap",
+                "voice"
+              ]
+            },
+            "kind": {
+              "type": "string",
+              "const": "message"
+            },
+            "id": {
+              "type": "string"
+            },
+            "check": {
+              "type": "string",
+              "description": "From the hub; ties the answer to exactly this request or question."
+            },
+            "answer": {
+              "type": "string",
+              "minLength": 1
+            }
+          },
+          "required": [
+            "v",
+            "at",
+            "via",
+            "kind",
+            "id",
+            "check",
+            "answer"
+          ]
+        },
+        {
+          "type": "object",
+          "properties": {
+            "v": {
+              "type": "number",
+              "const": 1
+            },
+            "at": {
+              "type": "integer",
+              "minimum": -9007199254740991,
+              "maximum": 9007199254740991,
+              "description": "Milliseconds since 1970, by the device's clock. The hub takes it for two minutes."
+            },
+            "via": {
+              "type": "string",
+              "enum": [
+                "tap",
+                "voice"
+              ]
+            },
+            "kind": {
+              "type": "string",
+              "const": "message"
+            },
+            "id": {
+              "type": "string"
+            },
+            "check": {
+              "type": "string",
+              "description": "From the hub; ties the answer to exactly this request or question."
+            },
+            "done": {
+              "type": "boolean",
+              "const": true
+            }
+          },
+          "required": [
+            "v",
+            "at",
+            "via",
+            "kind",
+            "id",
+            "check",
+            "done"
+          ]
+        },
+        {
+          "type": "object",
+          "properties": {
+            "v": {
+              "type": "number",
+              "const": 1
+            },
+            "at": {
+              "type": "integer",
+              "minimum": -9007199254740991,
+              "maximum": 9007199254740991,
+              "description": "Milliseconds since 1970, by the device's clock. The hub takes it for two minutes."
+            },
+            "via": {
+              "type": "string",
+              "enum": [
+                "tap",
+                "voice"
+              ]
+            },
+            "kind": {
+              "type": "string",
+              "const": "hands_free"
+            },
+            "on": {
+              "type": "boolean"
+            }
+          },
+          "required": [
+            "v",
+            "at",
+            "via",
+            "kind",
+            "on"
+          ]
+        }
+      ],
+      "description": "Between host and hub only, as the text `payload` beside its `signature` (`POST /phone/answer`). An interface never sees or sends it."
+    }
+  }
+}

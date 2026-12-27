@@ -1,9 +1,11 @@
-// The core behind a text channel: one JSON message per text, commands in, events out.
+// A core behind a text channel: one JSON message per text, commands in, events out.
 import { SessionCore } from "./core.ts";
 
+type Core = new (post: (event: unknown) => void) => { handle(command: unknown): Promise<void> };
+
 /** Starts a core that writes to `post`; the result takes the messages that come in. */
-export function serve(post: (text: string) => void): (text: unknown) => void {
-  const core = new SessionCore((event) => post(JSON.stringify(event)));
+export function serve(post: (text: string) => void, Of: Core = SessionCore): (text: unknown) => void {
+  const core = new Of((event) => post(JSON.stringify(event)));
   return (text) => {
     let command: unknown;
     try {

@@ -1,10 +1,12 @@
 name: android
+# The preview (preview-android.yml) and its host are no part of this app. The order counts: a later "!" takes out again
+# what an earlier pattern took in.
 on:
   push:
     branches: [main, "claude/**"]
-    paths: ["android/**", ".github/workflows/android.yml"]
+    paths: ["android/**", "!android/preview/**", "!android/host/**", ".github/workflows/android.yml"]
   pull_request:
-    paths: ["android/**", ".github/workflows/android.yml"]
+    paths: ["android/**", "!android/preview/**", "!android/host/**", ".github/workflows/android.yml"]
   workflow_dispatch:
 permissions:
   contents: read

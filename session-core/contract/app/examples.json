@@ -1,0 +1,82 @@
+{
+  "AppCommand": [
+    { "id": "1", "do": "attach", "contract": 1 },
+    { "id": "2", "do": "go", "path": "sessions/a" },
+    { "id": "3", "do": "switch", "module": "dashboard" },
+    { "id": "4", "do": "back" },
+    { "id": "5", "do": "act", "module": "dashboard", "action": { "do": "filter", "who": "you", "state": null } },
+    { "id": "6", "do": "act", "module": "dashboard", "action": { "do": "reload" } },
+    { "id": "7", "do": "act", "module": "dashboard", "action": { "do": "review", "item": "inbox/q1" } },
+    { "id": "8", "do": "act", "module": "sessions", "action": { "do": "view", "view": { "groupBy": "label", "text": "pages" } } },
+    { "id": "9", "do": "act", "module": "sessions", "action": { "do": "draft", "session": "a", "text": "Please al" } },
+    { "id": "10", "do": "act", "module": "sessions", "action": { "do": "send", "session": "a", "text": "Please also check the links.", "message": "8c5f7a52-6f0c-4b38-9f0e-0c9a4d3b1c11" } },
+    { "id": "11", "do": "act", "module": "sessions", "action": { "do": "stop", "session": "a" } },
+    { "id": "12", "do": "act", "module": "sessions", "action": { "do": "reply", "session": "a", "request": "r1", "answers": { "color": "Blue" } } },
+    { "id": "13", "do": "act", "module": "sessions", "action": { "do": "deny", "session": "a", "request": "r2", "note": "Not on a Friday." } },
+    { "id": "14", "do": "act", "module": "sessions", "action": { "do": "review", "session": "a", "request": "r2" } },
+    { "id": "15", "do": "act", "module": "sessions", "action": { "do": "link", "url": "https://example.org" } }
+  ],
+  "AppEvent": [
+    {
+      "type": "shell",
+      "modules": [
+        { "id": "dashboard", "title": "Dashboard", "icon": "dashboard" },
+        { "id": "sessions", "title": "Sessions", "icon": "chat" }
+      ],
+      "module": "sessions",
+      "path": "sessions/a",
+      "route": "sessions/:session",
+      "params": { "session": "a" },
+      "back": true
+    },
+    { "type": "part", "module": "sessions", "part": { "type": "connection", "status": { "state": "offline", "problem": "not_connected", "retryAt": "2027-01-04T09:01:00.000Z" } } },
+    { "type": "part", "module": "sessions", "part": { "type": "draft", "session": "a", "text": "Please al" } },
+    { "type": "trouble", "module": "sessions", "problem": { "code": "failed", "label": "Something went wrong." } },
+    { "type": "result", "id": "10", "ok": true, "message": "8c5f7a52-6f0c-4b38-9f0e-0c9a4d3b1c11" },
+    { "type": "result", "id": "7", "ok": false, "problem": { "code": "unavailable", "label": "Not available in this app yet." } }
+  ],
+  "HostCommand": [
+    { "id": "h1", "do": "start", "contract": 1, "platform": "windows", "saved": { "dashboard/filter": "{\"who\":\"you\",\"state\":null}" } },
+    { "id": "h2", "do": "window", "shown": true },
+    { "id": "h3", "do": "open", "path": "sessions/a" },
+    { "id": "h4", "do": "tell", "module": "sessions", "command": { "do": "connect", "offer": "<the pairing link from the key store>", "clientId": "installation-1", "clientType": "mobile" } },
+    { "id": "h5", "do": "tell", "module": "sessions", "command": { "do": "answer", "session": "a", "request": "r2", "allow": false } },
+    { "do": "interface", "message": { "id": "1", "do": "attach", "contract": 1 } },
+    { "do": "interface", "message": { "id": "2", "do": "go", "path": "sessions/a" }, "again": true },
+    { "do": "answer", "ask": "ask1", "ok": true, "value": { "granted": true } },
+    { "do": "answer", "ask": "ask2", "ok": false, "problem": "unreachable" },
+    { "do": "answer", "ask": "ask3", "ok": false, "problem": "not_known" },
+    { "id": "h6", "do": "stop" }
+  ],
+  "HostEvent": [
+    { "type": "ready", "contract": 1, "sessions": 1, "paseo": "0.18.1" },
+    { "type": "interface", "message": { "type": "result", "id": "1", "ok": true } },
+    { "type": "ask", "id": "ask1", "module": "dashboard", "ask": { "service": "objectives" } },
+    { "type": "ask", "id": "ask2", "module": "sessions", "ask": { "service": "link", "url": "https://example.org" } },
+    { "type": "ask", "id": "ask3", "module": "dashboard", "ask": { "service": "review", "about": { "where": "inbox", "id": "q1", "requestId": null } } },
+    { "type": "ask", "id": "ask4", "module": "dashboard", "ask": { "service": "review", "about": { "where": "item", "id": "q1" } } },
+    { "type": "save", "key": "dashboard/filter", "value": "{\"who\":\"you\",\"state\":null}" },
+    { "type": "save", "key": "sessions/draft:a", "value": null },
+    { "type": "result", "id": "h1", "ok": true }
+  ],
+  "refused": {
+    "AppCommand": [
+      { "id": "1", "do": "allow", "item": "q1" },
+      { "id": "1", "do": "act", "module": "sessions", "action": { "do": "answer", "session": "a", "request": "r2", "allow": true } },
+      { "id": "1", "do": "act", "module": "sessions", "action": { "do": "deny", "session": "a", "request": "r2", "allow": true } },
+      { "id": "1", "do": "act", "module": "sessions", "action": { "do": "review", "session": "a", "request": "r2", "allow": true } },
+      { "id": "1", "do": "act", "module": "sessions", "action": { "do": "connect", "offer": "x", "clientId": "y" } },
+      { "id": "1", "do": "tell", "module": "sessions", "command": { "do": "forget" } },
+      { "do": "answer", "ask": "ask1", "ok": true }
+    ],
+    "AppEvent": [{ "type": "ask", "id": "ask1", "module": "dashboard", "ask": { "service": "objectives" } }],
+    "HostCommand": [{ "id": "1", "do": "go", "path": "sessions/a" }],
+    "HostEvent": [
+      { "type": "ask", "id": "ask1", "module": "dashboard", "ask": { "service": "allow", "item": "q1" } },
+      { "type": "ask", "id": "ask1", "module": "dashboard", "ask": { "service": "review", "about": { "where": "item", "id": "q1", "check": "c1" } } },
+      { "type": "ask", "id": "ask1", "module": "dashboard", "ask": { "service": "key" } },
+      { "type": "ask", "id": "ask1", "module": "dashboard", "ask": { "service": "run", "command": "dir" } },
+      { "type": "ask", "id": "ask1", "module": "dashboard", "ask": { "service": "link", "url": "file:///etc/passwd" } }
+    ]
+  }
+}

@@ -1,4 +1,4 @@
-// Builds what the apps ship, into dist/: the core for a web page, the core as a Node program, the page, and the notices
+// Builds what the apps ship, into dist/: each core for a web page and as a Node program, the pages, and the notices
 // of every package that ended up inside. Stops when a package has no licence text.
 import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { dirname, join, relative, resolve, sep } from "node:path";
@@ -9,11 +9,11 @@ const root = fileURLToPath(new URL("..", import.meta.url));
 const dist = join(root, "dist");
 
 // `connect-src` is open for the relay and for a computer on the same network; nothing else can be loaded.
-const page = `<!doctype html>
+const page = (core: string) => `<!doctype html>
 <meta charset="utf-8">
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; connect-src ws: wss:">
-<title>AI Hub session core</title>
-<script src="session-core.js"></script>
+<title>AI Hub</title>
+<script src="${core}.js"></script>
 `;
 
 /** Name, version and folder of the package a bundled file belongs to. */
@@ -44,11 +44,15 @@ async function bundle(options: BuildOptions): Promise<string[]> {
 
 rmSync(dist, { recursive: true, force: true });
 mkdirSync(dist);
-const files = [
-  ...(await bundle({ entryPoints: ["src/web.ts"], outfile: "dist/session-core.js", platform: "browser", format: "iife", target: "chrome111" })),
-  ...(await bundle({ entryPoints: ["src/node.ts"], outfile: "dist/session-core.cjs", platform: "node", format: "cjs", target: "node22" })),
-];
-writeFileSync(join(dist, "session-core.html"), page);
+const files: string[] = [];
+// The app core contains the session core. An app ships one of them.
+for (const [core, from] of [["session-core", "src"], ["app-core", "src/app"]] as const) {
+  files.push(
+    ...(await bundle({ entryPoints: [`${from}/web.ts`], outfile: `dist/${core}.js`, platform: "browser", format: "iife", target: "chrome111" })),
+    ...(await bundle({ entryPoints: [`${from}/node.ts`], outfile: `dist/${core}.cjs`, platform: "node", format: "cjs", target: "node22" })),
+  );
+  writeFileSync(join(dist, `${core}.html`), page(core));
+}
 
 const packages = new Map<string, NonNullable<ReturnType<typeof packageOf>>>();
 for (const file of files) {

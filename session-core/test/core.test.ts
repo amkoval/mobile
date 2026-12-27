@@ -352,6 +352,33 @@ describe("sending", () => {
     expect(daemon.delivered).toHaveLength(2);
   });
 
+  it("takes the same send again from a host whose core ended without a result", async () => {
+    const daemon = await daemonWith({}, (d) => d.agent("a"));
+    const command = { do: "send", session: "a", text: "once", message: crypto.randomUUID() } as const;
+    const first = await ready(daemon);
+    await first.do(command);
+    await first.until("sent", () => outbox(first).length === 0);
+    const second = await ready(daemon);
+    expect(await second.do({ ...command, again: true })).toMatchObject({ ok: true, message: command.message });
+    await second.until("sent again", () => outbox(second).length === 0);
+    expect(daemon.asked("send_agent_message_request")).toHaveLength(2);
+    expect(daemon.delivered).toHaveLength(1);
+
+    const old = await daemonWith({ receipts: false }, (d) => d.agent("a"));
+    const third = await ready(old);
+    await third.do({ ...command, again: true });
+    await third.until("unknown", () => outbox(third)[0] === "once unknown");
+    expect(old.delivered).toHaveLength(0);
+  });
+
+  it("saves a message before it deletes its draft", async () => {
+    const screen = await Screen.start();
+    await screen.do({ do: "draft", session: "a", text: "typed" });
+    await screen.do({ do: "send", session: "a", text: "typed" });
+    const saves = screen.events.flatMap((e) => (e.type === "save" ? [`${e.key.split(":")[0]} ${e.value === null ? "gone" : "kept"}`] : []));
+    expect(saves).toEqual(["draft kept", "message kept", "draft gone"]);
+  });
+
   it("takes a message in the conversation as its confirmation", async () => {
     const daemon = await daemonWith({ receipts: false }, (d) => d.agent("a"));
     const screen = await ready(daemon, "a");

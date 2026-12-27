@@ -1,0 +1,86 @@
+# Messages of the app: core, interface and host
+
+App contract version 1. The schema is [v1.schema.json](v1.schema.json) (JSON Schema 2020-12), made from `src/app/contract.ts` and the `contract.ts` of each module, where the fields are described. `pnpm run schema` writes it and tests compare it. What sessions say is the [session contract](../README.md); this schema points to it and does not repeat it.
+
+The core decides, the interface draws, the host owns what only the system may do. An interface in another language needs these files and no other code of this repository:
+
+- [examples.json](examples.json): messages that must be accepted, and in `refused` ones that must not.
+- [flow.json](flow.json): one whole talk, line by line: open the dashboard, filter "Waiting on you", open an objective, open its session, go back. A test writes it from the real core, so an interface can be built and tested by playing it.
+
+```
+interface  --AppCommand-->   host  --{do: "interface", message}-->     core
+interface  <--AppEvent---    host  <--{type: "interface", message}--   core
+                             host  <--ask, save, result--              core
+                             host  --start, window, open, stop, tell, answer-->
+```
+
+One JSON text per message, in order. The channel between core and host is the one of the [session contract](../README.md#channel), with the files `app-core.html` and `app-core.js`, or `app-core.cjs`. The interface has one channel, to the host: say a text, hear a text.
+
+## For an interface
+
+1. Send `attach` with the version. The answer is `shell`, the parts of every module that runs, and a `result`. A new window does the same and gets all of it again.
+2. `shell` says which modules there are, which one is in front, its `path`, `route` and `params`, and whether Back leads anywhere. With `reset: true` forget every part from before: it is the answer to `attach`, also to the one a host sends for a core that started again, such as after the computer was removed. Choose the screen by `route`. When `back` is false, leave the Back key to the system.
+3. `part` brings a part of a module's view state. It replaces the one before with the same module and type. Only `conversation` is put together from pieces, as the session contract says. A part with `current: false` is from before: show it, and say so. Its `problem` tells why.
+4. `go` to a path, `switch` to a module, `back`. Use the paths the parts give (`path`, `coordinator`) and never build one, except by the routes in `shell`.
+5. `act` for a module's actions. Every command has an `id` you choose and gets one `result`. A `problem` has a `code` and a `label` to show. `trouble` tells of a problem nobody asked for.
+6. Ignore fields, parts and events you do not know.
+
+A status is always `{code, label}`: draw the label, choose the colour by the code. The words for the codes of the session contract are in the part `labels` of `sessions`.
+
+**An interface cannot allow a request.** `reply` answers a question, `deny` refuses, and `review` asks the host to open its own window, where the requester decides. The result of `review` says only that the window opened. `unavailable` means: it is answered in AI Hub. For `review` send the `id` of what waits as it is; it also says where the thing is kept, so two with the same number at the hub stay apart.
+
+**Send:** choose a UUID as the `message` of a `send`. When a result is `interrupted`, the core ended during the action and it may not have been done.
+
+### Navigation
+
+- Each module has a history of its own. `switch` returns to where the module was; `go` to the id of a module leads to its first screen.
+- `go` into another module leaves a way back: Back from a session opened from an objective leads straight to that objective, and then to the dashboard. This also holds over several modules, and after a restart.
+- `switch` to another module ends that way. When the user comes to that session again by `switch`, Back leads to the session list.
+- A place the host opens, such as from a notification, has the first screen of its module behind it.
+- Paths are percent-encoded parts with `/` between them. The history is saved, so the app opens where it was.
+
+## For a host
+
+`AppHost` in `android/core` (package `ai.hub.phone.app`) does all of this for Android and Windows. An interface gets its `AppLink` and nothing else.
+
+- **Wrap** whatever the interface says in `{"do": "interface", "message": …}`, without looking for a command in it. Only this keeps an interface from speaking as the host.
+- **Start:** after `ready`, send `start` with everything saved, then `tell` `sessions` to `connect`, then `window`. `stop` before the end.
+- **Save** each `save` in order and at once; null deletes. Keys are `shell` or `<module>/<key>`.
+- **Answer** each `ask` exactly once. `no_hub` is for an app that has no hub yet, `not_known` for a hub that answers 503: it was reached, but has not been told yet. The core does not wait for a limited time.
+- **After a crash** start again, `attach` again, and give the interface messages without a `result` once more with `again: true`. The core repeats only what is harmless and reports the others as `interrupted`.
+- **Decide** what the requester allows in a window of the host, and send it with `tell`. No service and no event does that.
+- **Review:** `about` says only where the thing is and which one: `inbox` with `id` and `requestId`, an entry of `GET /phone/inbox`; `item` with `id`, a recorded item that is not in that inbox; or `session`, what a provider asks within a session. The host reads from the hub what its window shows and the `check` an answer needs. It takes neither from the core.
+- **`tell`** carries the pairing link and the password. Never log it, and never show it to the interface.
+
+### Services
+
+| Service | Gives | Declared by |
+|---|---|---|
+| `paseo` | The session core, inside the core and without a message to the host | sessions |
+| `save` | Texts of this module only | dashboard, sessions |
+| `objectives` | The hub's answer to `GET /phone/objectives`, as it is | dashboard |
+| `inbox`, `schedules`, `workspaces` | The same for later modules; `unavailable` until the modules exist (`GET /phone/inbox`, `/phone/schedules`, `/phone/workspaces`) | |
+| `link` | Opens `http`, `https` or `mailto` outside the app | sessions |
+| `review` | Opens the approval window | dashboard, sessions |
+| `interface` | Which interfaces there are, which one runs, and which comes with the next window | |
+| `permission` | Asks for a permission of the system: `microphone`, `notifications`. The module declares each one | |
+
+A module gets only what it declared; anything else fails with `not_declared` before the host hears of it. There is no service that allows a request, gives a key or runs a command, and there must not be one. Changing a reminder is not a plain service either: it is a signed `POST /phone/schedules`, which the host makes after the requester has confirmed it in the host's window.
+
+**The interface setting** belongs to the host: the names in it come from there. A choice counts when the window opens again. If the build lacks the chosen interface, the first one opens.
+
+## Adding a module
+
+1. A folder in `src/app/modules/`, with `contract.ts` (its parts and actions) and `module.ts` (`defineModule`).
+2. One entry in `src/app/registry.ts`.
+3. Its screens, in each interface.
+
+Then `pnpm run schema`. Shell, contract and host stay as they are; `test/app/notes/` is such a module and the tests hold it to that. A module imports only its own folder, `module.ts` and the contracts; a test checks it.
+
+Places kept free in the list, by `order`: dashboard 10, waiting 20, sessions 30, reminders 40, system 50 (Android only), settings 60. Waiting will use `inbox` and `review`, reminders `schedules`, settings `interface`. Only dashboard and sessions exist.
+
+The dashboard's data is read in one place, `src/app/modules/dashboard/source.ts`. When the hub says that nobody has read the objectives yet (`objectives_known: false`), the last known ones stay, with `current: false` and the problem `objectives_unknown`; what waits without an objective is still fresh.
+
+## Changing it
+
+A new module, part, optional field, event or service keeps the version. Anything else is a new version with its own schema file. The interface and the host each name the version they were written for, and the core refuses another one.

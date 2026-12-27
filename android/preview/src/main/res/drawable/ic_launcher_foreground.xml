@@ -1,0 +1,5 @@
+<!-- The tiles of the dashboard, inside the 66 dp safe zone of an adaptive icon. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp" android:height="108dp" android:viewportWidth="108" android:viewportHeight="108">
+    <path android:fillColor="#FFFFFFFF" android:pathData="M34,34h17v17h-17zM57,34h17v10h-17zM57,50h17v24h-17zM34,57h17v17h-17z" />
+</vector>

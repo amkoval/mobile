@@ -1,0 +1,2718 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "AI Hub app: messages",
+  "description": "Contract version 1. AppCommand goes from an interface to the core, AppEvent from the core to an interface. HostCommand and HostEvent are between the native host and the core. Made from src/app and its modules; do not edit.",
+  "$defs": {
+    "AppCommand": {
+      "anyOf": [
+        {
+          "type": "object",
+          "properties": {
+            "id": {
+              "type": "string",
+              "description": "Chosen by the sender; the `result` carries it."
+            },
+            "do": {
+              "type": "string",
+              "const": "attach"
+            },
+            "contract": {
+              "type": "integer",
+              "minimum": -9007199254740991,
+              "maximum": 9007199254740991,
+              "description": "The version the interface was written for."
+            }
+          },
+          "required": [
+            "id",
+            "do",
+            "contract"
+          ],
+          "additionalProperties": false,
+          "description": "First, once per window. `shell` and all parts of the modules in use follow."
+        },
+        {
+          "type": "object",
+          "properties": {
+            "id": {
+              "type": "string",
+              "description": "Chosen by the sender; the `result` carries it."
+            },
+            "do": {
+              "type": "string",
+              "const": "go"
+            },
+            "path": {
+              "type": "string",
+              "description": "Such as `sessions/<id>`: the module first, each part percent-encoded."
+            }
+          },
+          "required": [
+            "id",
+            "do",
+            "path"
+          ],
+          "additionalProperties": false,
+          "description": "Opens a place, also in another module."
+        },
+        {
+          "type": "object",
+          "properties": {
+            "id": {
+              "type": "string",
+              "description": "Chosen by the sender; the `result` carries it."
+            },
+            "do": {
+              "type": "string",
+              "const": "switch"
+            },
+            "module": {
+              "type": "string",
+              "description": "Id of a module."
+            }
+          },
+          "required": [
+            "id",
+            "do",
+            "module"
+          ],
+          "additionalProperties": false,
+          "description": "Brings a module to the front, at the place where it was left."
+        },
+        {
+          "type": "object",
+          "properties": {
+            "id": {
+              "type": "string",
+              "description": "Chosen by the sender; the `result` carries it."
+            },
+            "do": {
+              "type": "string",
+              "const": "back"
+            }
+          },
+          "required": [
+            "id",
+            "do"
+          ],
+          "additionalProperties": false,
+          "description": "One step back: in the module, to the place in another module that `go` came from, or from the first screen to the module before."
+        },
+        {
+          "type": "object",
+          "properties": {
+            "id": {
+              "type": "string",
+              "description": "Chosen by the sender; the `result` carries it."
+            },
+            "do": {
+              "type": "string",
+              "const": "act"
+            },
+            "module": {
+              "type": "string",
+              "const": "dashboard"
+            },
+            "action": {
+              "$ref": "#/$defs/DashboardAction"
+            }
+          },
+          "required": [
+            "id",
+            "do",
+            "module",
+            "action"
+          ],
+          "additionalProperties": false,
+          "description": "An action of the module dashboard."
+        },
+        {
+          "type": "object",
+          "properties": {
+            "id": {
+              "type": "string",
+              "description": "Chosen by the sender; the `result` carries it."
+            },
+            "do": {
+              "type": "string",
+              "const": "act"
+            },
+            "module": {
+              "type": "string",
+              "const": "sessions"
+            },
+            "action": {
+              "$ref": "#/$defs/SessionsAction"
+            }
+          },
+          "required": [
+            "id",
+            "do",
+            "module",
+            "action"
+          ],
+          "additionalProperties": false,
+          "description": "An action of the module sessions."
+        }
+      ],
+      "description": "From an interface to the core."
+    },
+    "DashboardAction": {
+      "oneOf": [
+        {
+          "type": "object",
+          "properties": {
+            "do": {
+              "type": "string",
+              "const": "filter"
+            },
+            "who": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "enum": [
+                    "you",
+                    "agent",
+                    "outside",
+                    "none"
+                  ],
+                  "description": "Who has to act, as the hub says. you: waiting on the requester. agent: one is running. outside: an agent recorded something else that it waits for."
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "state": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "enum": [
+                    "planned",
+                    "active",
+                    "implemented",
+                    "cancelled",
+                    "unknown"
+                  ]
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            }
+          },
+          "required": [
+            "do",
+            "who",
+            "state"
+          ],
+          "additionalProperties": false,
+          "description": "Shows only these; null for all. Kept."
+        },
+        {
+          "type": "object",
+          "properties": {
+            "do": {
+              "type": "string",
+              "const": "reload"
+            }
+          },
+          "required": [
+            "do"
+          ],
+          "additionalProperties": false,
+          "description": "Reads it now. Its result comes when it was read."
+        },
+        {
+          "type": "object",
+          "properties": {
+            "do": {
+              "type": "string",
+              "const": "review"
+            },
+            "item": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "do",
+            "item"
+          ],
+          "additionalProperties": false,
+          "description": "Opens the host's own window for one thing that waits. `unavailable`: say that it is answered in AI Hub."
+        }
+      ],
+      "description": "Actions of the module dashboard."
+    },
+    "SessionsAction": {
+      "anyOf": [
+        {
+          "type": "object",
+          "properties": {
+            "do": {
+              "type": "string",
+              "const": "reply"
+            },
+            "session": {
+              "type": "string",
+              "description": "Session id."
+            },
+            "request": {
+              "type": "string",
+              "description": "Id of an open request of this session."
+            },
+            "answers": {
+              "type": "object",
+              "propertyNames": {
+                "type": "string"
+              },
+              "additionalProperties": {
+                "type": "string"
+              },
+              "description": "Per question key; several labels are joined with \", \"."
+            }
+          },
+          "required": [
+            "do",
+            "session",
+            "request",
+            "answers"
+          ],
+          "additionalProperties": false,
+          "description": "Answers a request of the kind `question`, and no other: it never counts as an allow."
+        },
+        {
+          "type": "object",
+          "properties": {
+            "do": {
+              "type": "string",
+              "const": "deny"
+            },
+            "session": {
+              "type": "string",
+              "description": "Session id."
+            },
+            "request": {
+              "type": "string",
+              "description": "Id of an open request of this session."
+            },
+            "note": {
+              "description": "The reason; the agent reads it.",
+              "type": "string"
+            }
+          },
+          "required": [
+            "do",
+            "session",
+            "request"
+          ],
+          "additionalProperties": false,
+          "description": "Refuses a request."
+        },
+        {
+          "type": "object",
+          "properties": {
+            "do": {
+              "type": "string",
+              "const": "review"
+            },
+            "session": {
+              "type": "string",
+              "description": "Session id."
+            },
+            "request": {
+              "type": "string",
+              "description": "Id of an open request of this session."
+            }
+          },
+          "required": [
+            "do",
+            "session",
+            "request"
+          ],
+          "additionalProperties": false,
+          "description": "Opens the host's own window for a request. Only there it can be allowed."
+        },
+        {
+          "type": "object",
+          "properties": {
+            "do": {
+              "type": "string",
+              "const": "link"
+            },
+            "url": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "do",
+            "url"
+          ],
+          "additionalProperties": false,
+          "description": "Opens a link of a text."
+        },
+        {
+          "type": "object",
+          "properties": {
+            "do": {
+              "type": "string",
+              "const": "view"
+            },
+            "view": {
+              "$ref": "../v1.schema.json#/$defs/ViewOptions"
+            }
+          },
+          "required": [
+            "do",
+            "view"
+          ],
+          "additionalProperties": false,
+          "description": "How to group, sort, search and filter the list. Replaces the options before and is saved."
+        },
+        {
+          "type": "object",
+          "properties": {
+            "do": {
+              "type": "string",
+              "const": "older"
+            }
+          },
+          "required": [
+            "do"
+          ],
+          "additionalProperties": false,
+          "description": "Loads the items before the first one."
+        },
+        {
+          "type": "object",
+          "properties": {
+            "do": {
+              "type": "string",
+              "const": "detail"
+            },
+            "seq": {
+              "type": "integer",
+              "minimum": -9007199254740991,
+              "maximum": 9007199254740991,
+              "description": "`seq` of an item."
+            }
+          },
+          "required": [
+            "do",
+            "seq"
+          ],
+          "additionalProperties": false,
+          "description": "The whole input and output of a tool call, as `text`."
+        },
+        {
+          "type": "object",
+          "properties": {
+            "do": {
+              "type": "string",
+              "const": "speech"
+            },
+            "seq": {
+              "type": "integer",
+              "minimum": -9007199254740991,
+              "maximum": 9007199254740991,
+              "description": "`seq` of an item."
+            }
+          },
+          "required": [
+            "do",
+            "seq"
+          ],
+          "additionalProperties": false,
+          "description": "The text of an item for reading aloud, without code and signs, as `text`."
+        },
+        {
+          "type": "object",
+          "properties": {
+            "do": {
+              "type": "string",
+              "const": "find"
+            },
+            "text": {
+              "type": "string",
+              "minLength": 1
+            }
+          },
+          "required": [
+            "do",
+            "text"
+          ],
+          "additionalProperties": false,
+          "description": "Searches the open conversation, also what is not loaded, as `found`."
+        },
+        {
+          "type": "object",
+          "properties": {
+            "do": {
+              "type": "string",
+              "const": "reveal"
+            },
+            "seq": {
+              "type": "integer",
+              "minimum": -9007199254740991,
+              "maximum": 9007199254740991,
+              "description": "`seq` of an item."
+            }
+          },
+          "required": [
+            "do",
+            "seq"
+          ],
+          "additionalProperties": false,
+          "description": "Loads back to a place that was found. The result's `seq` is the item to show."
+        },
+        {
+          "type": "object",
+          "properties": {
+            "do": {
+              "type": "string",
+              "const": "draft"
+            },
+            "session": {
+              "type": "string",
+              "description": "Session id."
+            },
+            "text": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "do",
+            "session",
+            "text"
+          ],
+          "additionalProperties": false,
+          "description": "The text being typed. Saved; send it on each change."
+        },
+        {
+          "type": "object",
+          "properties": {
+            "do": {
+              "type": "string",
+              "const": "send"
+            },
+            "session": {
+              "type": "string",
+              "description": "Session id."
+            },
+            "text": {
+              "type": "string"
+            },
+            "mode": {
+              "description": "Default: now.",
+              "$ref": "../v1.schema.json#/$defs/SendMode"
+            },
+            "images": {
+              "type": "array",
+              "items": {
+                "$ref": "../v1.schema.json#/$defs/Image"
+              }
+            },
+            "message": {
+              "type": "string",
+              "format": "uuid",
+              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
+              "description": "Its id, a random UUID, new for each message."
+            }
+          },
+          "required": [
+            "do",
+            "session",
+            "text",
+            "message"
+          ],
+          "additionalProperties": false,
+          "description": "Sends a message and clears the draft. The result's `message` is its id; how it goes comes as `outbox`."
+        },
+        {
+          "type": "object",
+          "properties": {
+            "do": {
+              "type": "string",
+              "const": "release"
+            },
+            "message": {
+              "type": "string",
+              "description": "Id of an outgoing message."
+            }
+          },
+          "required": [
+            "do",
+            "message"
+          ],
+          "additionalProperties": false,
+          "description": "Sends a held message now. When a request is open, Paseo drops that request."
+        },
+        {
+          "type": "object",
+          "properties": {
+            "do": {
+              "type": "string",
+              "const": "resend"
+            },
+            "message": {
+              "type": "string",
+              "description": "Id of an outgoing message."
+            }
+          },
+          "required": [
+            "do",
+            "message"
+          ],
+          "additionalProperties": false,
+          "description": "Sends a failed or unknown message again."
+        },
+        {
+          "type": "object",
+          "properties": {
+            "do": {
+              "type": "string",
+              "const": "discard"
+            },
+            "message": {
+              "type": "string",
+              "description": "Id of an outgoing message."
+            }
+          },
+          "required": [
+            "do",
+            "message"
+          ],
+          "additionalProperties": false,
+          "description": "Takes back a message that is not being sent."
+        },
+        {
+          "type": "object",
+          "properties": {
+            "do": {
+              "type": "string",
+              "const": "stop"
+            },
+            "session": {
+              "type": "string",
+              "description": "Session id."
+            }
+          },
+          "required": [
+            "do",
+            "session"
+          ],
+          "additionalProperties": false,
+          "description": "Stops the running turn."
+        },
+        {
+          "type": "object",
+          "properties": {
+            "do": {
+              "type": "string",
+              "const": "seen"
+            },
+            "session": {
+              "type": "string",
+              "description": "Session id."
+            }
+          },
+          "required": [
+            "do",
+            "session"
+          ],
+          "additionalProperties": false,
+          "description": "Marks a session as seen without opening it."
+        }
+      ],
+      "description": "Actions of the module sessions. Those of the session contract mean the same as there."
+    },
+    "AppEvent": {
+      "anyOf": [
+        {
+          "type": "object",
+          "properties": {
+            "type": {
+              "type": "string",
+              "const": "shell"
+            },
+            "modules": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "id": {
+                    "type": "string"
+                  },
+                  "title": {
+                    "type": "string"
+                  },
+                  "icon": {
+                    "type": "string",
+                    "description": "A name; each interface has its own drawing for it."
+                  }
+                },
+                "required": [
+                  "id",
+                  "title",
+                  "icon"
+                ]
+              },
+              "description": "To switch between, in this order."
+            },
+            "module": {
+              "type": "string",
+              "description": "The one in front."
+            },
+            "path": {
+              "type": "string",
+              "description": "Such as `sessions/<id>`: the module first, each part percent-encoded."
+            },
+            "route": {
+              "type": "string",
+              "description": "Which screen: the path with the names of its parameters, such as `sessions/:session`."
+            },
+            "params": {
+              "type": "object",
+              "propertyNames": {
+                "type": "string"
+              },
+              "additionalProperties": {
+                "type": "string"
+              },
+              "description": "The parameters by name, decoded."
+            },
+            "back": {
+              "type": "boolean",
+              "description": "`back` leads somewhere. When false, leave the key to the system."
+            },
+            "reset": {
+              "description": "The answer to `attach`: forget every part from before. What still holds comes again.",
+              "type": "boolean"
+            }
+          },
+          "required": [
+            "type",
+            "modules",
+            "module",
+            "path",
+            "route",
+            "params",
+            "back"
+          ],
+          "description": "Where the app is: after `attach` and on each change."
+        },
+        {
+          "type": "object",
+          "properties": {
+            "type": {
+              "type": "string",
+              "const": "part"
+            },
+            "module": {
+              "type": "string",
+              "const": "dashboard"
+            },
+            "part": {
+              "$ref": "#/$defs/DashboardPart"
+            }
+          },
+          "required": [
+            "type",
+            "module",
+            "part"
+          ],
+          "description": "A part of what the module dashboard shows. Keep the parts of every module, also of one that is not in front."
+        },
+        {
+          "type": "object",
+          "properties": {
+            "type": {
+              "type": "string",
+              "const": "part"
+            },
+            "module": {
+              "type": "string",
+              "const": "sessions"
+            },
+            "part": {
+              "$ref": "#/$defs/SessionsPart"
+            }
+          },
+          "required": [
+            "type",
+            "module",
+            "part"
+          ],
+          "description": "A part of what the module sessions shows. Keep the parts of every module, also of one that is not in front."
+        },
+        {
+          "type": "object",
+          "properties": {
+            "type": {
+              "type": "string",
+              "const": "trouble"
+            },
+            "module": {
+              "type": "string",
+              "description": "Id of a module."
+            },
+            "problem": {
+              "$ref": "#/$defs/Trouble"
+            }
+          },
+          "required": [
+            "type",
+            "module",
+            "problem"
+          ],
+          "description": "A module could not do something nobody asked for by a command."
+        },
+        {
+          "type": "object",
+          "properties": {
+            "type": {
+              "type": "string",
+              "const": "result"
+            },
+            "id": {
+              "type": "string"
+            },
+            "ok": {
+              "type": "boolean",
+              "const": true
+            },
+            "text": {
+              "type": "string"
+            },
+            "message": {
+              "type": "string"
+            },
+            "seq": {
+              "type": "integer",
+              "minimum": -9007199254740991,
+              "maximum": 9007199254740991
+            },
+            "found": {
+              "type": "object",
+              "properties": {
+                "places": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "properties": {
+                      "seq": {
+                        "type": "integer",
+                        "minimum": -9007199254740991,
+                        "maximum": 9007199254740991
+                      },
+                      "by": {
+                        "type": "string",
+                        "enum": [
+                          "me",
+                          "agent"
+                        ]
+                      }
+                    },
+                    "required": [
+                      "seq",
+                      "by"
+                    ]
+                  }
+                },
+                "more": {
+                  "type": "boolean",
+                  "description": "There are more than these."
+                }
+              },
+              "required": [
+                "places",
+                "more"
+              ]
+            }
+          },
+          "required": [
+            "type",
+            "id",
+            "ok"
+          ],
+          "description": "A command was done. The fields beside `ok` belong to actions of the session contract."
+        },
+        {
+          "type": "object",
+          "properties": {
+            "type": {
+              "type": "string",
+              "const": "result"
+            },
+            "id": {
+              "type": "string"
+            },
+            "ok": {
+              "type": "boolean",
+              "const": false
+            },
+            "problem": {
+              "$ref": "#/$defs/Trouble"
+            },
+            "message": {
+              "description": "For a log, not to show.",
+              "type": "string"
+            }
+          },
+          "required": [
+            "type",
+            "id",
+            "ok",
+            "problem"
+          ],
+          "description": "A command failed."
+        }
+      ],
+      "description": "From the core to an interface."
+    },
+    "DashboardPart": {
+      "oneOf": [
+        {
+          "type": "object",
+          "properties": {
+            "type": {
+              "type": "string",
+              "const": "list"
+            },
+            "current": {
+              "type": "boolean",
+              "description": "False: the objectives are from before, or not read yet."
+            },
+            "problem": {
+              "anyOf": [
+                {
+                  "$ref": "#/$defs/Trouble"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Why it could not be read the last time."
+            },
+            "stale": {
+              "type": "boolean",
+              "description": "The hub itself has no fresh news from the computer: what runs may be old. See `at`."
+            },
+            "at": {
+              "description": "The time of the hub's picture, ISO 8601. Null: there is none yet.",
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "committedAt": {
+              "description": "The time of the version the objectives were read from, ISO 8601. Null: not known.",
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "filter": {
+              "type": "object",
+              "properties": {
+                "who": {
+                  "anyOf": [
+                    {
+                      "type": "string",
+                      "enum": [
+                        "you",
+                        "agent",
+                        "outside",
+                        "none"
+                      ],
+                      "description": "Who has to act, as the hub says. you: waiting on the requester. agent: one is running. outside: an agent recorded something else that it waits for."
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                },
+                "state": {
+                  "anyOf": [
+                    {
+                      "type": "string",
+                      "enum": [
+                        "planned",
+                        "active",
+                        "implemented",
+                        "cancelled",
+                        "unknown"
+                      ]
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                }
+              },
+              "required": [
+                "who",
+                "state"
+              ]
+            },
+            "choices": {
+              "type": "object",
+              "properties": {
+                "who": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "properties": {
+                      "code": {
+                        "type": "string",
+                        "enum": [
+                          "you",
+                          "agent",
+                          "outside",
+                          "none"
+                        ],
+                        "description": "Who has to act, as the hub says. you: waiting on the requester. agent: one is running. outside: an agent recorded something else that it waits for."
+                      },
+                      "label": {
+                        "type": "string"
+                      },
+                      "count": {
+                        "type": "integer",
+                        "minimum": -9007199254740991,
+                        "maximum": 9007199254740991
+                      }
+                    },
+                    "required": [
+                      "code",
+                      "label",
+                      "count"
+                    ]
+                  }
+                },
+                "state": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "properties": {
+                      "code": {
+                        "type": "string",
+                        "enum": [
+                          "planned",
+                          "active",
+                          "implemented",
+                          "cancelled",
+                          "unknown"
+                        ]
+                      },
+                      "label": {
+                        "type": "string"
+                      },
+                      "count": {
+                        "type": "integer",
+                        "minimum": -9007199254740991,
+                        "maximum": 9007199254740991
+                      }
+                    },
+                    "required": [
+                      "code",
+                      "label",
+                      "count"
+                    ]
+                  }
+                }
+              },
+              "required": [
+                "who",
+                "state"
+              ],
+              "description": "What can be filtered by, counted without the filter."
+            },
+            "objectives": {
+              "type": "array",
+              "items": {
+                "$ref": "#/$defs/Objective"
+              },
+              "description": "With the filter, in the order to show."
+            },
+            "total": {
+              "type": "integer",
+              "minimum": -9007199254740991,
+              "maximum": 9007199254740991,
+              "description": "Without the filter."
+            },
+            "unlinked": {
+              "type": "object",
+              "properties": {
+                "label": {
+                  "type": "string"
+                },
+                "waiting": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/$defs/Waiting"
+                  }
+                }
+              },
+              "required": [
+                "label",
+                "waiting"
+              ],
+              "description": "Waits for the requester and belongs to no objective. Not touched by the filter. Fresh even when the problem is `objectives_unknown`."
+            }
+          },
+          "required": [
+            "type",
+            "current",
+            "problem",
+            "stale",
+            "at",
+            "committedAt",
+            "filter",
+            "choices",
+            "objectives",
+            "total",
+            "unlinked"
+          ]
+        },
+        {
+          "type": "object",
+          "properties": {
+            "type": {
+              "type": "string",
+              "const": "objective"
+            },
+            "current": {
+              "type": "boolean",
+              "description": "False: the objectives are from before, or not read yet."
+            },
+            "problem": {
+              "anyOf": [
+                {
+                  "$ref": "#/$defs/Trouble"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Why it could not be read the last time."
+            },
+            "stale": {
+              "type": "boolean",
+              "description": "The hub itself has no fresh news from the computer: what runs may be old. See `at`."
+            },
+            "at": {
+              "description": "The time of the hub's picture, ISO 8601. Null: there is none yet.",
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "committedAt": {
+              "description": "The time of the version the objectives were read from, ISO 8601. Null: not known.",
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "id": {
+              "type": "string"
+            },
+            "objective": {
+              "anyOf": [
+                {
+                  "$ref": "#/$defs/Objective"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Null: not read yet, or, when `current`, no longer there."
+            }
+          },
+          "required": [
+            "type",
+            "current",
+            "problem",
+            "stale",
+            "at",
+            "committedAt",
+            "id",
+            "objective"
+          ],
+          "description": "The one the path names."
+        }
+      ],
+      "description": "Parts of the module dashboard. Each one replaces the one before of its type."
+    },
+    "Trouble": {
+      "type": "object",
+      "properties": {
+        "code": {
+          "$ref": "#/$defs/AppProblemCode"
+        },
+        "label": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "code",
+        "label"
+      ],
+      "description": "A problem, with the text to show."
+    },
+    "AppProblemCode": {
+      "type": "string",
+      "enum": [
+        "not_connected",
+        "bad_pairing",
+        "password_required",
+        "wrong_password",
+        "insecure",
+        "incompatible",
+        "not_found",
+        "refused",
+        "use_hub",
+        "bad_command",
+        "wrong_contract",
+        "no_module",
+        "no_place",
+        "not_declared",
+        "unavailable",
+        "no_hub",
+        "unreachable",
+        "not_known",
+        "objectives_unknown",
+        "bad_answer",
+        "interrupted",
+        "failed"
+      ],
+      "description": "What went wrong: the codes of the session contract, and those of the app. not_declared: the module did not declare the service. unavailable: this host does not have it. no_hub: the user has not connected this app to the hub. not_known: the hub was reached, but has not been told yet. interrupted: the core ended before it was done; it was not tried again."
+    },
+    "Objective": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string"
+        },
+        "title": {
+          "type": "string"
+        },
+        "path": {
+          "type": "string",
+          "description": "Where `go` leads."
+        },
+        "folder": {
+          "type": "string",
+          "description": "Where it is written down, such as `objectives/<name>`."
+        },
+        "state": {
+          "type": "object",
+          "properties": {
+            "code": {
+              "type": "string",
+              "enum": [
+                "planned",
+                "active",
+                "implemented",
+                "cancelled",
+                "unknown"
+              ]
+            },
+            "label": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "code",
+            "label"
+          ]
+        },
+        "next": {
+          "description": "The next step, in the words of the objective.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "who": {
+          "type": "object",
+          "properties": {
+            "code": {
+              "type": "string",
+              "enum": [
+                "you",
+                "agent",
+                "outside",
+                "none"
+              ],
+              "description": "Who has to act, as the hub says. you: waiting on the requester. agent: one is running. outside: an agent recorded something else that it waits for."
+            },
+            "label": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "code",
+            "label"
+          ]
+        },
+        "waiting": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/Waiting"
+          },
+          "description": "For the requester."
+        },
+        "outside": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/Waiting"
+          },
+          "description": "Waits for something else. Not for `review`."
+        },
+        "sessions": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "title": {
+                "type": "string"
+              },
+              "state": {
+                "type": "object",
+                "properties": {
+                  "code": {
+                    "type": "string",
+                    "enum": [
+                      "running",
+                      "idle",
+                      "closed",
+                      "error",
+                      "unknown"
+                    ]
+                  },
+                  "label": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "code",
+                  "label"
+                ]
+              },
+              "path": {
+                "type": "string",
+                "description": "Where `go` leads."
+              },
+              "activeAt": {
+                "description": "ISO 8601.",
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "children": {
+                "type": "object",
+                "properties": {
+                  "total": {
+                    "type": "integer",
+                    "minimum": -9007199254740991,
+                    "maximum": 9007199254740991
+                  },
+                  "running": {
+                    "type": "integer",
+                    "minimum": -9007199254740991,
+                    "maximum": 9007199254740991
+                  }
+                },
+                "required": [
+                  "total",
+                  "running"
+                ],
+                "description": "Agents it started."
+              }
+            },
+            "required": [
+              "title",
+              "state",
+              "path",
+              "activeAt",
+              "children"
+            ]
+          }
+        },
+        "main": {
+          "anyOf": [
+            {
+              "type": "object",
+              "properties": {
+                "state": {
+                  "type": "object",
+                  "properties": {
+                    "code": {
+                      "type": "string",
+                      "enum": [
+                        "assigned",
+                        "unassigned",
+                        "unavailable"
+                      ]
+                    },
+                    "label": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "code",
+                    "label"
+                  ]
+                },
+                "checked": {
+                  "type": "boolean",
+                  "description": "False: the hub could not check that the agent is still there."
+                },
+                "why": {
+                  "anyOf": [
+                    {
+                      "type": "object",
+                      "properties": {
+                        "code": {
+                          "type": "string",
+                          "enum": [
+                            "gone",
+                            "error"
+                          ]
+                        },
+                        "label": {
+                          "type": "string"
+                        }
+                      },
+                      "required": [
+                        "code",
+                        "label"
+                      ]
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ],
+                  "description": "Why it is unavailable, and what to do."
+                },
+                "title": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "path": {
+                  "anyOf": [
+                    {
+                      "type": "string",
+                      "description": "Where `go` leads."
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                }
+              },
+              "required": [
+                "state",
+                "checked",
+                "why",
+                "title",
+                "path"
+              ]
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "The agent the requester talks to about it. Null: no single one."
+        },
+        "coordinator": {
+          "type": "string",
+          "description": "Where a message to the coordinator is written."
+        }
+      },
+      "required": [
+        "id",
+        "title",
+        "path",
+        "folder",
+        "state",
+        "next",
+        "who",
+        "waiting",
+        "outside",
+        "sessions",
+        "main",
+        "coordinator"
+      ]
+    },
+    "Waiting": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "description": "For `review`, as it is. Different for each one."
+        },
+        "kind": {
+          "type": "object",
+          "properties": {
+            "code": {
+              "type": "string",
+              "enum": [
+                "permission",
+                "claude_code",
+                "question",
+                "message",
+                "decision",
+                "sign_in",
+                "check",
+                "outside",
+                "other"
+              ]
+            },
+            "label": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "code",
+            "label"
+          ]
+        },
+        "reason": {
+          "type": "string",
+          "description": "Short; for one line."
+        },
+        "session": {
+          "anyOf": [
+            {
+              "type": "string",
+              "description": "Where `go` leads."
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "The session it belongs to, such as to answer a question there."
+        }
+      },
+      "required": [
+        "id",
+        "kind",
+        "reason",
+        "session"
+      ],
+      "description": "One open thing: for the requester, or, in `outside`, for something else."
+    },
+    "SessionsPart": {
+      "anyOf": [
+        {
+          "type": "object",
+          "properties": {
+            "type": {
+              "type": "string",
+              "const": "labels"
+            },
+            "states": {
+              "type": "object",
+              "propertyNames": {
+                "type": "string",
+                "enum": [
+                  "needs_input",
+                  "failed",
+                  "running",
+                  "attention",
+                  "done"
+                ]
+              },
+              "additionalProperties": {
+                "type": "string"
+              },
+              "required": [
+                "needs_input",
+                "failed",
+                "running",
+                "attention",
+                "done"
+              ]
+            },
+            "connection": {
+              "type": "object",
+              "propertyNames": {
+                "type": "string",
+                "enum": [
+                  "off",
+                  "connecting",
+                  "online",
+                  "offline",
+                  "refused"
+                ]
+              },
+              "additionalProperties": {
+                "type": "string"
+              },
+              "required": [
+                "off",
+                "connecting",
+                "online",
+                "offline",
+                "refused"
+              ]
+            },
+            "sync": {
+              "type": "object",
+              "propertyNames": {
+                "type": "string",
+                "enum": [
+                  "loading",
+                  "live",
+                  "behind",
+                  "gone"
+                ]
+              },
+              "additionalProperties": {
+                "type": "string"
+              },
+              "required": [
+                "loading",
+                "live",
+                "behind",
+                "gone"
+              ]
+            },
+            "modes": {
+              "type": "object",
+              "propertyNames": {
+                "type": "string",
+                "enum": [
+                  "now",
+                  "interrupt",
+                  "after"
+                ]
+              },
+              "additionalProperties": {
+                "type": "string"
+              },
+              "required": [
+                "now",
+                "interrupt",
+                "after"
+              ]
+            },
+            "outgoing": {
+              "type": "object",
+              "propertyNames": {
+                "type": "string",
+                "enum": [
+                  "waiting",
+                  "held",
+                  "sending",
+                  "failed",
+                  "unknown"
+                ]
+              },
+              "additionalProperties": {
+                "type": "string"
+              },
+              "required": [
+                "waiting",
+                "held",
+                "sending",
+                "failed",
+                "unknown"
+              ]
+            },
+            "tools": {
+              "type": "object",
+              "propertyNames": {
+                "type": "string",
+                "enum": [
+                  "running",
+                  "completed",
+                  "failed",
+                  "canceled"
+                ]
+              },
+              "additionalProperties": {
+                "type": "string"
+              },
+              "required": [
+                "running",
+                "completed",
+                "failed",
+                "canceled"
+              ]
+            },
+            "groups": {
+              "type": "object",
+              "propertyNames": {
+                "type": "string",
+                "enum": [
+                  "waiting",
+                  "label",
+                  "workspace",
+                  "project",
+                  "state",
+                  "none"
+                ]
+              },
+              "additionalProperties": {
+                "type": "string"
+              },
+              "required": [
+                "waiting",
+                "label",
+                "workspace",
+                "project",
+                "state",
+                "none"
+              ],
+              "description": "For a group without a `title`."
+            },
+            "groupBy": {
+              "type": "object",
+              "propertyNames": {
+                "type": "string",
+                "enum": [
+                  "label",
+                  "workspace",
+                  "project",
+                  "state",
+                  "none"
+                ]
+              },
+              "additionalProperties": {
+                "type": "string"
+              },
+              "required": [
+                "label",
+                "workspace",
+                "project",
+                "state",
+                "none"
+              ]
+            },
+            "sort": {
+              "type": "object",
+              "propertyNames": {
+                "type": "string",
+                "enum": [
+                  "activity",
+                  "title",
+                  "created"
+                ]
+              },
+              "additionalProperties": {
+                "type": "string"
+              },
+              "required": [
+                "activity",
+                "title",
+                "created"
+              ]
+            },
+            "problems": {
+              "type": "object",
+              "propertyNames": {
+                "$ref": "../v1.schema.json#/$defs/ProblemCode"
+              },
+              "additionalProperties": {
+                "type": "string"
+              },
+              "required": [
+                "not_connected",
+                "bad_pairing",
+                "password_required",
+                "wrong_password",
+                "insecure",
+                "incompatible",
+                "not_found",
+                "refused",
+                "use_hub",
+                "bad_command",
+                "wrong_contract"
+              ]
+            }
+          },
+          "required": [
+            "type",
+            "states",
+            "connection",
+            "sync",
+            "modes",
+            "outgoing",
+            "tools",
+            "groups",
+            "groupBy",
+            "sort",
+            "problems"
+          ],
+          "description": "The texts for the codes of the session contract. Comes before the others."
+        },
+        {
+          "type": "object",
+          "properties": {
+            "type": {
+              "type": "string",
+              "const": "connection"
+            },
+            "status": {
+              "$ref": "../v1.schema.json#/$defs/ConnectionStatus"
+            }
+          },
+          "required": [
+            "type",
+            "status"
+          ],
+          "description": "The connection changed."
+        },
+        {
+          "type": "object",
+          "properties": {
+            "type": {
+              "type": "string",
+              "const": "sessions"
+            },
+            "view": {
+              "$ref": "../v1.schema.json#/$defs/View"
+            },
+            "current": {
+              "type": "boolean",
+              "description": "False: from before the connection was lost, or not read yet."
+            }
+          },
+          "required": [
+            "type",
+            "view",
+            "current"
+          ],
+          "description": "The whole list, on each change (at most ten times a second)."
+        },
+        {
+          "type": "object",
+          "properties": {
+            "type": {
+              "type": "string",
+              "const": "session"
+            },
+            "session": {
+              "type": "string"
+            },
+            "row": {
+              "anyOf": [
+                {
+                  "$ref": "../v1.schema.json#/$defs/Row"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            }
+          },
+          "required": [
+            "type",
+            "session",
+            "row"
+          ],
+          "description": "The session of the open conversation, also when the list filters it out. Null: closed or not known."
+        },
+        {
+          "type": "object",
+          "properties": {
+            "type": {
+              "type": "string",
+              "const": "conversation"
+            },
+            "session": {
+              "type": "string"
+            },
+            "state": {
+              "$ref": "../v1.schema.json#/$defs/ConversationState"
+            },
+            "reset": {
+              "type": "boolean",
+              "description": "Drop all items shown before."
+            },
+            "items": {
+              "type": "array",
+              "items": {
+                "$ref": "../v1.schema.json#/$defs/Item"
+              }
+            },
+            "removed": {
+              "type": "array",
+              "items": {
+                "type": "integer",
+                "minimum": -9007199254740991,
+                "maximum": 9007199254740991
+              },
+              "description": "`seq` of items to take away."
+            }
+          },
+          "required": [
+            "type",
+            "session",
+            "state",
+            "reset",
+            "items",
+            "removed"
+          ],
+          "description": "Items of the open conversation to add or replace by `seq`."
+        },
+        {
+          "type": "object",
+          "properties": {
+            "type": {
+              "type": "string",
+              "const": "draft"
+            },
+            "session": {
+              "type": "string"
+            },
+            "text": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "type",
+            "session",
+            "text"
+          ],
+          "description": "The text to put into the entry field: after `open`, and empty after `send`."
+        },
+        {
+          "type": "object",
+          "properties": {
+            "type": {
+              "type": "string",
+              "const": "outbox"
+            },
+            "messages": {
+              "type": "array",
+              "items": {
+                "$ref": "../v1.schema.json#/$defs/Outgoing"
+              }
+            }
+          },
+          "required": [
+            "type",
+            "messages"
+          ],
+          "description": "All messages on their way. Show those of a session after its last item."
+        }
+      ],
+      "description": "Parts of the module sessions: events of the session contract. `conversation` adds to the one before, as described there; the others replace it."
+    },
+    "HostCommand": {
+      "anyOf": [
+        {
+          "type": "object",
+          "properties": {
+            "id": {
+              "type": "string",
+              "description": "Chosen by the sender; the `result` carries it."
+            },
+            "do": {
+              "type": "string",
+              "const": "start"
+            },
+            "contract": {
+              "type": "integer",
+              "minimum": -9007199254740991,
+              "maximum": 9007199254740991
+            },
+            "platform": {
+              "type": "string",
+              "enum": [
+                "android",
+                "windows"
+              ]
+            },
+            "saved": {
+              "description": "Everything the core asked to `save`.",
+              "type": "object",
+              "propertyNames": {
+                "type": "string"
+              },
+              "additionalProperties": {
+                "type": "string"
+              }
+            }
+          },
+          "required": [
+            "id",
+            "do",
+            "contract",
+            "platform"
+          ],
+          "additionalProperties": false,
+          "description": "First, once."
+        },
+        {
+          "type": "object",
+          "properties": {
+            "id": {
+              "type": "string",
+              "description": "Chosen by the sender; the `result` carries it."
+            },
+            "do": {
+              "type": "string",
+              "const": "window"
+            },
+            "shown": {
+              "type": "boolean"
+            }
+          },
+          "required": [
+            "id",
+            "do",
+            "shown"
+          ],
+          "additionalProperties": false,
+          "description": "The window came to the front, or left it. Until the first one nothing is in front."
+        },
+        {
+          "type": "object",
+          "properties": {
+            "id": {
+              "type": "string",
+              "description": "Chosen by the sender; the `result` carries it."
+            },
+            "do": {
+              "type": "string",
+              "const": "open"
+            },
+            "path": {
+              "type": "string",
+              "description": "Such as `sessions/<id>`: the module first, each part percent-encoded."
+            }
+          },
+          "required": [
+            "id",
+            "do",
+            "path"
+          ],
+          "additionalProperties": false,
+          "description": "Opens a place, such as from a notification."
+        },
+        {
+          "type": "object",
+          "properties": {
+            "id": {
+              "type": "string",
+              "description": "Chosen by the sender; the `result` carries it."
+            },
+            "do": {
+              "type": "string",
+              "const": "stop"
+            }
+          },
+          "required": [
+            "id",
+            "do"
+          ],
+          "additionalProperties": false,
+          "description": "The host is about to end the core."
+        },
+        {
+          "type": "object",
+          "properties": {
+            "id": {
+              "type": "string",
+              "description": "Chosen by the sender; the `result` carries it."
+            },
+            "do": {
+              "type": "string",
+              "const": "tell"
+            },
+            "module": {
+              "type": "string",
+              "const": "sessions"
+            },
+            "command": {
+              "$ref": "#/$defs/SessionsTold"
+            }
+          },
+          "required": [
+            "id",
+            "do",
+            "module",
+            "command"
+          ],
+          "additionalProperties": false,
+          "description": "What only the host may say to the module sessions."
+        },
+        {
+          "type": "object",
+          "properties": {
+            "do": {
+              "type": "string",
+              "const": "interface"
+            },
+            "message": {
+              "$ref": "#/$defs/AppCommand"
+            },
+            "again": {
+              "description": "Given before, to a core that ended without a result.",
+              "type": "boolean"
+            }
+          },
+          "required": [
+            "do",
+            "message"
+          ],
+          "additionalProperties": false,
+          "description": "A message of the interface. The host always wraps it like this, so an interface can never speak as the host."
+        },
+        {
+          "type": "object",
+          "properties": {
+            "do": {
+              "type": "string",
+              "const": "answer"
+            },
+            "ask": {
+              "type": "string"
+            },
+            "ok": {
+              "type": "boolean",
+              "const": true
+            },
+            "value": {}
+          },
+          "required": [
+            "do",
+            "ask",
+            "ok"
+          ],
+          "additionalProperties": false,
+          "description": "The answer to an `ask`. Each one gets exactly one."
+        },
+        {
+          "type": "object",
+          "properties": {
+            "do": {
+              "type": "string",
+              "const": "answer"
+            },
+            "ask": {
+              "type": "string"
+            },
+            "ok": {
+              "type": "boolean",
+              "const": false
+            },
+            "problem": {
+              "type": "string",
+              "enum": [
+                "unavailable",
+                "no_hub",
+                "unreachable",
+                "not_known",
+                "refused",
+                "failed"
+              ]
+            }
+          },
+          "required": [
+            "do",
+            "ask",
+            "ok",
+            "problem"
+          ],
+          "additionalProperties": false,
+          "description": "The host could not do it."
+        }
+      ],
+      "description": "From the native host to the core."
+    },
+    "SessionsTold": {
+      "anyOf": [
+        {
+          "type": "object",
+          "properties": {
+            "do": {
+              "type": "string",
+              "const": "connect"
+            },
+            "offer": {
+              "description": "Secret. The pairing link of the computer; whoever has it can open the daemon.",
+              "type": "string"
+            },
+            "url": {
+              "description": "Instead of `offer`: a direct address, for an app on the same computer.",
+              "type": "string"
+            },
+            "password": {
+              "description": "Secret.",
+              "type": "string"
+            },
+            "clientId": {
+              "type": "string",
+              "minLength": 1,
+              "description": "Random, made once per installation and kept: the daemon knows the app again by it."
+            },
+            "clientType": {
+              "description": "Default: mobile.",
+              "type": "string",
+              "enum": [
+                "mobile",
+                "browser",
+                "cli"
+              ]
+            }
+          },
+          "required": [
+            "do",
+            "clientId"
+          ],
+          "additionalProperties": false,
+          "description": "Connects, and stays connected until `disconnect`. How it goes comes as `connection`. For another computer, `forget` first."
+        },
+        {
+          "type": "object",
+          "properties": {
+            "do": {
+              "type": "string",
+              "const": "disconnect"
+            }
+          },
+          "required": [
+            "do"
+          ],
+          "additionalProperties": false,
+          "description": "Ends the connection. The list, drafts and waiting messages stay."
+        },
+        {
+          "type": "object",
+          "properties": {
+            "do": {
+              "type": "string",
+              "const": "forget"
+            }
+          },
+          "required": [
+            "do"
+          ],
+          "additionalProperties": false,
+          "description": "Ends the connection and deletes everything saved, as when the computer is removed from the app."
+        },
+        {
+          "type": "object",
+          "properties": {
+            "do": {
+              "type": "string",
+              "const": "answer"
+            },
+            "session": {
+              "type": "string",
+              "description": "Session id."
+            },
+            "request": {
+              "type": "string"
+            },
+            "allow": {
+              "type": "boolean"
+            },
+            "action": {
+              "description": "Id of the chosen action, when the request has actions.",
+              "type": "string"
+            },
+            "note": {
+              "description": "Reason for a no; the agent reads it.",
+              "type": "string"
+            },
+            "answers": {
+              "description": "Per question key; several labels are joined with \", \".",
+              "type": "object",
+              "propertyNames": {
+                "type": "string"
+              },
+              "additionalProperties": {
+                "type": "string"
+              }
+            }
+          },
+          "required": [
+            "do",
+            "session",
+            "request",
+            "allow"
+          ],
+          "additionalProperties": false,
+          "description": "Answers a request. Fails with `use_hub` when its route is hub."
+        }
+      ],
+      "description": "From the host only, as in the session contract. `connect` carries the secrets; `answer` carries what the requester decided in the host's own window."
+    },
+    "HostEvent": {
+      "anyOf": [
+        {
+          "type": "object",
+          "properties": {
+            "type": {
+              "type": "string",
+              "const": "ready"
+            },
+            "contract": {
+              "type": "integer",
+              "minimum": -9007199254740991,
+              "maximum": 9007199254740991
+            },
+            "sessions": {
+              "type": "integer",
+              "minimum": -9007199254740991,
+              "maximum": 9007199254740991,
+              "description": "Version of the session contract."
+            },
+            "paseo": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "type",
+            "contract",
+            "sessions",
+            "paseo"
+          ],
+          "description": "The core is loaded and waits for `start`."
+        },
+        {
+          "type": "object",
+          "properties": {
+            "type": {
+              "type": "string",
+              "const": "interface"
+            },
+            "message": {
+              "$ref": "#/$defs/AppEvent"
+            }
+          },
+          "required": [
+            "type",
+            "message"
+          ],
+          "description": "For the interface, unchanged. Without a window it can be dropped: `attach` brings everything again."
+        },
+        {
+          "type": "object",
+          "properties": {
+            "type": {
+              "type": "string",
+              "const": "ask"
+            },
+            "id": {
+              "type": "string"
+            },
+            "module": {
+              "type": "string",
+              "description": "Id of a module."
+            },
+            "ask": {
+              "$ref": "#/$defs/Ask"
+            }
+          },
+          "required": [
+            "type",
+            "id",
+            "module",
+            "ask"
+          ],
+          "description": "A module needs the host."
+        },
+        {
+          "type": "object",
+          "properties": {
+            "type": {
+              "type": "string",
+              "const": "save"
+            },
+            "key": {
+              "type": "string"
+            },
+            "value": {
+              "type": [
+                "string",
+                "null"
+              ]
+            }
+          },
+          "required": [
+            "type",
+            "key",
+            "value"
+          ],
+          "description": "Keep this text under this key, or delete it when null, at once and in order. It can hold private text, never keys."
+        },
+        {
+          "type": "object",
+          "properties": {
+            "type": {
+              "type": "string",
+              "const": "result"
+            },
+            "id": {
+              "type": "string"
+            },
+            "ok": {
+              "type": "boolean",
+              "const": true
+            },
+            "text": {
+              "type": "string"
+            },
+            "message": {
+              "type": "string"
+            },
+            "seq": {
+              "type": "integer",
+              "minimum": -9007199254740991,
+              "maximum": 9007199254740991
+            },
+            "found": {
+              "type": "object",
+              "properties": {
+                "places": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "properties": {
+                      "seq": {
+                        "type": "integer",
+                        "minimum": -9007199254740991,
+                        "maximum": 9007199254740991
+                      },
+                      "by": {
+                        "type": "string",
+                        "enum": [
+                          "me",
+                          "agent"
+                        ]
+                      }
+                    },
+                    "required": [
+                      "seq",
+                      "by"
+                    ]
+                  }
+                },
+                "more": {
+                  "type": "boolean",
+                  "description": "There are more than these."
+                }
+              },
+              "required": [
+                "places",
+                "more"
+              ]
+            }
+          },
+          "required": [
+            "type",
+            "id",
+            "ok"
+          ],
+          "description": "A command was done. The fields beside `ok` belong to actions of the session contract."
+        },
+        {
+          "type": "object",
+          "properties": {
+            "type": {
+              "type": "string",
+              "const": "result"
+            },
+            "id": {
+              "type": "string"
+            },
+            "ok": {
+              "type": "boolean",
+              "const": false
+            },
+            "problem": {
+              "$ref": "#/$defs/Trouble"
+            },
+            "message": {
+              "description": "For a log, not to show.",
+              "type": "string"
+            }
+          },
+          "required": [
+            "type",
+            "id",
+            "ok",
+            "problem"
+          ],
+          "description": "A command failed."
+        }
+      ],
+      "description": "From the core to the native host."
+    },
+    "Ask": {
+      "oneOf": [
+        {
+          "type": "object",
+          "properties": {
+            "service": {
+              "type": "string",
+              "const": "objectives"
+            }
+          },
+          "required": [
+            "service"
+          ],
+          "additionalProperties": false,
+          "description": "Reads the objectives. The value is the hub's answer to GET /phone/objectives, unchanged."
+        },
+        {
+          "type": "object",
+          "properties": {
+            "service": {
+              "type": "string",
+              "const": "inbox"
+            }
+          },
+          "required": [
+            "service"
+          ],
+          "additionalProperties": false,
+          "description": "Reads what waits for the requester. The value is an `Inbox` of the hub contract."
+        },
+        {
+          "type": "object",
+          "properties": {
+            "service": {
+              "type": "string",
+              "const": "schedules"
+            }
+          },
+          "required": [
+            "service"
+          ],
+          "additionalProperties": false,
+          "description": "Reads reminders and scheduled tasks. The value is the hub's answer, unchanged."
+        },
+        {
+          "type": "object",
+          "properties": {
+            "service": {
+              "type": "string",
+              "const": "workspaces"
+            }
+          },
+          "required": [
+            "service"
+          ],
+          "additionalProperties": false,
+          "description": "Reads the workspaces and their main agents. The value is the hub's answer, unchanged."
+        },
+        {
+          "type": "object",
+          "properties": {
+            "service": {
+              "type": "string",
+              "const": "link"
+            },
+            "url": {
+              "type": "string",
+              "pattern": "^(https?:\\/\\/|mailto:)"
+            }
+          },
+          "required": [
+            "service",
+            "url"
+          ],
+          "additionalProperties": false,
+          "description": "Opens a link outside the app."
+        },
+        {
+          "type": "object",
+          "properties": {
+            "service": {
+              "type": "string",
+              "const": "review"
+            },
+            "about": {
+              "oneOf": [
+                {
+                  "type": "object",
+                  "properties": {
+                    "where": {
+                      "type": "string",
+                      "const": "inbox"
+                    },
+                    "id": {
+                      "type": "string"
+                    },
+                    "requestId": {
+                      "description": "One entry can have the same `id` as another: both together name it.",
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    }
+                  },
+                  "required": [
+                    "where",
+                    "id",
+                    "requestId"
+                  ],
+                  "additionalProperties": false,
+                  "description": "An entry of the hub's inbox."
+                },
+                {
+                  "type": "object",
+                  "properties": {
+                    "where": {
+                      "type": "string",
+                      "const": "item"
+                    },
+                    "id": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "where",
+                    "id"
+                  ],
+                  "additionalProperties": false,
+                  "description": "A recorded item of the hub, which is not in its inbox."
+                },
+                {
+                  "type": "object",
+                  "properties": {
+                    "where": {
+                      "type": "string",
+                      "const": "session"
+                    },
+                    "session": {
+                      "type": "string"
+                    },
+                    "title": {
+                      "type": "string"
+                    },
+                    "request": {
+                      "$ref": "../v1.schema.json#/$defs/PermissionRequest"
+                    }
+                  },
+                  "required": [
+                    "where",
+                    "session",
+                    "title",
+                    "request"
+                  ],
+                  "additionalProperties": false,
+                  "description": "A request that a provider asks within a session. The host gives the decision to the module `sessions` with `tell`."
+                }
+              ]
+            }
+          },
+          "required": [
+            "service",
+            "about"
+          ],
+          "additionalProperties": false,
+          "description": "Opens the host's own window for one thing that waits. The answer only says that it opened, never how the requester decided. For what is at the hub, the host reads itself what it is about."
+        },
+        {
+          "type": "object",
+          "properties": {
+            "service": {
+              "type": "string",
+              "const": "permission"
+            },
+            "permission": {
+              "$ref": "#/$defs/Permission"
+            }
+          },
+          "required": [
+            "service",
+            "permission"
+          ],
+          "additionalProperties": false,
+          "description": "Asks the platform for a permission. The value is {granted}. Only for a module that declared this permission."
+        },
+        {
+          "type": "object",
+          "properties": {
+            "service": {
+              "type": "string",
+              "const": "interface"
+            },
+            "next": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "service"
+          ],
+          "additionalProperties": false,
+          "description": "Reads which interface draws the app, and with `next` chooses the one for the next window. The value is an `InterfaceChoice`."
+        }
+      ],
+      "description": "What a module asks of the host. Not in the list, and never to be added: allowing a request, a key, a command to run."
+    },
+    "Permission": {
+      "type": "string",
+      "enum": [
+        "microphone",
+        "notifications"
+      ],
+      "description": "A permission of the platform, asked for when the module needs it."
+    },
+    "Service": {
+      "type": "string",
+      "enum": [
+        "paseo",
+        "save",
+        "objectives",
+        "inbox",
+        "schedules",
+        "workspaces",
+        "link",
+        "review",
+        "interface"
+      ],
+      "description": "paseo: the sessions of the computer, within the core. save: keep texts. The others are asked of the host, see Ask."
+    },
+    "InterfaceChoice": {
+      "type": "object",
+      "properties": {
+        "choices": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "id": {
+                "type": "string"
+              },
+              "title": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "id",
+              "title"
+            ]
+          }
+        },
+        "now": {
+          "type": "string",
+          "description": "The one this window is drawn with."
+        },
+        "next": {
+          "type": "string",
+          "description": "The one the next window is drawn with. When it differs from `now`, the window has to be opened again."
+        }
+      },
+      "required": [
+        "choices",
+        "now",
+        "next"
+      ],
+      "description": "The host keeps the setting; the core and the modules do not depend on it."
+    }
+  }
+}

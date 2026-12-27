@@ -1,0 +1,7 @@
+<resources>
+    <!-- Only for the moment before the first drawing; the colours of the screens are in compose/ui. -->
+    <style name="PreviewTheme" parent="android:Theme.Material.Light.NoActionBar">
+        <item name="android:windowBackground">@color/window</item>
+    </style>
+    <color name="window">#F7F9FC</color>
+</resources>

@@ -1,0 +1,92 @@
+{
+  "commands": [
+    { "id": "1", "do": "start", "contract": 1 },
+    { "id": "2", "do": "wake" },
+    { "id": "3", "do": "review", "item": "i1" },
+    { "id": "4", "do": "deny", "item": "i2" },
+    { "id": "5", "do": "draft", "item": "i3", "text": "На дев'яту" },
+    { "id": "6", "do": "reply", "item": "i3", "text": "На дев'яту вечора" },
+    { "id": "7", "do": "done", "item": "i4" },
+    { "id": "8", "do": "keys" }
+  ],
+  "events": [
+    { "type": "ready", "contract": 1, "device": "desktop" },
+    { "type": "hub", "state": "online" },
+    {
+      "type": "inbox",
+      "current": true,
+      "inbox": {
+        "at": "2026-12-27T10:00:00.000Z",
+        "items": [
+          {
+            "id": "i1",
+            "kind": "request",
+            "title": "Tidy the notes",
+            "text": "Write D:\\notes\\index.md",
+            "risk": "medium",
+            "expiresAt": "2026-12-27T10:02:00.000Z",
+            "can": ["review", "deny"],
+            "allow": { "where": "here", "prompt": true }
+          },
+          {
+            "id": "i2",
+            "kind": "command",
+            "title": "Free some space",
+            "text": "AI Hub on home asks to run this once.\n\nCommand (PowerShell):\n| Remove-Item D:\\old -Recurse\nFolder: D:\\\nRuns as administrator: no",
+            "risk": "high",
+            "expiresAt": "2026-12-27T10:30:00.000Z",
+            "can": ["deny"],
+            "allow": { "where": "phone", "prompt": true }
+          },
+          { "id": "i3", "kind": "question", "title": "Evening plan", "text": "Коли бронювати столик?", "can": ["reply"], "replyMax": 4000 },
+          {
+            "id": "i4",
+            "kind": "message",
+            "title": "Message from backup",
+            "text": "The backup is done.",
+            "can": ["reply", "done"],
+            "replyMax": 4000,
+            "failed": { "problem": "offline" }
+          }
+        ],
+        "runs": [
+          {
+            "id": "r1",
+            "title": "Clean the build folder",
+            "command": "Remove-Item build -Recurse",
+            "state": "done",
+            "askedBy": "Coordinator",
+            "requestedAt": "2026-12-27T09:00:00.000Z",
+            "outcome": "exit 0",
+            "output": ""
+          }
+        ],
+        "running": [{ "id": "t1", "title": "Tidy the notes", "state": "running", "progress": "Reading" }],
+        "homeOnline": true,
+        "automationsStopped": false,
+        "keys": { "answers": "approved", "allows": "approved" }
+      }
+    },
+    { "type": "result", "id": "3", "ok": true },
+    { "type": "approval", "item": "i1", "step": "open" },
+    { "type": "approval", "item": "i1", "step": "prompt" },
+    { "type": "approval", "item": "i1", "step": "closed", "problem": "cancelled" },
+    { "type": "draft", "item": "i3", "text": "" },
+    { "type": "result", "id": "4", "ok": false, "problem": "not_open", "message": "This request is no longer open." }
+  ],
+  "refused": [
+    { "id": "1", "do": "allow", "item": "i1" },
+    { "id": "2", "do": "review", "item": "i1", "decision": "allow" },
+    { "id": "3", "do": "review", "item": "i1", "text": "Write D:\\notes\\index.md" },
+    { "id": "4", "do": "deny", "item": "i1", "via": "voice" },
+    { "id": "5", "do": "sign", "payload": "{}" },
+    { "id": "6", "do": "reply", "item": "i3", "text": "yes", "check": "0f3a" }
+  ],
+  "signed": [
+    { "v": 1, "at": 1798365600000, "via": "tap", "kind": "permission", "id": "t1", "request_id": "p1", "check": "0f3a5c7e9b1d", "decision": "allow" },
+    { "v": 1, "at": 1798365600000, "via": "tap", "kind": "claude_code", "id": "c1", "check": "0f3a5c7e9b1d", "decision": "deny" },
+    { "v": 1, "at": 1798365600000, "via": "voice", "kind": "question", "id": "t2", "check": "0f3a5c7e9b1d", "answer": "На дев'яту вечора" },
+    { "v": 1, "at": 1798365600000, "via": "tap", "kind": "message", "id": "m1", "check": "0f3a5c7e9b1d", "done": true },
+    { "v": 1, "at": 1798365600000, "via": "tap", "kind": "hands_free", "on": true }
+  ]
+}

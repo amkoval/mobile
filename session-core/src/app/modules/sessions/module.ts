@@ -1,0 +1,179 @@
+// Paseo sessions: the session core behind the shell. The path says which conversation is open.
+import type { Event, Item, PermissionRequest, ProblemCode, Result, Session } from "../../../contract.ts";
+import { CONTRACT, ProblemCode as Codes } from "../../../contract.ts";
+import { AppProblem, trouble } from "../../contract.ts";
+import { type Context, defineModule, type Done, type Module, type Place } from "../../module.ts";
+import { Action, LABELS, Part, Told } from "./contract.ts";
+
+type Talk = Extract<Event, { type: "conversation" }>;
+
+export const sessions = defineModule({
+  id: "sessions",
+  title: "Sessions",
+  icon: "chat",
+  order: 30,
+  platforms: ["android", "windows"],
+  // `sessions/coordinator` is the session of the AI Hub coordinator, whichever it is now.
+  routes: ["sessions", "sessions/coordinator", "sessions/:session"],
+  services: ["paseo", "save", "link", "review"],
+  permissions: [],
+  repeat: ["view", "draft", "send"],
+  action: Action,
+  part: Part,
+  told: Told,
+  create: (context) => new Sessions(context),
+});
+
+class Sessions implements Module<Action, Told> {
+  private readonly context: Context<Part>;
+  private readonly core;
+  private readonly results = new Map<string, (result: Result) => void>();
+  private ids = 0;
+  /** The last state of each part, for a new window. */
+  private readonly parts = new Map<string, Part>();
+  private talk: Talk | null = null;
+  private readonly items = new Map<number, Item>();
+  /** What the path names, and what the core has open. */
+  private wanted: string | null = null;
+  private opened: string | null = null;
+  private inFront = false;
+
+  constructor(context: Context<Part>) {
+    this.context = context;
+    this.core = context.paseo((event) => this.take(event));
+    const problems = Object.fromEntries(Codes.options.map((code) => [code, trouble(code).label])) as Record<ProblemCode, string>;
+    this.keep({ type: "labels", ...LABELS, problems });
+    void this.run({ do: "start", contract: CONTRACT, saved: context.saved() }).catch(context.failed);
+  }
+
+  show({ route, params }: Place): void {
+    if (!this.inFront) void this.run({ do: "wake" }).catch(this.context.failed);
+    this.inFront = true;
+    this.wanted = route === "sessions/coordinator" ? COORDINATOR : (params.session ?? null);
+    this.follow();
+  }
+
+  hide(): void {
+    this.inFront = false;
+    void this.run({ do: "background" }).catch(this.context.failed);
+  }
+
+  stop(): void {
+    void this.run({ do: "disconnect" }).catch(() => {});
+  }
+
+  attach(): void {
+    for (const part of this.parts.values()) this.context.show(part);
+    if (this.talk) this.context.show({ ...this.talk, reset: true, items: [...this.items.values()], removed: [] });
+  }
+
+  async act(action: Action, again: boolean): Promise<Done | void> {
+    switch (action.do) {
+      case "reply": {
+        const request = this.request(action.session, action.request);
+        if (request.route === "hub") throw new AppProblem("use_hub");
+        if (request.kind !== "question" || request.questions.length === 0) throw new AppProblem("bad_command", "Only a question takes a reply.");
+        return this.run({ do: "answer", session: action.session, request: action.request, allow: true, answers: action.answers });
+      }
+      case "deny":
+        return this.run({ do: "answer", session: action.session, request: action.request, allow: false, ...(action.note ? { note: action.note } : {}) });
+      case "review": {
+        const request = this.request(action.session, action.request);
+        const { title, hubTask } = this.core.session(action.session)!;
+        if (request.route === "hub" && !hubTask) throw new AppProblem("use_hub");
+        await this.context.ask({ service: "review", about: request.route === "hub" ? { where: "inbox", id: hubTask!, requestId: request.id } : { where: "session", session: action.session, title, request } });
+        return;
+      }
+      case "link":
+        if (!/^(https?:\/\/|mailto:)/i.test(action.url)) throw new AppProblem("bad_command", "Not a link that can be opened.");
+        await this.context.ask({ service: "link", url: action.url });
+        return;
+      case "draft": {
+        const done = await this.run(action);
+        // Kept for a new window; the present one has it.
+        const draft = this.parts.get("draft") as Extract<Part, { type: "draft" }> | undefined;
+        if (draft?.session === action.session) this.parts.set("draft", { ...draft, text: action.text });
+        return done;
+      }
+      case "send":
+        return this.run({ ...action, ...(again ? { again } : {}) });
+      default:
+        return this.run(action);
+    }
+  }
+
+  async tell(command: Told): Promise<void> {
+    if (command.do === "forget") this.opened = null;
+    await this.run(command);
+    this.follow();
+  }
+
+  /** Opens what the path names, as soon as that is possible. */
+  private follow(): void {
+    const next = this.wanted === COORDINATOR ? (this.core.coordinator() ?? null) : this.wanted;
+    if (next === this.opened) return;
+    const before = this.opened;
+    this.opened = next;
+    if (before) {
+      this.talk = null;
+      this.items.clear();
+      for (const part of ["session", "draft"]) this.parts.delete(part);
+    }
+    if (!next) return void this.run({ do: "close" }).catch(this.context.failed);
+    this.run({ do: "open", session: next }).catch((error) => {
+      if (this.opened === next) this.opened = null;
+      // Without a computer the part `connection` says why; `connect` brings it here again.
+      if (error.code !== "not_connected") this.context.failed(error);
+    });
+  }
+
+  private request(session: string, id: string): PermissionRequest {
+    const found: Session | undefined = this.core.session(session);
+    const request = found?.requests.find((r) => r.id === id);
+    if (!request) throw new AppProblem("not_found", "This request is no longer open.");
+    return request;
+  }
+
+  private async run(command: { do: string } & Record<string, unknown>): Promise<Done | void> {
+    const id = `m${++this.ids}`;
+    const result = new Promise<Result>((resolve) => this.results.set(id, resolve));
+    void this.core.handle({ ...command, id });
+    const { type: _, id: __, ...answer } = await result;
+    if (!answer.ok) throw new AppProblem(answer.problem, answer.message);
+    const { ok: ___, ...done } = answer;
+    return done;
+  }
+
+  private keep(part: Part): void {
+    this.parts.set(part.type, part);
+    this.context.show(part);
+  }
+
+  private take(event: Event): void {
+    switch (event.type) {
+      case "ready":
+        return;
+      case "result":
+        this.results.get(event.id)?.(event);
+        this.results.delete(event.id);
+        return;
+      case "save":
+        return this.context.save(event.key, event.value);
+      case "conversation":
+        if (event.session !== this.opened) return;
+        if (event.reset) this.items.clear();
+        for (const item of event.items) this.items.set(item.seq, item);
+        for (const seq of event.removed) this.items.delete(seq);
+        this.talk = event;
+        return this.context.show(event);
+      case "sessions":
+        this.keep(event);
+        if (this.wanted === COORDINATOR && !this.opened) this.follow();
+        return;
+      default:
+        return this.keep(event);
+    }
+  }
+}
+
+const COORDINATOR = "\0coordinator";

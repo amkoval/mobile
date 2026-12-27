@@ -1,0 +1,53 @@
+package ai.hub.phone.app
+
+import ai.hub.phone.core.HubClient
+import java.io.IOException
+import kotlinx.coroutines.CoroutineDispatcher
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+
+/** Thrown by a service that cannot do it. An [IOException] counts as UNREACHABLE. */
+class Unanswered(val problem: AskProblem) : Exception(problem.name)
+
+/**
+ * What the native host does for the modules. It stays this short: no service allows a request, returns a key or runs a
+ * command.
+ */
+interface Services {
+    val hub: HubReading
+
+    /** Opens it outside the app. It is always http, https or mailto. */
+    suspend fun open(link: String)
+
+    /**
+     * Opens the host's own window and returns at once. What the requester decides there goes to the hub as a signed
+     * answer, or to [AppHost.decide]; the core and the interface do not learn it from here. What the window shows of an
+     * item of the hub, and the `check` that goes into the answer, come from the hub and never from the core.
+     */
+    suspend fun review(about: About)
+
+    /** Asks for it if necessary; whether it is granted. */
+    suspend fun permission(permission: Permission): Boolean
+}
+
+/** Reads of the hub, each as the JSON the hub gave. [client] is null while the app is not paired with a hub. */
+class HubReading(private val io: CoroutineDispatcher = Dispatchers.IO, private val client: () -> HubClient?) {
+    suspend fun objectives(): String = read { objectives() }
+
+    private suspend fun read(what: HubClient.() -> String): String = withContext(io) {
+        val hub = client() ?: throw Unanswered(AskProblem.NO_HUB)
+        try {
+            hub.what()
+        } catch (error: HubClient.HubError) {
+            throw Unanswered(
+                when (error.status) {
+                    // A hub from before this route.
+                    404 -> AskProblem.UNAVAILABLE
+                    401, 403 -> AskProblem.REFUSED
+                    503 -> AskProblem.NOT_KNOWN
+                    else -> AskProblem.UNREACHABLE
+                },
+            )
+        }
+    }
+}

@@ -13,9 +13,9 @@ it("sends the next message when the first arrived although its answer was lost",
     },
   };
   const outbox = new Outbox({ link: () => link, session: () => ({ requests: [], busy: false }) as unknown as Session, changed: () => {}, save: () => {} });
-  const first = outbox.add("s", "first", "now", []);
-  outbox.add("s", "second", "now", []);
-  outbox.confirmed(first);
+  outbox.add("1", "s", "first", "now", []);
+  outbox.add("2", "s", "second", "now", []);
+  outbox.confirmed("1");
   lose(new Error("timed out"));
   await expect.poll(() => sent).toEqual(["first", "second"]);
 });

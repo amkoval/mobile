@@ -389,6 +389,16 @@
               "items": {
                 "$ref": "#/$defs/Image"
               }
+            },
+            "message": {
+              "description": "Its id, a random UUID. With it, a host can give the same `send` again after the core ended without a result.",
+              "type": "string",
+              "format": "uuid",
+              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+            },
+            "again": {
+              "description": "This `send` was given before, to a core that ended without a result. The message is not delivered twice.",
+              "type": "boolean"
             }
           },
           "required": [

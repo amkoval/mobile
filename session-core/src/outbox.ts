@@ -59,15 +59,15 @@ export class Outbox {
     if (this.entries.length > 0) this.publish();
   }
 
-  add(session: string, text: string, mode: SendMode, files: Image[]): string {
-    const id = crypto.randomUUID();
+  /** `again`: an earlier core may have sent it already, so it counts as tried once. */
+  add(id: string, session: string, text: string, mode: SendMode, files: Image[], again = false): void {
+    if (this.entries.some((e) => e.id === id)) return;
     if (files.length > 0) this.host.save(FILES + id, JSON.stringify(files));
     const at = new Date().toISOString();
-    const entry: Entry = { id, session, text, mode, images: files.length, state: "waiting", at, files, overRequest: false, attempts: 0, spent: false };
+    const entry: Entry = { id, session, text, mode, images: files.length, state: "waiting", at, files, overRequest: false, attempts: again ? 1 : 0, spent: false };
     this.entries.push(entry);
     this.set(entry, "waiting");
     this.flush();
-    return id;
   }
 
   release(id: string): boolean {
