@@ -140,6 +140,14 @@ class MessagesTest {
         assertEquals("later", time("later", ZoneOffset.UTC, now))
     }
 
+    @Test
+    fun showsHowFarSomethingIsScrolledToTheSide() {
+        assertEquals(null, thumb(0, 0, 300f))
+        assertEquals(0f to 225f, thumb(0, 100, 300f))
+        // At the end it touches the edge.
+        assertEquals(75f to 225f, thumb(100, 100, 300f))
+    }
+
     /** 4.5 to 1, as WCAG asks of text, and 3 to 1 for what else has to be seen. */
     @Test
     fun textStandsOutFromWhatIsBehindIt() {

@@ -1,6 +1,7 @@
 package ai.hub.app.ui
 
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
@@ -28,6 +29,12 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size as Area
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.LiveRegionMode
@@ -80,6 +87,36 @@ internal fun Modifier.named(name: String) = semantics { text = AnnotatedString(n
 internal fun Inside(name: String, empty: Boolean, style: TextStyle, modifier: Modifier, field: @Composable () -> Unit) = Box(modifier.heightIn(min = Size.target), Alignment.CenterStart) {
     if (empty) Text(name, Modifier.clearAndSetSemantics {}, MaterialTheme.colorScheme.onSurfaceVariant, style = style)
     field()
+}
+
+/** What scrolls under its upper edge fades out there, as long as there is [more]. [back]: the colour behind it. */
+internal fun Modifier.fadesAbove(back: Color, more: () -> Boolean) = drawWithContent {
+    drawContent()
+    val high = Space.l.toPx()
+    if (more()) drawRect(Brush.verticalGradient(listOf(back, back.copy(alpha = 0f)), 0f, high), size = Area(size.width, high))
+}
+
+/** Around something that scrolls to the side: a bar at the bottom and fading edges tell that there is more. */
+@Composable
+internal fun Modifier.sideways(scroll: ScrollState, back: Color): Modifier {
+    val colour = MaterialTheme.colorScheme.outline
+    return drawWithContent {
+        drawContent()
+        val (from, wide) = thumb(scroll.value, scroll.maxValue, size.width) ?: return@drawWithContent
+        val fade = Space.xl.toPx()
+        val clear = back.copy(alpha = 0f)
+        if (scroll.canScrollBackward) drawRect(Brush.horizontalGradient(listOf(back, clear), 0f, fade), size = Area(fade, size.height))
+        if (scroll.canScrollForward) drawRect(Brush.horizontalGradient(listOf(clear, back), size.width - fade, size.width), Offset(size.width - fade, 0f), Area(fade, size.height))
+        val high = 3.dp.toPx()
+        drawRoundRect(colour, Offset(from, size.height - high), Area(wide, high), CornerRadius(high / 2))
+    }
+}
+
+/** Where the bar starts and how wide it is. Null: all of it is in view. */
+internal fun thumb(value: Int, max: Int, width: Float): Pair<Float, Float>? {
+    if (max <= 0 || width <= 0f) return null
+    val part = width / (width + max)
+    return value * part to width * part
 }
 
 @Composable

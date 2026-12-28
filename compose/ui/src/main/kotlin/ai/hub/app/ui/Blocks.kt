@@ -21,6 +21,7 @@ import androidx.compose.material3.VerticalDivider
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.layout
 import androidx.compose.ui.platform.LocalDensity
@@ -76,7 +77,8 @@ private fun One(block: Block, onLink: (String) -> Unit) {
             val columns = maxOf(block.head.orEmpty().size, block.rows.orEmpty().maxOfOrNull { it.size } ?: 0)
             // Letters, not pixels: with large text a word still fits.
             val least = with(LocalDensity.current) { CELL.toDp() } * columns
-            Column(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).asWideAs(least)) {
+            val scroll = rememberScrollState()
+            Column(Modifier.fillMaxWidth().sideways(scroll, MaterialTheme.colorScheme.surface).padding(bottom = Space.s).horizontalScroll(scroll).asWideAs(least)) {
                 for (row in listOf(block.head.orEmpty()) + block.rows.orEmpty()) {
                     Cells(row, columns, if (row === block.head) FontWeight.SemiBold else FontWeight.Normal, onLink)
                     HorizontalDivider()
@@ -113,11 +115,14 @@ private fun Cells(cells: List<List<Span>>, columns: Int, weight: FontWeight, onL
 }
 
 @Composable
-private fun Code(text: String) = Text(
-    text.trimEnd('\n'),
-    Modifier.fillMaxWidth().background(MaterialTheme.colorScheme.surfaceContainer, Corner.row).horizontalScroll(rememberScrollState()).padding(Space.m),
-    style = MaterialTheme.typography.bodyMedium, fontFamily = FontFamily.Monospace, softWrap = false,
-)
+private fun Code(text: String) {
+    val scroll = rememberScrollState()
+    val back = MaterialTheme.colorScheme.surfaceContainer
+    Text(
+        text.trimEnd('\n'), Modifier.fillMaxWidth().clip(Corner.row).background(back).sideways(scroll, back).horizontalScroll(scroll).padding(Space.m),
+        style = MaterialTheme.typography.bodyMedium, fontFamily = FontFamily.Monospace, softWrap = false,
+    )
+}
 
 @Composable
 private fun words(spans: List<Span>, onLink: (String) -> Unit) = words(spans, MaterialTheme.colorScheme.primary, MaterialTheme.colorScheme.surfaceContainerHigh, onLink)

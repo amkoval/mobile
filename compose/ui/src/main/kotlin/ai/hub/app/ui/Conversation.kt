@@ -195,7 +195,7 @@ private fun Talking(state: AppState, session: String, row: Row?, talk: Talk?, la
         if (talk != null && talk.state.sync != "live") Column(Modifier.padding(horizontal = Space.l, vertical = Space.xs)) {
             Note(sentences(labels.sync[talk.state.sync] ?: talk.state.sync, talk.state.problem?.let { labels.problems[it] }), Tone.of(talk.state.sync))
         }
-        Box(Modifier.weight(1f)) {
+        Box(Modifier.weight(1f).fadesAbove(MaterialTheme.colorScheme.surface) { scroll.canScrollForward }) {
             // From the end, so that it starts there and new things push the old ones up.
             LazyColumn(
                 Modifier.fillMaxSize(), scroll, PaddingValues(horizontal = Space.l, vertical = Space.s), reverseLayout = true, verticalArrangement = Arrangement.spacedBy(Space.m, Alignment.Bottom), horizontalAlignment = Alignment.CenterHorizontally,
