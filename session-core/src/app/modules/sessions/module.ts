@@ -89,11 +89,10 @@ class Sessions implements Module<Action, Told> {
         await this.context.ask({ service: "link", url: action.url });
         return;
       case "draft": {
-        const done = await this.run(action);
-        // Kept for a new window; the present one has it.
+        // Kept for a new window; the present one has it. Before the wait, in which the message can be sent.
         const draft = this.parts.get("draft") as Extract<Part, { type: "draft" }> | undefined;
         if (draft?.session === action.session) this.parts.set("draft", { ...draft, text: action.text });
-        return done;
+        return this.run(action);
       }
       case "send":
         return this.run({ ...action, ...(again ? { again } : {}) });
