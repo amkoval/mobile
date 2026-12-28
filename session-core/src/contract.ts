@@ -253,6 +253,7 @@ export const ConnectionStatus = named(
     problem: ProblemCode.optional().describe("Set when offline or refused. offline is tried again at `retryAt`; after refused, `connect` again when the cause is gone."),
     retryAt: time.optional(),
     host: z.object({ name: z.string().nullable(), version: z.string().nullable() }).optional(),
+    readOnly: z.literal(true).optional().describe("Set, in every state but off, when it was connected with `readOnly`. Without it an older core did not know that option and may write."),
   }),
 );
 export type ConnectionStatus = z.infer<typeof ConnectionStatus>;
@@ -278,6 +279,7 @@ export const ConnectOptions = z.object({
   password: z.string().optional().describe("Secret."),
   clientId: z.string().min(1).describe("Random, made once per installation and kept: the daemon knows the app again by it."),
   clientType: z.enum(["mobile", "browser", "cli"]).optional().describe("Default: mobile."),
+  readOnly: z.boolean().optional().describe("Asks the computer for no right to change anything: it refuses to send, answer and stop, and nothing is marked as seen. Default: false."),
 });
 export type ConnectOptions = z.infer<typeof ConnectOptions>;
 

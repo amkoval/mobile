@@ -252,7 +252,7 @@ export class SessionCore {
   /** The open session has something new, and the requester is looking at it. */
   private seeOpened(): void {
     const state = this.opened ? this.sessions.get(this.opened)?.state : undefined;
-    if (!this.inFront || !this.current || (state !== "attention" && state !== "failed")) return;
+    if (!this.inFront || !this.current || this.link?.readOnly || (state !== "attention" && state !== "failed")) return;
     // Not worth a message when it fails: the mark stays, and goes with the next look.
     void this.link?.markSeen(this.opened!).catch(() => {});
   }

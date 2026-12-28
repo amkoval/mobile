@@ -15,6 +15,8 @@ interface Peer {
   /** Subscription id of the list, and of each watched timeline. */
   list?: string;
   timelines: Map<string, string>;
+  /** What `hello` asked for. Not set: everything. */
+  permissions?: string[];
 }
 export interface Options {
   password?: string;
@@ -25,6 +27,7 @@ export interface Options {
   page?: number;
 }
 
+const WRITES = ["send_agent_message_request", "agent_permission_response", "cancel_agent_request", "clear_agent_attention"];
 const AT = "2026-01-01T10:00:00.000Z";
 const project = (name: string) => ({
   projectKey: name,
@@ -205,6 +208,7 @@ export class FakeDaemon {
         return peer.socket.close(4401);
       }
       this.peers.add(peer);
+      peer.permissions = message.sessionPermissions;
       peer.socket.on("close", () => this.peers.delete(peer));
       return peer.send({
         type: "status",
@@ -225,6 +229,9 @@ export class FakeDaemon {
 
   private answer(peer: Peer, r: Json): void {
     const reply = (type: string, payload: Json) => peer.send({ type, payload: { requestId: r.requestId, ...payload } });
+    if (WRITES.includes(r.type) && peer.permissions && !peer.permissions.includes("workspace.write")) {
+      return reply("rpc_error", { requestType: r.type, error: `Session is not authorized for ${r.type}`, code: "access_denied" });
+    }
     switch (r.type) {
       case "ping":
         return reply("pong", { clientSentAt: r.clientSentAt, serverReceivedAt: Date.now(), serverSentAt: Date.now() });

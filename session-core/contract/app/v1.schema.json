@@ -2163,6 +2163,10 @@
                 "browser",
                 "cli"
               ]
+            },
+            "readOnly": {
+              "description": "Asks the computer for no right to change anything: it refuses to send, answer and stop, and nothing is marked as seen. Default: false.",
+              "type": "boolean"
             }
           },
           "required": [

@@ -192,6 +192,31 @@ describe("session list", () => {
     daemon.agent("a", finished);
     await screen.until("seen again", () => daemon.asked("clear_agent_attention").length === 2);
   });
+
+  it("changes nothing when it connects read only", async () => {
+    const daemon = await daemonWith({}, (d) => {
+      d.agent("a", { requiresAttention: true, attentionReason: "finished", pendingPermissions: [request("r1")] });
+      d.say("a", agentSays("Hello"));
+    });
+    const screen = await screenOn(daemon, {}, { url: daemon.url, readOnly: true });
+    await screen.until("the list", screen.listed);
+    const states = screen.events.flatMap((e) => (e.type === "connection" ? [e.status] : []));
+    expect(states.map((s) => s.readOnly)).toEqual(states.map(() => true));
+    expect(states.map((s) => s.state)).toContain("online");
+    await screen.do({ do: "open", session: "a" });
+    await screen.until("the conversation", screen.live);
+    expect(screen.last("conversation")?.items.map((i) => i.text)).toEqual(["Hello"]);
+    // The daemon refuses, whatever is asked of the core.
+    expect(await screen.do({ do: "stop", session: "a" })).toMatchObject({ ok: false, problem: "refused" });
+    expect(await screen.do({ do: "seen", session: "a" })).toMatchObject({ ok: false, problem: "refused" });
+    expect(await screen.do({ do: "answer", session: "a", request: "r1", allow: true })).toMatchObject({ ok: false });
+    await screen.do({ do: "send", session: "a", text: "x" });
+    await screen.until("not sent", () => outbox(screen).length === 1 && !/sending|waiting/.test(outbox(screen)[0]!));
+    expect(daemon.delivered).toEqual([]);
+    // Opening it did not try to mark it: the one request is the command above.
+    expect(daemon.asked("clear_agent_attention")).toHaveLength(1);
+    expect(daemon.agents.get("a")!.requiresAttention).toBe(true);
+  });
 });
 
 describe("conversation", () => {

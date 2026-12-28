@@ -75,6 +75,10 @@
                 "browser",
                 "cli"
               ]
+            },
+            "readOnly": {
+              "description": "Asks the computer for no right to change anything: it refuses to send, answer and stop, and nothing is marked as seen. Default: false.",
+              "type": "boolean"
             }
           },
           "required": [
@@ -1025,6 +1029,11 @@
             "name",
             "version"
           ]
+        },
+        "readOnly": {
+          "description": "Set, in every state but off, when it was connected with `readOnly`. Without it an older core did not know that option and may write.",
+          "type": "boolean",
+          "const": true
         }
       },
       "required": [

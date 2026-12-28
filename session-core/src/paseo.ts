@@ -20,10 +20,12 @@ export type Unsubscribe = () => void;
 export const PASEO_VERSION = own.dependencies["@getpaseo/client"];
 
 /** Everything this module is allowed to do. The daemon refuses the rest, whatever the credential could do. */
-const PERMISSIONS = ["daemon.read", "workspace.read", "workspace.write"] as const;
+const READ = ["daemon.read", "workspace.read"] as const;
+const PERMISSIONS = [...READ, "workspace.write"] as const;
 const PAGE = 200;
 
 export class PaseoLink {
+  readonly readOnly: boolean;
   private readonly client: DaemonClient;
   private readonly statusListeners = new Set<(status: ConnectionStatus) => void>();
   private refused: ConnectionStatus["problem"];
@@ -32,12 +34,13 @@ export class PaseoLink {
 
   constructor(options: ConnectOptions) {
     const target = targetOf(options);
+    this.readOnly = options.readOnly === true;
     this.client = new DaemonClient({
       ...target,
       clientId: options.clientId,
       clientType: options.clientType ?? "mobile",
       ...(options.password ? { password: options.password } : {}),
-      sessionPermissions: [...PERMISSIONS],
+      sessionPermissions: [...(options.readOnly ? READ : PERMISSIONS)],
       reconnect: { enabled: true, baseDelayMs: 1_000, maxDelayMs: 30_000 },
       suppressSendErrors: true,
       // The library logs addresses and message bodies; nothing of that belongs in an app log.
@@ -81,6 +84,10 @@ export class PaseoLink {
   }
 
   status(): ConnectionStatus {
+    return { ...this.connection(), ...(this.readOnly ? { readOnly: true as const } : {}) };
+  }
+
+  private connection(): ConnectionStatus {
     const state = this.client.getConnectionState();
     if (state.status === "connected") {
       this.refused = undefined;
