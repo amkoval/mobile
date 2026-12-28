@@ -1,9 +1,11 @@
 package ai.hub.app.ui
 
 import ai.hub.app.ui.AppState.Companion.SESSIONS
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.FlowRow
@@ -18,31 +20,38 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.FilledIconButton
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.runtime.staticCompositionLocalOf
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.KeyEvent
 import androidx.compose.ui.input.key.KeyEventType
@@ -55,14 +64,22 @@ import androidx.compose.ui.input.key.type
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
+import androidx.compose.ui.semantics.text
+import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.TextRange
+import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontStyle
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.launch
 import kotlinx.serialization.json.put
@@ -74,7 +91,8 @@ internal fun SessionScreen(state: AppState, look: Look, id: String?, narrow: Boo
     val labels = state.labels
     val row = shown?.row
     Column(Modifier.fillMaxSize()) {
-        Head(row?.title ?: if (id == null) "Coordinator" else "Session", onBack, onList?.let { show -> @Composable { ListButton(look, "Show the list", show) } }, below = { if (row != null && labels != null) About(state, row, labels) }) {
+        val about = if (row != null && labels != null) about(row, labels, Tone.of(row.state).paint(MaterialTheme.colorScheme).text) else null
+        Head(row?.title ?: if (id == null) "Coordinator" else "Session", onBack, onList?.let { show -> @Composable { ListButton(look, "Show the list", show) } }, about, below = { if (row != null && labels != null) Below(state, row, labels) }) {
             ChatSize(look)
             if (row?.busy == true) {
                 val stop = { state.act(SESSIONS, "stop") { put("session", row.id) } }
@@ -85,6 +103,7 @@ internal fun SessionScreen(state: AppState, look: Look, id: String?, narrow: Boo
                 }
             }
         }
+        HorizontalDivider()
         val talk = state.talk?.takeIf { it.session == shown?.session }
         if (shown == null || labels == null || row == null && talk == null) return@Column Empty(nothing(state, id))
         Box(Modifier.weight(1f)) { ChatText(look) { Talking(state, shown.session, row, talk, labels, Modifier) } }
@@ -120,13 +139,15 @@ private fun nothing(state: AppState, id: String?): String {
     }
 }
 
+/** How it is, in the colour of its state, and where it runs. */
+private fun about(row: Row, labels: Labels, colour: Color) = buildAnnotatedString {
+    withStyle(SpanStyle(colour, fontWeight = FontWeight.SemiBold)) { append(labels.states[row.state] ?: row.state) }
+    for (part in listOfNotNull(row.model ?: row.provider, row.workspace?.name)) append(" · $part")
+}
+
 @Composable
-private fun About(state: AppState, row: Row, labels: Labels) {
+private fun Below(state: AppState, row: Row, labels: Labels) {
     var open by remember(row.id) { mutableStateOf(false) }
-    FlowRow(horizontalArrangement = Arrangement.spacedBy(Space.s), verticalArrangement = Arrangement.spacedBy(Space.xs), itemVerticalAlignment = Alignment.CenterVertically) {
-        Chip(labels.states[row.state] ?: row.state, Tone.of(row.state))
-        Quiet(listOfNotNull(row.model ?: row.provider, row.workspace?.name, row.labels.joinToString(", ").ifEmpty { null }).joinToString("  ·  "))
-    }
     row.error?.let { Note(it, Tone.WRONG) }
     if (row.children.isEmpty()) return
     Unfolder("Started by it: ${row.children.size}", open) { open = !open }
@@ -150,6 +171,23 @@ private fun Unfolder(title: String, open: Boolean, onClick: () -> Unit) = TextBu
 private fun Talking(state: AppState, session: String, row: Row?, talk: Talk?, labels: Labels, modifier: Modifier) {
     val scroll = remember(session) { LazyListState() }
     var atEnd by remember(session) { mutableStateOf(true) }
+    val unfolded = remember(session) { mutableStateListOf<Int>() }
+    val entries = remember(talk?.items) { folded(talk?.items.orEmpty()) }
+    fun fold(steps: Entry.Steps) {
+        val shown = scroll.layoutInfo.visibleItemsInfo.find { it.key == steps.key }
+        val opens = steps.first !in unfolded
+        if (opens) unfolded += steps.first else unfolded -= steps.first
+        if (shown == null) return
+        // The list is laid out from its end: its line stays where it was, or goes up to make room for what unfolds under it.
+        val height = scroll.layoutInfo.viewportSize.height
+        if (opens) scroll.requestScrollToItem(shown.index + steps.items.size, -maxOf(shown.offset, height / 2))
+        else scroll.requestScrollToItem((shown.index - steps.items.size).coerceAtLeast(0), -shown.offset)
+    }
+    // Unfolding can lead away from the end without a scroll of the user.
+    LaunchedEffect(unfolded.size) {
+        withFrameNanos {}
+        atEnd = scroll.firstVisibleItemIndex == 0
+    }
     val outbox = state.outbox.filter { it.session == session }
     val requests = row?.requests.orEmpty()
     // The end stays in view until the user leaves it. New things alone do not count as leaving.
@@ -164,11 +202,18 @@ private fun Talking(state: AppState, session: String, row: Row?, talk: Talk?, la
         Box(Modifier.weight(1f)) {
             // From the end, so that it starts there and new things push the old ones up.
             LazyColumn(
-                Modifier.fillMaxSize(), scroll, PaddingValues(horizontal = Space.l, vertical = Space.s), reverseLayout = true, verticalArrangement = Arrangement.spacedBy(Space.s, Alignment.Bottom),
+                Modifier.fillMaxSize(), scroll, PaddingValues(horizontal = Space.l, vertical = Space.s), reverseLayout = true, verticalArrangement = Arrangement.spacedBy(Space.m, Alignment.Bottom), horizontalAlignment = Alignment.CenterHorizontally,
             ) {
                 items(requests.asReversed(), { "request/" + it.id }) { RequestCard(state, session, it) }
-                items(outbox.asReversed(), { "out/" + it.id }) { Sent(state, it, labels) }
-                items(talk?.items.orEmpty().asReversed(), { it.seq }, { it.kind }) { SaidItem(state, it, labels) }
+                items(outbox.asReversed(), { "out/" + it.id }) { Reading { Sent(state, it, labels) } }
+                for (entry in entries.asReversed()) when (entry) {
+                    is Entry.One -> item(entry.item.seq, entry.item.kind) { Reading { SaidItem(state, entry.item, labels) } }
+                    is Entry.Steps -> {
+                        val open = entry.first in unfolded
+                        if (open) items(entry.items.asReversed(), { it.seq }, { it.kind }) { Reading(Modifier.padding(start = Space.xl)) { SaidItem(state, it, labels) } }
+                        item(entry.key, "steps") { Reading { StepsLine(entry, open, labels) { fold(entry) } } }
+                    }
+                }
                 if (talk?.state?.older == true) item("older") { Older(state) }
                 if (talk?.state?.sync == "live" && talk.items.isEmpty()) item("none") { Quiet("Nothing was said here yet.") }
             }
@@ -179,6 +224,61 @@ private fun Talking(state: AppState, session: String, row: Row?, talk: Talk?, la
                 }
             }
         }
+    }
+}
+
+/** In the middle, and not wider than can be read well. */
+@Composable
+private fun Reading(modifier: Modifier = Modifier, content: @Composable BoxScope.() -> Unit) = Box(Modifier.widthIn(max = Size.reading).fillMaxWidth().then(modifier), content = content)
+
+/** What the conversation shows: one thing that was said, or all the agent did between two of them. */
+internal sealed interface Entry {
+    data class One(val item: Item) : Entry
+
+    data class Steps(val items: List<Item>) : Entry {
+        /** Stays the same while more steps follow. */
+        val first get() = items.first().seq
+        val key get() = "steps/$first"
+    }
+}
+
+internal fun folded(items: List<Item>): List<Entry> = buildList {
+    val steps = mutableListOf<Item>()
+    fun end() {
+        if (steps.isNotEmpty()) add(Entry.Steps(steps.toList()))
+        steps.clear()
+    }
+    for (item in items) {
+        if (item.kind == "tool" || item.kind == "thinking") {
+            steps += item
+            continue
+        }
+        end()
+        add(Entry.One(item))
+    }
+    end()
+}
+
+/** One line for all the steps. What failed or still runs is told on it, also when there is no room for the rest. */
+@Composable
+private fun StepsLine(steps: Entry.Steps, open: Boolean, labels: Labels, onClick: () -> Unit) {
+    val tools = steps.items.filter { it.kind == "tool" }
+    val last = tools.lastOrNull()?.let { it.text.lineSequence().first().ifBlank { it.tool?.name ?: "Tool" } }
+    val count = if (tools.size == 1) "1 step" else "${tools.size} steps"
+    val failed = tools.count { it.tool?.status == "failed" }
+    val colours = MaterialTheme.colorScheme
+    val style = MaterialTheme.typography.bodySmall
+    Row(
+        Modifier.fillMaxWidth().clip(Corner.row).clickable(onClickLabel = if (open) "Hide the steps" else "Show the steps", role = Role.Button, onClick = onClick)
+            .semantics { stateDescription = if (open) "Unfolded" else "Folded" }.heightIn(min = Size.target),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Icon(if (open) Icons.down else Icons.open, null, Modifier.padding(end = Space.s), colours.onSurfaceVariant)
+        Text(if (last == null) "Thinking" else "$count: $last", Modifier.weight(1f, fill = false), colours.onSurfaceVariant, style = style, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        @Composable
+        fun Told(text: String, tone: Tone) = Text(" · $text", color = tone.paint(colours).text, style = style, fontWeight = FontWeight.SemiBold)
+        if (failed > 0) Told("$failed ${(labels.tools["failed"] ?: "failed").lowercase()}", Tone.WRONG)
+        if (tools.any { it.tool?.status == "running" }) Told(labels.tools["running"] ?: "Running", Tone.WORK)
     }
 }
 
@@ -197,22 +297,21 @@ private fun SaidItem(state: AppState, item: Item, labels: Labels) {
     when (item.kind) {
         "me" -> Mine { Text(item.text, style = MaterialTheme.typography.bodyLarge) }
         "agent", "message" -> SelectionContainer {
-            Column(Modifier.widthIn(max = Size.reading).fillMaxWidth(), Arrangement.spacedBy(Space.xs)) {
+            Column(Modifier.fillMaxWidth(), Arrangement.spacedBy(Space.xs)) {
                 if (item.kind == "message") Quiet("From ${item.from ?: "another session"}")
                 Blocks(item.blocks ?: listOf(Block("text", listOf(Span(item.text))))) { url -> state.act(SESSIONS, "link") { put("url", url) } }
             }
         }
-        "thinking" -> Column {
-            var open by remember { mutableStateOf(false) }
-            Unfolder("Thinking", open) { open = !open }
-            if (open) SelectionContainer { Text(item.text, style = MaterialTheme.typography.bodyMedium, fontStyle = FontStyle.Italic) }
-        }
+        "thinking" -> SelectionContainer { Text(item.text, color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodyMedium, fontStyle = FontStyle.Italic) }
         "tool" -> ToolCall(state, item, labels)
-        "todo" -> Column {
-            Quiet("Tasks")
-            for (todo in item.todo.orEmpty()) Row(Modifier.semantics(mergeDescendants = true) {}) {
-                Tick(todo.done)
-                Text(todo.text, style = MaterialTheme.typography.bodyLarge)
+        "todo" -> Surface(Modifier.fillMaxWidth(), Corner.card, MaterialTheme.colorScheme.surfaceContainer) {
+            Column(Modifier.padding(Space.l), Arrangement.spacedBy(Space.xs)) {
+                val todos = item.todo.orEmpty()
+                Quiet("Tasks · ${todos.count { it.done }} of ${todos.size} done")
+                for (todo in todos) Row(Modifier.semantics(mergeDescendants = true) {}) {
+                    Tick(todo.done)
+                    Text(todo.text, color = if (todo.done) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.onSurface, style = MaterialTheme.typography.bodyLarge)
+                }
             }
         }
         "error" -> Note(item.text, Tone.WRONG)
@@ -221,16 +320,12 @@ private fun SaidItem(state: AppState, item: Item, labels: Labels) {
     }
 }
 
-/** So wide that a line can still be read. */
-
+/** The side and the colour tell whose it is; a screen reader hears it. */
 @Composable
-private fun Mine(content: @Composable ColumnScope.() -> Unit) = Box(Modifier.fillMaxWidth().padding(start = 40.dp), Alignment.CenterEnd) {
-    Surface(shape = Corner.card, color = MaterialTheme.colorScheme.primaryContainer) {
-        SelectionContainer {
-            Column(Modifier.widthIn(max = Size.reading).padding(Space.m), Arrangement.spacedBy(Space.xs)) {
-                Text("You", style = MaterialTheme.typography.labelMedium)
-                content()
-            }
+private fun Mine(content: @Composable ColumnScope.() -> Unit) = Box(Modifier.fillMaxWidth(), Alignment.CenterEnd) {
+    Box(Modifier.fillMaxWidth(0.85f), Alignment.CenterEnd) {
+        Surface(Modifier.semantics { contentDescription = "You" }, Corner.mine, MaterialTheme.colorScheme.primaryContainer) {
+            SelectionContainer { Column(Modifier.padding(horizontal = Space.l, vertical = Space.m), Arrangement.spacedBy(Space.xs), content = content) }
         }
     }
 }
@@ -244,7 +339,7 @@ private fun ToolCall(state: AppState, item: Item, labels: Labels) {
         val result = state.ask(SESSIONS, "detail") { put("seq", item.seq) }
         detail = result.text ?: result.problem?.label.orEmpty()
     }
-    Surface(Modifier.widthIn(max = Size.reading).fillMaxWidth(), Corner.row, MaterialTheme.colorScheme.surfaceContainer) {
+    Surface(Modifier.fillMaxWidth(), Corner.row, MaterialTheme.colorScheme.surfaceContainer) {
         Column {
             Row(
                 Modifier.fillMaxWidth().clickable(onClickLabel = if (open) "Hide the details" else "Show the details", role = Role.Button) { open = !open }
@@ -322,11 +417,16 @@ private fun Composer(state: AppState, look: Look, session: String, modes: List<S
     val ready = state.canSend(session)
     val usual = modes.firstOrNull() ?: "now"
     val enter = LocalEnter.current
-    Surface(color = MaterialTheme.colorScheme.surfaceContainer) {
-        Row(Modifier.fillMaxWidth().padding(Space.s), Arrangement.spacedBy(Space.xs), Alignment.Bottom) {
-            Box(Modifier.weight(1f)) { ChatText(look) { OutlinedTextField(
+    var focused by remember { mutableStateOf(false) }
+    val colours = MaterialTheme.colorScheme
+    Box(Modifier.fillMaxWidth().padding(horizontal = Space.l, vertical = Space.m), Alignment.Center) { Surface(
+        Modifier.widthIn(max = Size.reading), Corner.field, colours.surface, border = BorderStroke(if (focused) 2.dp else 1.5.dp, if (focused) colours.primary else colours.outline),
+    ) {
+        Row(Modifier.fillMaxWidth().padding(Space.xs), Arrangement.spacedBy(Space.xs), Alignment.Bottom) {
+            Box(Modifier.weight(1f)) { ChatText(look) { BasicTextField(
                 state.field(session), { state.type(session, it) },
-                Modifier.fillMaxWidth().onPreviewKeyEvent {
+                // The name stays when the field is no longer empty.
+                Modifier.fillMaxWidth().semantics { text = AnnotatedString("Message") }.onFocusChanged { focused = it.isFocused }.onPreviewKeyEvent {
                     if (it.key != Key.Enter && it.key != Key.NumPadEnter || it.isAltPressed || it.isMetaPressed) return@onPreviewKeyEvent false
                     val value = state.field(session)
                     val does = enter(it, value.composition != null)
@@ -339,7 +439,14 @@ private fun Composer(state: AppState, look: Look, session: String, modes: List<S
                     true
                 },
                 // As high as eight lines of the usual size: with large text the conversation needs the room.
-                label = { Text("Message") }, maxLines = (8 / LocalDensity.current.fontScale).toInt().coerceIn(2, 8),
+                maxLines = (8 / LocalDensity.current.fontScale).toInt().coerceIn(2, 8),
+                textStyle = MaterialTheme.typography.bodyLarge.copy(color = colours.onSurface), cursorBrush = SolidColor(colours.primary),
+                decorationBox = { field ->
+                    Box(Modifier.heightIn(min = Size.target).padding(start = Space.l, top = Space.m, bottom = Space.m), Alignment.CenterStart) {
+                        if (state.field(session).text.isEmpty()) Text("Message", Modifier.clearAndSetSemantics {}, colours.onSurfaceVariant, style = MaterialTheme.typography.bodyLarge)
+                        field()
+                    }
+                },
             ) } }
             if (modes.size > 1) Box {
                 var open by remember { mutableStateOf(false) }
@@ -356,5 +463,5 @@ private fun Composer(state: AppState, look: Look, session: String, modes: List<S
                 else Icon(Icons.send, labels.modes[usual] ?: "Send")
             }
         }
-    }
+    } }
 }

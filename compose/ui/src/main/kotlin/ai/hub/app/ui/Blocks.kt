@@ -11,16 +11,18 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
+import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.VerticalDivider
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.layout.layout
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
@@ -35,7 +37,9 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.withLink
 import androidx.compose.ui.text.withStyle
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 
 /** Formatted text. [onLink] gets the address of a link that was chosen: only the host can open it. */
 @Composable
@@ -65,14 +69,18 @@ private fun One(block: Block, onLink: (String) -> Unit) {
             }
         }
         "quote" -> Row(Modifier.height(IntrinsicSize.Min)) {
-            VerticalDivider(Modifier.fillMaxHeight().padding(end = Space.m), 3.dp)
-            Blocks(block.blocks.orEmpty(), onLink)
+            VerticalDivider(Modifier.fillMaxHeight().padding(end = Space.m), 3.dp, MaterialTheme.colorScheme.primary)
+            CompositionLocalProvider(LocalContentColor provides MaterialTheme.colorScheme.onSurfaceVariant) { Blocks(block.blocks.orEmpty(), onLink) }
         }
-        "table" -> Column(Modifier.horizontalScroll(rememberScrollState())) {
-            Cells(block.head.orEmpty(), FontWeight.SemiBold, onLink)
-            for (row in block.rows.orEmpty()) {
-                HorizontalDivider(Modifier.width(CELL * block.head.orEmpty().size))
-                Cells(row, FontWeight.Normal, onLink)
+        "table" -> {
+            val columns = maxOf(block.head.orEmpty().size, block.rows.orEmpty().maxOfOrNull { it.size } ?: 0)
+            // Letters, not pixels: with large text a word still fits.
+            val least = with(LocalDensity.current) { CELL.toDp() } * columns
+            Column(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).asWideAs(least)) {
+                for (row in listOf(block.head.orEmpty()) + block.rows.orEmpty()) {
+                    Cells(row, columns, if (row === block.head) FontWeight.SemiBold else FontWeight.Normal, onLink)
+                    HorizontalDivider()
+                }
             }
         }
         "rule" -> HorizontalDivider(Modifier.fillMaxWidth())
@@ -87,17 +95,27 @@ internal fun Tick(done: Boolean) {
     Icon(if (done) Icons.done else Icons.todo, if (done) "Done" else "Open", Modifier.padding(end = Space.s).size(size), if (done) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant)
 }
 
-private val CELL = 170.dp
+/** The least width of a column. */
+private val CELL = 120.sp
+
+/** Inside something that scrolls to the side: as wide as that, but not less than [least]. */
+private fun Modifier.asWideAs(least: Dp) = layout { content, constraints ->
+    val width = maxOf(constraints.minWidth, least.roundToPx())
+    val placed = content.measure(constraints.copy(minWidth = width, maxWidth = width))
+    layout(placed.width, placed.height) { placed.place(0, 0) }
+}
 
 @Composable
-private fun Cells(cells: List<List<Span>>, weight: FontWeight, onLink: (String) -> Unit) = Row {
-    for (cell in cells) Text(words(cell, onLink), Modifier.width(CELL).padding(Space.s), style = MaterialTheme.typography.bodyMedium, fontWeight = weight)
+private fun Cells(cells: List<List<Span>>, columns: Int, weight: FontWeight, onLink: (String) -> Unit) = Row(Modifier.fillMaxWidth()) {
+    for (index in 0 until columns) Text(
+        words(cells.getOrNull(index).orEmpty(), onLink), Modifier.weight(1f).padding(top = Space.s, end = Space.m, bottom = Space.s), style = MaterialTheme.typography.bodyMedium, fontWeight = weight,
+    )
 }
 
 @Composable
 private fun Code(text: String) = Text(
     text.trimEnd('\n'),
-    Modifier.fillMaxWidth().background(MaterialTheme.colorScheme.surfaceContainerHigh, Corner.row).horizontalScroll(rememberScrollState()).padding(Space.m),
+    Modifier.fillMaxWidth().background(MaterialTheme.colorScheme.surfaceContainer, Corner.row).horizontalScroll(rememberScrollState()).padding(Space.m),
     style = MaterialTheme.typography.bodyMedium, fontFamily = FontFamily.Monospace, softWrap = false,
 )
 

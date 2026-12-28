@@ -12,6 +12,7 @@ import androidx.compose.ui.input.key.KeyEvent
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.assert
+import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsFocused
 import androidx.compose.ui.test.click
 import androidx.compose.ui.test.ComposeUiTest
@@ -299,8 +300,8 @@ class FlowTest {
         ctrlB()
         onNodeWithContentDescription("Hide the list").assertDoesNotExist()
         assertEquals(false, look.listOpen)
-        // The conversation takes the room.
-        assertTrue(onNode(field).fetchSemanticsNode().size.width > before + 300)
+        // The conversation takes the room, up to the width that can be read well.
+        assertTrue(onNode(field).fetchSemanticsNode().size.width > before + 150)
         onNodeWithContentDescription("Show the list").performClick()
         onNodeWithContentDescription("Hide the list").performClick()
         // The button is gone, but not the place of the keyboard.
@@ -360,6 +361,38 @@ class FlowTest {
         onNode(field).performKeyInput { withKeyDown(Key.CtrlLeft) { withKeyDown(Key.ShiftLeft) { pressKey(Key.Period); pressKey(Key.Period); pressKey(Key.Comma) } } }
         assertEquals(110, look.chatText)
         assertEquals("", written())
+    }
+
+    @Test
+    fun foldsTheStepsAndStillTellsWhatFailed() = runComposeUiTest {
+        openSession()
+        fun hearItems(vararg items: String) = hear(Json.parseToJsonElement(
+            """{"type":"part","module":"sessions","part":{"type":"conversation","session":"a","reset":false,"removed":[],"state":{"sync":"live","older":false},"items":[${items.joinToString(",")}]}}""",
+        ).jsonObject)
+        fun step(seq: Int, text: String, status: String) = """{"seq":$seq,"at":"2027-01-04T08:00:00.000Z","turn":"t","kind":"tool","text":"$text","tool":{"name":"Bash","status":"$status"}}"""
+        hearItems(
+            """{"seq":3,"at":"2027-01-04T08:00:00.000Z","turn":"t","kind":"thinking","text":"First I look."}""",
+            step(4, "npm test", "failed"), step(5, "ls -la", "completed"),
+            """{"seq":6,"at":"2027-01-04T08:00:00.000Z","turn":"t","kind":"agent","text":"Read them."}""",
+            step(7, "npm run build ".repeat(40), "running"),
+        )
+        val line = hasText("2 steps: ls -la") and hasClickAction()
+        onNode(line and hasText("1 failed", substring = true) and hasStateDescription("Folded")).assertIsDisplayed()
+        onNodeWithText("npm test").assertDoesNotExist()
+        // A long command does not push away what it does.
+        onNodeWithText("Running", substring = true, useUnmergedTree = true).assertIsDisplayed()
+
+        onNode(line).requestFocus()
+        onNode(line).performKeyInput { pressKey(Key.Enter) }
+        waitForIdle()
+        // It stays in view, with the steps under it.
+        onNode(line and hasStateDescription("Unfolded")).assertIsDisplayed()
+        onNodeWithText("First I look.").assertIsDisplayed()
+        onNode(hasText("npm test") and hasText("Failed")).assertIsDisplayed()
+        onNode(line).performKeyInput { pressKey(Key.Enter) }
+        waitForIdle()
+        onNode(line and hasStateDescription("Folded")).assertIsDisplayed()
+        onNodeWithText("npm test").assertDoesNotExist()
     }
 
     private val field = hasText("Message") and hasSetTextAction()

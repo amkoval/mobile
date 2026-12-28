@@ -27,6 +27,7 @@ import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -52,18 +53,21 @@ internal fun Act(icon: ImageVector, label: String, enabled: Boolean = true, onCl
     IconButton(onClick, enabled = enabled) { Icon(icon, label) }
 }
 
-/** The top of a screen. [onBack] null: there is nothing behind it. [list]: the button that shows the list, when that is closed. */
+/**
+ * The top of a screen. [onBack] null: there is nothing behind it. [list]: the button that shows the list, when that is closed.
+ * [about]: a short line on it, right under the title.
+ */
 @Composable
-internal fun Head(title: String, onBack: (() -> Unit)?, list: (@Composable () -> Unit)? = null, below: @Composable ColumnScope.() -> Unit = {}, actions: @Composable RowScope.() -> Unit = {}) {
+internal fun Head(title: String, onBack: (() -> Unit)?, list: (@Composable () -> Unit)? = null, about: AnnotatedString? = null, below: @Composable ColumnScope.() -> Unit = {}, actions: @Composable RowScope.() -> Unit = {}) {
     val bare = onBack == null && list == null
     Column(Modifier.fillMaxWidth().padding(start = if (bare) Space.l else Space.xs, end = Space.xs, top = Space.xs, bottom = Space.xs)) {
         Row(Modifier.heightIn(min = Size.target), verticalAlignment = Alignment.CenterVertically) {
             list?.invoke()
             if (onBack != null) Act(Icons.back, "Back", onClick = onBack)
-            Text(
-                title, Modifier.weight(1f).padding(end = Space.s).semantics { heading() },
-                style = MaterialTheme.typography.titleLarge, maxLines = 2, overflow = TextOverflow.Ellipsis,
-            )
+            Column(Modifier.weight(1f).padding(end = Space.s)) {
+                Text(title, Modifier.semantics { heading() }, style = MaterialTheme.typography.titleLarge, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                if (about != null) Text(about, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 2, overflow = TextOverflow.Ellipsis)
+            }
             actions()
         }
         Column(Modifier.padding(start = if (bare) 0.dp else Space.m, end = Space.m), content = below)

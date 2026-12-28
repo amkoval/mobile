@@ -42,6 +42,9 @@ object Corner {
     val row = RoundedCornerShape(12.dp)
     val card = RoundedCornerShape(16.dp)
     val field = RoundedCornerShape(24.dp)
+
+    /** What the user said: it points to their side. */
+    val mine = RoundedCornerShape(topStart = 18.dp, topEnd = 18.dp, bottomEnd = 4.dp, bottomStart = 18.dp)
 }
 
 private val Letters = Typography().run {

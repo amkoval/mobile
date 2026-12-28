@@ -6,7 +6,9 @@ import androidx.compose.ui.test.click
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasContentDescription
+import androidx.compose.ui.test.hasScrollToNodeAction
 import androidx.compose.ui.test.hasSetTextAction
+import androidx.compose.ui.test.hasStateDescription
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.isRoot
 import androidx.compose.ui.test.onAllNodesWithText
@@ -18,6 +20,7 @@ import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performKeyInput
 import androidx.compose.ui.test.performMouseInput
 import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.performTextReplacement
 import androidx.compose.ui.test.pressKey
@@ -226,6 +229,12 @@ class PreviewTest {
             app.picture("$form-sessions")
             go("sessions/s5", "works on both screens")
             app.picture("$form-session")
+            if (form == "narrow") {
+                onNode(hasScrollToNodeAction()).performScrollToNode(hasText("1 failed", substring = true))
+                onNode(hasText("1 failed", substring = true)).performClick()
+                app.has(hasStateDescription("Unfolded"))
+                app.picture("$form-steps")
+            }
             go("sessions/s2", "Night train")
             app.picture("$form-question")
             app.dark = true

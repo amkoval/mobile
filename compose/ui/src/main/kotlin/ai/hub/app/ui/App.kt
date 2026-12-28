@@ -1,8 +1,10 @@
 package ai.hub.app.ui
 
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawingPadding
@@ -56,7 +58,7 @@ fun App(state: AppState, look: Look = remember { Look() }, onConnections: () -> 
                 }
             } else Row {
                 val beside = room >= 900.dp
-                NavigationRail(containerColor = MaterialTheme.colorScheme.surfaceContainer) {
+                NavigationRail(containerColor = MaterialTheme.colorScheme.background) {
                     for (module in shell.modules) NavigationRailItem(module.id == shell.module, {
                         // Who asks for the sessions again wants their list.
                         if (beside && module.id == shell.module && module.id == AppState.SESSIONS) look.openList(true)
@@ -102,7 +104,7 @@ private fun Screen(state: AppState, shell: Shell, look: Look, window: Dp, beside
     SideEffect { look.onList = toggle }
     if (!beside) {
         if (first) return First(state, shell, look, onConnections)
-        Opened(state, shell, look, narrow = true, back, toggle)
+        Surface(Modifier.fillMaxSize(), color = if (drawer) MaterialTheme.colorScheme.surface else MaterialTheme.colorScheme.background) { Opened(state, shell, look, narrow = true, back, toggle) }
         if (over && drawer) ListOver(look, "Sessions", window, { over = false }) {
             First(state, shell, look, { over = false; onConnections() }, { over = false }) { over = false }
         }
@@ -115,11 +117,15 @@ private fun Screen(state: AppState, shell: Shell, look: Look, window: Dp, beside
             Column(Modifier.width(listWidth(look, limits))) { First(state, shell, look, onConnections, toggle) }
             Edge(look, limits)
         }
-        Column(Modifier.weight(1f)) {
+        val inside: @Composable () -> Unit = {
             if (!first) Opened(state, shell, look, narrow = false, back, toggle.takeIf { !shown })
             else if (shown) Empty("Choose one from the list.")
             else Empty("The list is closed.", "Show the list") { look.openList(true) }
         }
+        if (drawer) Surface(
+            Modifier.weight(1f).fillMaxHeight().padding(start = if (shown) 0.dp else Space.s, top = Space.s, end = Space.s, bottom = Space.s),
+            Corner.card, MaterialTheme.colorScheme.surface, border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant), content = inside,
+        ) else Column(Modifier.weight(1f)) { inside() }
     }
 }
 
