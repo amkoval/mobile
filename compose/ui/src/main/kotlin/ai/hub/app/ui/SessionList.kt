@@ -36,20 +36,22 @@ import androidx.compose.ui.unit.dp
 import kotlinx.serialization.json.encodeToJsonElement
 import kotlinx.serialization.json.put
 
+/** [onHide] null: it cannot be closed, because nothing else is there. [onChosen]: also for the session that is open already. */
 @Composable
-internal fun SessionsScreen(state: AppState, selected: String?, onConnections: () -> Unit) {
+internal fun SessionsScreen(state: AppState, look: Look, selected: String?, onConnections: () -> Unit, onHide: (() -> Unit)?, onChosen: () -> Unit) {
     val list = state.sessions
     val labels = state.labels
     fun view(options: SessionList.Options) = state.act(SESSIONS, "view") { put("view", Wire.encodeToJsonElement(options)) }
     Column(Modifier.fillMaxSize()) {
         Head("Sessions", null, below = { ConnectionLine(state, onConnections) }) {
             if (list != null && labels != null) OptionsMenu(list.view.options, labels, ::view)
+            if (onHide != null) Act(Icons.list, "Hide the list", onClick = onHide)
         }
         if (list == null || labels == null) return@Column Empty(if (state.connection?.state == "off") "Connect a computer to see its sessions." else "Loading")
         val options = list.view.options
         Search(options.text.orEmpty()) { view(options.copy(text = it.ifEmpty { null })) }
         val rows = remember(list) { list.view.rows.associateBy { it.id } }
-        LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(start = 16.dp, end = 16.dp, bottom = 24.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        LazyColumn(Modifier.fillMaxSize(), look.listPlace, contentPadding = PaddingValues(start = 16.dp, end = 16.dp, bottom = 24.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
             if (!list.current && rows.isNotEmpty()) item("old") { Quiet("As last known.") }
             if (rows.isEmpty()) item("none") {
                 Quiet(if (list.view.total > 0) "No session fits the search or the filter." else if (list.current) "There are no sessions." else "Nothing to show yet.")
@@ -61,7 +63,10 @@ internal fun SessionsScreen(state: AppState, selected: String?, onConnections: (
                 }
                 // A session is in the group of each of its labels.
                 if (!group.folded) items(group.sessions.mapNotNull(rows::get), { group.key + "/" + it.id }) {
-                    SessionRow(it, labels, it.id == selected) { state.go(sessionPath(it.id)) }
+                    SessionRow(it, labels, it.id == selected) {
+                        state.go(sessionPath(it.id))
+                        onChosen()
+                    }
                 }
             }
         }

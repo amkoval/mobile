@@ -2,7 +2,6 @@ package ai.hub.app.ui
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
@@ -54,11 +53,13 @@ internal fun Act(icon: ImageVector, label: String, enabled: Boolean = true, onCl
     IconButton(onClick, enabled = enabled) { Icon(icon, label) }
 }
 
-/** The top of a screen. [onBack] null: there is nothing behind it. */
+/** The top of a screen. [onBack] null: there is nothing behind it. [onList] null: the list beside it is there, or it has none. */
 @Composable
-internal fun Head(title: String, onBack: (() -> Unit)?, below: @Composable ColumnScope.() -> Unit = {}, actions: @Composable RowScope.() -> Unit = {}) {
-    Column(Modifier.fillMaxWidth().padding(start = if (onBack == null) 16.dp else 4.dp, end = 4.dp, top = 4.dp, bottom = 4.dp)) {
+internal fun Head(title: String, onBack: (() -> Unit)?, onList: (() -> Unit)? = null, below: @Composable ColumnScope.() -> Unit = {}, actions: @Composable RowScope.() -> Unit = {}) {
+    val bare = onBack == null && onList == null
+    Column(Modifier.fillMaxWidth().padding(start = if (bare) 16.dp else 4.dp, end = 4.dp, top = 4.dp, bottom = 4.dp)) {
         Row(Modifier.heightIn(min = 48.dp), verticalAlignment = Alignment.CenterVertically) {
+            if (onList != null) Act(Icons.list, "Show the list", onClick = onList)
             if (onBack != null) Act(Icons.back, "Back", onClick = onBack)
             Text(
                 title, Modifier.weight(1f).padding(end = 8.dp).semantics { heading() },
@@ -66,7 +67,7 @@ internal fun Head(title: String, onBack: (() -> Unit)?, below: @Composable Colum
             )
             actions()
         }
-        Column(Modifier.padding(start = if (onBack == null) 0.dp else 12.dp, end = 12.dp), content = below)
+        Column(Modifier.padding(start = if (bare) 0.dp else 12.dp, end = 12.dp), content = below)
     }
 }
 
@@ -100,8 +101,11 @@ internal fun Note(text: String, tone: Tone, action: String? = null, onAction: ()
 
 /** In the middle of a screen with nothing in it. */
 @Composable
-internal fun Empty(text: String) {
-    Box(Modifier.fillMaxSize().padding(24.dp), Alignment.Center) { Text(text, Modifier.widthIn(max = 420.dp), color = MaterialTheme.colorScheme.onSurfaceVariant) }
+internal fun Empty(text: String, action: String? = null, onAction: () -> Unit = {}) {
+    Column(Modifier.fillMaxSize().padding(24.dp), Arrangement.spacedBy(8.dp, Alignment.CenterVertically), Alignment.CenterHorizontally) {
+        Text(text, Modifier.widthIn(max = 420.dp), color = MaterialTheme.colorScheme.onSurfaceVariant)
+        if (action != null) TextButton(onAction) { Text(action) }
+    }
 }
 
 /** One line of what may be several statements. */

@@ -1,6 +1,7 @@
 package ai.hub.app.host
 
 import ai.hub.app.ui.AppState
+import ai.hub.app.ui.Look
 import ai.hub.phone.app.About
 import ai.hub.phone.app.AppHost
 import ai.hub.phone.app.AskProblem
@@ -19,9 +20,11 @@ import ai.hub.phone.sessions.PermissionRequest
 import ai.hub.phone.sessions.Saved
 import ai.hub.phone.sessions.Vault
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.launch
 
 /** A picture of squares, [size] on each side. */
 class Code(val size: Int, val dark: (x: Int, y: Int) -> Boolean)
@@ -87,6 +90,12 @@ class PreviewHost(
     /** The screens get only this, and it gets only the link. */
     val state = AppState(app)
 
+    /** One after the other, so that the newest is the one that stays. */
+    private val writer = Dispatchers.IO.limitedParallelism(1)
+
+    /** Beside the texts of the core, which does not get it. */
+    val look = Look(saved.all()[LOOK]) { text -> scope.launch(writer) { runCatching { saved.write(LOOK, text) } } }
+
     val showsPhoneCode get() = draw != null
 
     /** Made anew each time, and kept nowhere. */
@@ -137,5 +146,9 @@ class PreviewHost(
 
     fun reviewed() {
         reviewed.value = null
+    }
+
+    private companion object {
+        const val LOOK = AppHost.OWN + "look"
     }
 }

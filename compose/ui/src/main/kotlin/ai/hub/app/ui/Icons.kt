@@ -25,6 +25,10 @@ internal object Icons {
     val check = icon("M5 13l4 4L19 7")
     val done = icon("M5 5h14v14H5z M8 12l3 3 5-6")
     val todo = icon("M5 5h14v14H5z")
+    val list = icon("M4 5h16v14H4z M10 5v14")
+    val text = icon("M3 6h11 M8.5 6v13 M14 11h7 M17.5 11v8")
+    val less = icon("M5 12h14")
+    val more = icon("M5 12h14 M12 5v14")
     val search = icon("M11 4a7 7 0 1 1 0 14 7 7 0 0 1 0-14z M16 16l4 4")
     val options = icon("M4 7h9 M19 7h1 M4 17h1 M11 17h9 M13 7a3 3 0 1 0 6 0 3 3 0 0 0-6 0z M5 17a3 3 0 1 0 6 0 3 3 0 0 0-6 0z")
 

@@ -85,7 +85,7 @@ fun PreviewWindow(preview: PreviewHost, dark: Boolean, textScale: Float = 1f, gu
     var connecting by rememberSaveable { mutableStateOf(false) }
     Column {
         (phase as? Phase.Failed)?.let { Failed(it.why, preview) }
-        App(preview.state) { connecting = true }
+        App(preview.state, preview.look) { connecting = true }
     }
     var licences by rememberSaveable { mutableStateOf(false) }
     if (connecting) HostWindow("Connections", { connecting = false }, guard) {
