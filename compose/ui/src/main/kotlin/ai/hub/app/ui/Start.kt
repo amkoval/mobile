@@ -67,6 +67,13 @@ internal fun wait(count: Int) = when (count) {
     else -> "$count things wait for you"
 }
 
+/** Names what it counts, since the number at the dashboard counts more than sessions. */
+private fun sessionsWait(count: Int) = when (count) {
+    0 -> "No session waits for you"
+    1 -> "1 session waits for you"
+    else -> "$count sessions wait for you"
+}
+
 /** The rows are only a part of the sessions. */
 internal val SessionList.Options.narrows get() = !text.isNullOrBlank() || !labels.isNullOrEmpty() || !states.isNullOrEmpty() || !workspaces.isNullOrEmpty()
 
@@ -80,7 +87,7 @@ internal fun StartScreen(state: AppState, look: Look, onList: (() -> Unit)?) {
     if (list == null || labels == null || list.view.total == 0) return Page({ if (button != null) Head("Sessions", null, button) }, "No session to show yet.")
     val now = remember(list) { Overview(list.view) }
     Page({
-        Head(wait(now.waiting.size), null, button, style = headline(), below = {
+        Head(sessionsWait(now.waiting.size), null, button, style = headline(), below = {
             Quiet(now.rest)
             if (list.view.options.narrows) Quiet("Counted are only the sessions that fit the search or the filter.")
             if (!list.current) Quiet("As last known.")

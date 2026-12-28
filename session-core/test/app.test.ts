@@ -243,7 +243,7 @@ describe("dashboard", () => {
   it("shows every objective with its state and who has to act", async () => {
     const host = await open();
     expect(rows(host)).toEqual([
-      ["website", "Active", "Waiting on you"],
+      ["website", "Active", "Waiting for you"],
       ["archive", "Active", "Agent working"],
       ["printer", "Unknown", "Waiting on something else"],
       ["garden", "Planned", "Nobody has to act"],

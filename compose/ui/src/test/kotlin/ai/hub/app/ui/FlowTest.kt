@@ -87,7 +87,7 @@ class FlowTest {
         setContent { AiHubTheme(dark = false) { App(state) {} } }
         val steps = listOf<ComposeUiTest.() -> Unit>(
             {},
-            { onNodeWithText("Waiting on you (1)").performClick() },
+            { onNode(hasText("Waiting for you") and hasClickAction()).performClick() },
             { onNode(hasText("Website") and hasClickAction()).performClick() },
             { onNode(hasText("Build the pages") and hasText("Running") and hasClickAction()).performClick() },
             { onNodeWithContentDescription("Back").performClick() },
@@ -157,7 +157,7 @@ class FlowTest {
         waitForIdle()
         assertEquals(listOf(null, null), asked())
         // Together with what is one tap away.
-        onNodeWithText("Waiting on you (1)").performClick()
+        onNode(hasText("Waiting for you") and hasClickAction()).performClick()
         waitForIdle()
         assertEquals(listOf("you", null), asked())
     }
@@ -465,7 +465,7 @@ class FlowTest {
         ).jsonObject)
         hearList(row("a", "needs_input", """{"id":"r","kind":"tool","title":"Run a command","body":"","questions":[],"route":"here"}"""), row("b", "failed"), row("c", "done"))
         hear(Json.parseToJsonElement("""{"type":"shell","modules":[{"id":"dashboard","title":"Dashboard","icon":"dashboard"},{"id":"sessions","title":"Sessions","icon":"chat"}],"module":"sessions","path":"sessions","route":"sessions","params":{},"back":false}""").jsonObject)
-        onNodeWithText("1 thing waits for you").assertIsDisplayed()
+        onNodeWithText("1 session waits for you").assertIsDisplayed()
         onNodeWithText("No session is working. 1 failed. Everything else is done.").assertIsDisplayed()
         onNode(hasText("Session b") and hasText("Failed") and hasClickAction()).assertExists()
         onNodeWithContentDescription("Dashboard, 5 things wait for you").assertExists()
@@ -475,7 +475,7 @@ class FlowTest {
 
         // Answered: the number at the dashboard is no longer sure.
         hearList(row("a", "running"), row("b", "failed"), row("c", "done"))
-        onNodeWithText("Nothing waits for you").assertIsDisplayed()
+        onNodeWithText("No session waits for you").assertIsDisplayed()
         mainClock.advanceTimeBy(4_000)
         waitForIdle()
         assertEquals(before + 1, actions("reload").size)

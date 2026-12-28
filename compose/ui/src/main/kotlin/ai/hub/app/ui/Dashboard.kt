@@ -118,7 +118,7 @@ private fun Freshness(fresh: Fresh) {
     }
 }
 
-/** What waits on the user is one tap away, the rest is in a menu. */
+/** What waits for the user is one tap away, the rest is in a menu. That chip has no number: it would count only objectives, and the title counts more. */
 @Composable
 private fun Filters(state: AppState, list: ObjectiveList) {
     fun filter(who: String?, about: String?) = state.act(DASHBOARD, "filter") {
@@ -127,7 +127,7 @@ private fun Filters(state: AppState, list: ObjectiveList) {
     }
     val (who, about) = list.filter
     val chips: @Composable () -> Unit = {
-        list.choices.who.find { it.code == YOU }?.let { you -> Choice(who == YOU, you.counted()) { filter(YOU.takeIf { who != YOU }, about) } }
+        list.choices.who.find { it.code == YOU }?.let { you -> Choice(who == YOU, you.label) { filter(YOU.takeIf { who != YOU }, about) } }
         Row(verticalAlignment = Alignment.CenterVertically) {
             FilterMenu(list, Modifier.weight(1f, fill = false), ::filter)
             if (who != null || about != null) Act(Icons.close, "Clear the filter") { filter(null, null) }
@@ -245,7 +245,7 @@ internal fun ObjectiveScreen(state: AppState, id: String, onBack: (() -> Unit)?)
                 Text(next, style = MaterialTheme.typography.bodyLarge)
             }
         }
-        if (objective.waiting.isNotEmpty()) item("you") { Section("Waiting on you") }
+        if (objective.waiting.isNotEmpty()) item("you") { Section("Waiting for you") }
         items(objective.waiting, { "waiting/" + it.id }) { WaitingCard(state, it) }
         if (objective.outside.isNotEmpty()) item("outside") { Section("Waiting on something else") }
         items(objective.outside, { "outside/" + it.id }) {

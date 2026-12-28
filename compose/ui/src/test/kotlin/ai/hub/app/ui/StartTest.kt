@@ -27,7 +27,7 @@ class StartTest {
     @Test
     fun countsWhatWaitsWhateverTheFilterShows() {
         fun list(at: String?) = ObjectiveList(
-            current = false, stale = false, at = at, filter = ObjectiveList.Filter("agent"), choices = ObjectiveList.Choices(listOf(ObjectiveList.Choice("you", "Waiting on you", 2)), emptyList()),
+            current = false, stale = false, at = at, filter = ObjectiveList.Filter("agent"), choices = ObjectiveList.Choices(listOf(ObjectiveList.Choice("you", "Waiting for you", 2)), emptyList()),
             objectives = emptyList(), total = 5, unlinked = ObjectiveList.Unlinked("Not linked", listOf(asks)),
         )
         assertEquals(3, list("2027-01-04T08:00:00.000Z").waits)

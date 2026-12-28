@@ -59,7 +59,7 @@ export interface Read {
 }
 
 export const STATES: Record<State, string> = { active: "Active", planned: "Planned", implemented: "Implemented", cancelled: "Cancelled", unknown: "Unknown" };
-export const WHO: Record<Who, string> = { you: "Waiting on you", agent: "Agent working", outside: "Waiting on something else", none: "Nobody has to act" };
+export const WHO: Record<Who, string> = { you: "Waiting for you", agent: "Agent working", outside: "Waiting on something else", none: "Nobody has to act" };
 const KINDS = ["permission", "claude_code", "question", "message", "decision", "sign_in", "check", "outside"] as const;
 const MAIN = { assigned: "Assigned", unassigned: "Unassigned", unavailable: "Unavailable" };
 const WHY = { gone: "Archived or deleted. Choose another main agent.", error: "It failed. Look at its session, or choose another main agent." };

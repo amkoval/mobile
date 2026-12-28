@@ -37,7 +37,8 @@ class PreviewTest {
     fun allowsARequestOnlyInTheWindowOfTheHost() = Preview.run(412, 860) { app ->
         app.has("Papers and taxes")
         onAllNodesWithText("Papers and taxes").onFirst().performClick()
-        app.has("Open the session")
+        // The dashboard has a "Review" and an "Open the session" too.
+        app.has("Next step")
         // This one waits at the hub, where the preview cannot answer.
         onNodeWithText("Review").performClick()
         app.has("Answer this in the AI Hub app.")
@@ -243,7 +244,8 @@ class PreviewTest {
             app.picture("$form-question")
             app.dark = true
             app.picture("$form-question-dark")
-            go("dashboard", "Which train should I look at?")
+            // The question is in the session too, which is still there.
+            go("dashboard", "In progress")
             app.picture("$form-dashboard-dark")
             onNodeWithContentDescription("Filter").performClick()
             app.picture("$form-dashboard-dark-menu", whole = true)

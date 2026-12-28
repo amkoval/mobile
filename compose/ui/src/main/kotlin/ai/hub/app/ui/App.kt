@@ -7,6 +7,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.layout.width
@@ -91,7 +92,9 @@ private fun Name(text: String, waits: Int = 0) = Text(text, Modifier.padding(hor
 private fun Sign(state: AppState, module: Shell.Entry) = BadgedBox({
     val count = waits(state, module)
     val paint = Tone.YOU.paint(MaterialTheme.colorScheme)
-    if (count > 0) Badge(containerColor = paint.text, contentColor = paint.back) { Text("$count") }
+    // It grows with the text, the icon does not: it would cover it.
+    val large = LocalDensity.current.fontScale >= 1.5f
+    if (count > 0) Badge(if (large) Modifier.offset(x = Space.m) else Modifier, containerColor = paint.text, contentColor = paint.back) { Text("$count") }
 }) { Icon(Icons.of(module.icon), null) }
 
 private fun waits(state: AppState, module: Shell.Entry) = if (module.id == AppState.DASHBOARD) state.objectives?.waits ?: 0 else 0
