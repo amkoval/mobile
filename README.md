@@ -104,6 +104,7 @@ pnpm run bundle    # dist/: the pages, the Node programs, and NOTICES.txt, which
 The new interface, beside today's app and not yet for daily use: the dashboard with its objectives, and the sessions with their list, conversations, writing, drafts and Stop. On Android it is an app of its own (`ai.hub.preview`, shown as **AI Hub Compose**), so today's app stays as it is.
 
 - `compose/ui`: the screens, the same files on both systems. They get only an `AppLink`; `ArchitectureTest` checks that.
+- `Theme.kt` in `compose/ui` holds all colours (light and dark), text sizes, spacing, corners and the least size of a button. Screens take them from there. A test checks the contrast: 4.5 to 1 for text, 3 to 1 for marks and the edges of fields.
 - `compose/host`: the window around them, with the connections and the approval of a session's request. It belongs to the host, so no screen can allow anything.
 - `android/preview` and `desktop/app`: the two apps. `android/host`: the hidden web view and the Keystore on Android.
 - **Connections** in the app also shows the version of the build and the licences: `NOTICES.txt` of the core, and a list that the build makes from the libraries it really uses (`compose/licences/`). The build fails when a library has another licence than Apache 2.0, or MIT without its text in `compose/licences/`, or when Skiko, which contains Skia, changes: look at the new one and add its text.

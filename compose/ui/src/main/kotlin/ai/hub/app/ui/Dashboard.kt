@@ -44,7 +44,7 @@ internal fun ObjectivesScreen(state: AppState, selected: String?) {
     Column(Modifier.fillMaxSize()) {
         Head("Dashboard", null) { Reload(state) }
         if (list == null) return@Column Empty("Loading")
-        LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(start = 16.dp, end = 16.dp, bottom = 24.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(start = Space.l, end = Space.l, bottom = Space.xl), verticalArrangement = Arrangement.spacedBy(Space.s)) {
             item("fresh") { Freshness(list) }
             item("filter") { Filters(state, list) }
             if (list.objectives.isEmpty()) item("none") {
@@ -79,7 +79,7 @@ private fun Reload(state: AppState) {
 /** What the user has to know before trusting what is below. */
 @Composable
 internal fun Freshness(fresh: Fresh) {
-    Column(Modifier.fillMaxWidth(), Arrangement.spacedBy(6.dp)) {
+    Column(Modifier.fillMaxWidth(), Arrangement.spacedBy(Space.s)) {
         val at = fresh.at
         fresh.problem?.let { Note(it.label + if (at != null) " Shown as last known." else "", Tone.WRONG) }
         if (fresh.problem == null && fresh.stale) Note("The home computer has not been heard from lately. What runs may be old.", Tone.WAIT)
@@ -105,8 +105,8 @@ private fun Filters(state: AppState, list: ObjectiveList) {
     }
     Column {
         // Larger text gets a second row, where one row would cut off the names.
-        if (LocalDensity.current.fontScale < 1.5f) Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) { chips() }
-        else FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), itemVerticalAlignment = Alignment.CenterVertically) { chips() }
+        if (LocalDensity.current.fontScale < 1.5f) Row(horizontalArrangement = Arrangement.spacedBy(Space.s), verticalAlignment = Alignment.CenterVertically) { chips() }
+        else FlowRow(horizontalArrangement = Arrangement.spacedBy(Space.s), itemVerticalAlignment = Alignment.CenterVertically) { chips() }
         if (who != null || about != null) Quiet("${list.objectives.size} of ${list.total} objectives")
     }
 }
@@ -152,7 +152,7 @@ private fun ObjectiveCard(objective: Objective, selected: Boolean, onClick: () -
 }
 
 @Composable
-private fun Statuses(objective: Objective) = FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+private fun Statuses(objective: Objective) = FlowRow(horizontalArrangement = Arrangement.spacedBy(Space.s), verticalArrangement = Arrangement.spacedBy(Space.xs)) {
     if (objective.who.code != "none") Chip(objective.who)
     // In its own colour only when nobody has to act: otherwise the first one is what counts.
     if (objective.who.code == "none") Chip(objective.state) else Chip(objective.state.label, Tone.QUIET)
@@ -165,7 +165,7 @@ private fun WaitingCard(state: AppState, waiting: Waiting) = Panel {
     var answer by remember(waiting.id) { mutableStateOf<String?>(null) }
     Chip(waiting.kind)
     Text(waiting.reason, style = MaterialTheme.typography.bodyLarge)
-    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+    FlowRow(horizontalArrangement = Arrangement.spacedBy(Space.s), verticalArrangement = Arrangement.spacedBy(Space.xs)) {
         Button({
             answer = null
             scope.launch {
@@ -191,7 +191,7 @@ internal fun ObjectiveScreen(state: AppState, id: String, onBack: (() -> Unit)?)
                 else -> shown.problem?.label.orEmpty()
             },
         )
-        LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(start = 16.dp, end = 16.dp, bottom = 24.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(start = Space.l, end = Space.l, bottom = Space.xl), verticalArrangement = Arrangement.spacedBy(Space.s)) {
             item("fresh") { Freshness(shown) }
             item("state") { Statuses(objective) }
             objective.next?.let { next ->
@@ -210,14 +210,14 @@ internal fun ObjectiveScreen(state: AppState, id: String, onBack: (() -> Unit)?)
                 }
             }
             item("main") {
-                Section("Main agent", Modifier.padding(bottom = 8.dp))
+                Section("Main agent", Modifier.padding(bottom = Space.s))
                 MainAgent(objective.main) { state.go(it) }
             }
             if (objective.sessions.isNotEmpty()) item("sessions") { Section("Sessions") }
             items(objective.sessions, { "session/" + it.path }) { session ->
                 Panel({ state.go(session.path) }) {
                     Text(session.title, style = MaterialTheme.typography.titleMedium)
-                    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), itemVerticalAlignment = Alignment.CenterVertically) {
+                    FlowRow(horizontalArrangement = Arrangement.spacedBy(Space.s), itemVerticalAlignment = Alignment.CenterVertically) {
                         Chip(session.state)
                         session.activeAt?.let { Quiet(time(it)) }
                     }

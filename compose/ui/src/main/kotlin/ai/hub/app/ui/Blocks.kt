@@ -13,7 +13,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -41,7 +40,7 @@ import androidx.compose.ui.unit.dp
 /** Formatted text. [onLink] gets the address of a link that was chosen: only the host can open it. */
 @Composable
 internal fun Blocks(blocks: List<Block>, onLink: (String) -> Unit) {
-    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) { for (block in blocks) One(block, onLink) }
+    Column(verticalArrangement = Arrangement.spacedBy(Space.s)) { for (block in blocks) One(block, onLink) }
 }
 
 @Composable
@@ -54,7 +53,7 @@ private fun One(block: Block, onLink: (String) -> Unit) {
             style = if (block.level <= 1) type.titleLarge else if (block.level == 2) type.titleMedium else type.titleSmall, fontWeight = FontWeight.SemiBold,
         )
         "code" -> Code(block.text)
-        "list" -> Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        "list" -> Column(verticalArrangement = Arrangement.spacedBy(Space.xs)) {
             block.items.orEmpty().forEachIndexed { index, entry ->
                 Row {
                     when (val checked = entry.checked) {
@@ -66,7 +65,7 @@ private fun One(block: Block, onLink: (String) -> Unit) {
             }
         }
         "quote" -> Row(Modifier.height(IntrinsicSize.Min)) {
-            VerticalDivider(Modifier.fillMaxHeight().padding(end = 10.dp), 3.dp)
+            VerticalDivider(Modifier.fillMaxHeight().padding(end = Space.m), 3.dp)
             Blocks(block.blocks.orEmpty(), onLink)
         }
         "table" -> Column(Modifier.horizontalScroll(rememberScrollState())) {
@@ -85,20 +84,20 @@ private fun One(block: Block, onLink: (String) -> Unit) {
 internal fun Tick(done: Boolean) {
     // As high as the text beside it.
     val size = with(LocalDensity.current) { MaterialTheme.typography.bodyLarge.lineHeight.toDp() }
-    Icon(if (done) Icons.done else Icons.todo, if (done) "Done" else "Open", Modifier.padding(end = 6.dp).size(size), if (done) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant)
+    Icon(if (done) Icons.done else Icons.todo, if (done) "Done" else "Open", Modifier.padding(end = Space.s).size(size), if (done) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant)
 }
 
 private val CELL = 170.dp
 
 @Composable
 private fun Cells(cells: List<List<Span>>, weight: FontWeight, onLink: (String) -> Unit) = Row {
-    for (cell in cells) Text(words(cell, onLink), Modifier.width(CELL).padding(6.dp), style = MaterialTheme.typography.bodyMedium, fontWeight = weight)
+    for (cell in cells) Text(words(cell, onLink), Modifier.width(CELL).padding(Space.s), style = MaterialTheme.typography.bodyMedium, fontWeight = weight)
 }
 
 @Composable
 private fun Code(text: String) = Text(
     text.trimEnd('\n'),
-    Modifier.fillMaxWidth().background(MaterialTheme.colorScheme.surfaceContainerHigh, RoundedCornerShape(8.dp)).horizontalScroll(rememberScrollState()).padding(10.dp),
+    Modifier.fillMaxWidth().background(MaterialTheme.colorScheme.surfaceContainerHigh, Corner.row).horizontalScroll(rememberScrollState()).padding(Space.m),
     style = MaterialTheme.typography.bodyMedium, fontFamily = FontFamily.Monospace, softWrap = false,
 )
 

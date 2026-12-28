@@ -11,7 +11,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.widthIn
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.Icon
@@ -43,7 +42,7 @@ internal fun Chip(status: Label, modifier: Modifier = Modifier) = Chip(status.la
 internal fun Chip(text: String, tone: Tone, modifier: Modifier = Modifier) {
     val paint = tone.paint(MaterialTheme.colorScheme)
     Text(
-        text, modifier.background(paint.back, RoundedCornerShape(6.dp)).padding(horizontal = 8.dp, vertical = 3.dp),
+        text, modifier.background(paint.back, Corner.chip).padding(horizontal = Space.s, vertical = Space.xs),
         color = paint.text, style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.SemiBold,
     )
 }
@@ -57,23 +56,23 @@ internal fun Act(icon: ImageVector, label: String, enabled: Boolean = true, onCl
 @Composable
 internal fun Head(title: String, onBack: (() -> Unit)?, list: (@Composable () -> Unit)? = null, below: @Composable ColumnScope.() -> Unit = {}, actions: @Composable RowScope.() -> Unit = {}) {
     val bare = onBack == null && list == null
-    Column(Modifier.fillMaxWidth().padding(start = if (bare) 16.dp else 4.dp, end = 4.dp, top = 4.dp, bottom = 4.dp)) {
-        Row(Modifier.heightIn(min = 48.dp), verticalAlignment = Alignment.CenterVertically) {
+    Column(Modifier.fillMaxWidth().padding(start = if (bare) Space.l else Space.xs, end = Space.xs, top = Space.xs, bottom = Space.xs)) {
+        Row(Modifier.heightIn(min = Size.target), verticalAlignment = Alignment.CenterVertically) {
             list?.invoke()
             if (onBack != null) Act(Icons.back, "Back", onClick = onBack)
             Text(
-                title, Modifier.weight(1f).padding(end = 8.dp).semantics { heading() },
+                title, Modifier.weight(1f).padding(end = Space.s).semantics { heading() },
                 style = MaterialTheme.typography.titleLarge, maxLines = 2, overflow = TextOverflow.Ellipsis,
             )
             actions()
         }
-        Column(Modifier.padding(start = if (bare) 0.dp else 12.dp, end = 12.dp), content = below)
+        Column(Modifier.padding(start = if (bare) 0.dp else Space.m, end = Space.m), content = below)
     }
 }
 
 @Composable
 internal fun Section(title: String, modifier: Modifier = Modifier) {
-    Text(title, modifier.padding(top = 12.dp, bottom = 2.dp).semantics { heading() }, style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+    Text(title, modifier.padding(top = Space.m, bottom = Space.xs).semantics { heading() }, style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
 }
 
 @Composable
@@ -83,7 +82,7 @@ internal fun Quiet(text: String, modifier: Modifier = Modifier) =
 @Composable
 internal fun Panel(onClick: (() -> Unit)? = null, selected: Boolean = false, modifier: Modifier = Modifier, content: @Composable ColumnScope.() -> Unit) {
     val colours = CardDefaults.cardColors(if (selected) MaterialTheme.colorScheme.secondaryContainer else MaterialTheme.colorScheme.surfaceContainerLow)
-    val inside: @Composable ColumnScope.() -> Unit = { Column(Modifier.padding(12.dp), Arrangement.spacedBy(6.dp), content = content) }
+    val inside: @Composable ColumnScope.() -> Unit = { Column(Modifier.padding(Space.m), Arrangement.spacedBy(Space.s), content = content) }
     if (onClick == null) Card(modifier.fillMaxWidth(), colors = colours, content = inside) else Card(onClick, modifier.fillMaxWidth(), colors = colours, content = inside)
 }
 
@@ -91,9 +90,9 @@ internal fun Panel(onClick: (() -> Unit)? = null, selected: Boolean = false, mod
 @Composable
 internal fun Note(text: String, tone: Tone, action: String? = null, onAction: () -> Unit = {}) {
     val paint = tone.paint(MaterialTheme.colorScheme)
-    Surface(Modifier.fillMaxWidth(), RoundedCornerShape(8.dp), paint.back, paint.text) {
-        Row(Modifier.padding(start = 12.dp, end = 4.dp).heightIn(min = 40.dp), verticalAlignment = Alignment.CenterVertically) {
-            Text(text, Modifier.weight(1f).padding(vertical = 8.dp).semantics { liveRegion = LiveRegionMode.Polite }, style = MaterialTheme.typography.bodyMedium)
+    Surface(Modifier.fillMaxWidth(), Corner.row, paint.back, paint.text) {
+        Row(Modifier.padding(start = Space.m, end = Space.xs).heightIn(min = Size.target), verticalAlignment = Alignment.CenterVertically) {
+            Text(text, Modifier.weight(1f).padding(vertical = Space.s).semantics { liveRegion = LiveRegionMode.Polite }, style = MaterialTheme.typography.bodyMedium)
             if (action != null) TextButton(onAction) { Text(action, color = paint.text) }
         }
     }
@@ -102,7 +101,7 @@ internal fun Note(text: String, tone: Tone, action: String? = null, onAction: ()
 /** In the middle of a screen with nothing in it. */
 @Composable
 internal fun Empty(text: String, action: String? = null, onAction: () -> Unit = {}) {
-    Column(Modifier.fillMaxSize().padding(24.dp), Arrangement.spacedBy(8.dp, Alignment.CenterVertically), Alignment.CenterHorizontally) {
+    Column(Modifier.fillMaxSize().padding(Space.xl), Arrangement.spacedBy(Space.s, Alignment.CenterVertically), Alignment.CenterHorizontally) {
         Text(text, Modifier.widthIn(max = 420.dp), color = MaterialTheme.colorScheme.onSurfaceVariant)
         if (action != null) TextButton(onAction) { Text(action) }
     }

@@ -32,7 +32,6 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
-import androidx.compose.ui.unit.dp
 import kotlinx.serialization.json.encodeToJsonElement
 import kotlinx.serialization.json.put
 
@@ -51,7 +50,7 @@ internal fun SessionsScreen(state: AppState, look: Look, selected: String?, onCo
         val options = list.view.options
         Search(options.text.orEmpty()) { view(options.copy(text = it.ifEmpty { null })) }
         val rows = remember(list) { list.view.rows.associateBy { it.id } }
-        LazyColumn(Modifier.fillMaxSize(), look.listPlace, contentPadding = PaddingValues(start = 16.dp, end = 16.dp, bottom = 24.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        LazyColumn(Modifier.fillMaxSize(), look.listPlace, contentPadding = PaddingValues(start = Space.l, end = Space.l, bottom = Space.xl), verticalArrangement = Arrangement.spacedBy(Space.s)) {
             if (!list.current && rows.isNotEmpty()) item("old") { Quiet("As last known.") }
             if (rows.isEmpty()) item("none") {
                 Quiet(if (list.view.total > 0) "No session fits the search or the filter." else if (list.current) "There are no sessions." else "Nothing to show yet.")
@@ -86,7 +85,7 @@ private fun ConnectionLine(state: AppState, onConnections: () -> Unit) {
     val labels = state.labels ?: return
     val text = labels.connection[connection.state] ?: connection.state
     if (connection.state == "online" || connection.state == "connecting") {
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+        Row(horizontalArrangement = Arrangement.spacedBy(Space.s), verticalAlignment = Alignment.CenterVertically) {
             Chip(text, Tone.of(connection.state))
             connection.host?.name?.let { Quiet(it) }
         }
@@ -105,7 +104,7 @@ private fun Search(text: String, onChange: (String) -> Unit) {
         onChange(to)
     }
     OutlinedTextField(
-        typed, ::change, Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, bottom = 8.dp),
+        typed, ::change, Modifier.fillMaxWidth().padding(start = Space.l, end = Space.l, bottom = Space.s),
         label = { Text("Search sessions") }, leadingIcon = { Icon(Icons.search, null) }, singleLine = true,
         trailingIcon = if (typed.isEmpty()) null else { { Act(Icons.close, "Clear the search") { change("") } } },
     )
@@ -127,7 +126,7 @@ private fun OptionsMenu(options: SessionList.Options, labels: Labels, onChange: 
 }
 
 @Composable
-internal fun MenuTitle(text: String) = Section(text, Modifier.padding(horizontal = 12.dp))
+internal fun MenuTitle(text: String) = Section(text, Modifier.padding(horizontal = Space.m))
 
 @Composable
 internal fun Option(label: String, chosen: Boolean, onClick: () -> Unit) = DropdownMenuItem(
@@ -138,11 +137,11 @@ internal fun Option(label: String, chosen: Boolean, onClick: () -> Unit) = Dropd
 private fun GroupHead(group: SessionList.Group, labels: Labels, onClick: () -> Unit) {
     val title = (if (group.kind == "state") labels.states[group.title] else group.title) ?: labels.groups[group.kind] ?: group.kind
     Row(
-        Modifier.fillMaxWidth().clickable(role = Role.Button, onClick = onClick).heightIn(min = 44.dp).semantics(mergeDescendants = true) {
+        Modifier.fillMaxWidth().clickable(role = Role.Button, onClick = onClick).heightIn(min = Size.target).semantics(mergeDescendants = true) {
             heading()
             stateDescription = if (group.folded) "Closed" else "Open"
         },
-        Arrangement.spacedBy(8.dp), Alignment.CenterVertically,
+        Arrangement.spacedBy(Space.s), Alignment.CenterVertically,
     ) {
         Icon(if (group.folded) Icons.open else Icons.down, null)
         Text("$title (${group.sessions.size})", Modifier.weight(1f), style = MaterialTheme.typography.titleSmall)
@@ -153,7 +152,7 @@ private fun GroupHead(group: SessionList.Group, labels: Labels, onClick: () -> U
 @Composable
 private fun SessionRow(row: Row, labels: Labels, selected: Boolean, onClick: () -> Unit) = Panel(onClick, selected) {
     Text(row.title, style = MaterialTheme.typography.titleMedium)
-    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(4.dp), itemVerticalAlignment = Alignment.CenterVertically) {
+    FlowRow(horizontalArrangement = Arrangement.spacedBy(Space.s), verticalArrangement = Arrangement.spacedBy(Space.xs), itemVerticalAlignment = Alignment.CenterVertically) {
         Chip(labels.states[row.state] ?: row.state, Tone.of(row.state))
         if (row.draft) Chip("Draft", Tone.WAIT)
         Quiet(listOfNotNull(time(row.activeAt), row.workspace?.name).joinToString("  ·  "))

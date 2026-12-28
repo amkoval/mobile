@@ -18,7 +18,6 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.CircularProgressIndicator
@@ -80,7 +79,7 @@ internal fun SessionScreen(state: AppState, look: Look, id: String?, narrow: Boo
             if (row?.busy == true) {
                 val stop = { state.act(SESSIONS, "stop") { put("session", row.id) } }
                 if (narrow) Act(Icons.stop, "Stop", onClick = stop)
-                else OutlinedButton(stop, Modifier.padding(end = 8.dp)) {
+                else OutlinedButton(stop, Modifier.padding(end = Space.s)) {
                     Icon(Icons.stop, null)
                     Text("Stop")
                 }
@@ -100,8 +99,8 @@ private fun ChatSize(look: Look) = Box {
     Act(Icons.text, "Chat text size") { open = true }
     DropdownMenu(open, { open = false }) {
         MenuTitle("Chat text size")
-        ChatText(look) { Text("Messages look like this.", Modifier.padding(horizontal = 12.dp, vertical = 8.dp), style = MaterialTheme.typography.bodyLarge) }
-        Row(Modifier.padding(horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+        ChatText(look) { Text("Messages look like this.", Modifier.padding(horizontal = Space.m, vertical = Space.s), style = MaterialTheme.typography.bodyLarge) }
+        Row(Modifier.padding(horizontal = Space.xs), verticalAlignment = Alignment.CenterVertically) {
             Act(Icons.less, "Smaller chat text", look.chatText > Look.CHAT.first) { look.chatText(look.chatText - Look.STEP) }
             Text("${look.chatText} %", Modifier.semantics { liveRegion = LiveRegionMode.Polite })
             Act(Icons.more, "Larger chat text", look.chatText < Look.CHAT.last) { look.chatText(look.chatText + Look.STEP) }
@@ -124,7 +123,7 @@ private fun nothing(state: AppState, id: String?): String {
 @Composable
 private fun About(state: AppState, row: Row, labels: Labels) {
     var open by remember(row.id) { mutableStateOf(false) }
-    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(4.dp), itemVerticalAlignment = Alignment.CenterVertically) {
+    FlowRow(horizontalArrangement = Arrangement.spacedBy(Space.s), verticalArrangement = Arrangement.spacedBy(Space.xs), itemVerticalAlignment = Alignment.CenterVertically) {
         Chip(labels.states[row.state] ?: row.state, Tone.of(row.state))
         Quiet(listOfNotNull(row.model ?: row.provider, row.workspace?.name, row.labels.joinToString(", ").ifEmpty { null }).joinToString("  ·  "))
     }
@@ -133,7 +132,7 @@ private fun About(state: AppState, row: Row, labels: Labels) {
     Unfolder("Started by it: ${row.children.size}", open) { open = !open }
     if (open) Column(Modifier.heightIn(max = 220.dp).verticalScroll(rememberScrollState())) {
         for (child in row.children) Row(
-            Modifier.fillMaxWidth().clickable(role = Role.Button) { state.go(sessionPath(child.id)) }.heightIn(min = 48.dp), Arrangement.spacedBy(8.dp), Alignment.CenterVertically,
+            Modifier.fillMaxWidth().clickable(role = Role.Button) { state.go(sessionPath(child.id)) }.heightIn(min = Size.target), Arrangement.spacedBy(Space.s), Alignment.CenterVertically,
         ) {
             Text(child.title, Modifier.weight(1f))
             Chip(labels.states[child.state] ?: child.state, Tone.of(child.state))
@@ -159,13 +158,13 @@ private fun Talking(state: AppState, session: String, row: Row?, talk: Talk?, la
     }
     LaunchedEffect(talk?.items?.lastOrNull()?.seq, outbox.size, requests.size) { if (atEnd) scroll.scrollToItem(0) }
     Column(modifier) {
-        if (talk != null && talk.state.sync != "live") Column(Modifier.padding(horizontal = 16.dp, vertical = 4.dp)) {
+        if (talk != null && talk.state.sync != "live") Column(Modifier.padding(horizontal = Space.l, vertical = Space.xs)) {
             Note(sentences(labels.sync[talk.state.sync] ?: talk.state.sync, talk.state.problem?.let { labels.problems[it] }), Tone.of(talk.state.sync))
         }
         Box(Modifier.weight(1f)) {
             // From the end, so that it starts there and new things push the old ones up.
             LazyColumn(
-                Modifier.fillMaxSize(), scroll, PaddingValues(horizontal = 16.dp, vertical = 8.dp), reverseLayout = true, verticalArrangement = Arrangement.spacedBy(8.dp, Alignment.Bottom),
+                Modifier.fillMaxSize(), scroll, PaddingValues(horizontal = Space.l, vertical = Space.s), reverseLayout = true, verticalArrangement = Arrangement.spacedBy(Space.s, Alignment.Bottom),
             ) {
                 items(requests.asReversed(), { "request/" + it.id }) { RequestCard(state, session, it) }
                 items(outbox.asReversed(), { "out/" + it.id }) { Sent(state, it, labels) }
@@ -175,7 +174,7 @@ private fun Talking(state: AppState, session: String, row: Row?, talk: Talk?, la
             }
             if (!atEnd) {
                 val scope = rememberCoroutineScope()
-                Surface(Modifier.align(Alignment.BottomEnd).padding(12.dp), RoundedCornerShape(24.dp), MaterialTheme.colorScheme.secondaryContainer, shadowElevation = 3.dp) {
+                Surface(Modifier.align(Alignment.BottomEnd).padding(Space.m), Corner.field, MaterialTheme.colorScheme.secondaryContainer, shadowElevation = 3.dp) {
                     Act(Icons.down, "Go to the end") { scope.launch { scroll.scrollToItem(0) } }
                 }
             }
@@ -198,7 +197,7 @@ private fun SaidItem(state: AppState, item: Item, labels: Labels) {
     when (item.kind) {
         "me" -> Mine { Text(item.text, style = MaterialTheme.typography.bodyLarge) }
         "agent", "message" -> SelectionContainer {
-            Column(Modifier.widthIn(max = WIDTH).fillMaxWidth(), Arrangement.spacedBy(4.dp)) {
+            Column(Modifier.widthIn(max = Size.reading).fillMaxWidth(), Arrangement.spacedBy(Space.xs)) {
                 if (item.kind == "message") Quiet("From ${item.from ?: "another session"}")
                 Blocks(item.blocks ?: listOf(Block("text", listOf(Span(item.text))))) { url -> state.act(SESSIONS, "link") { put("url", url) } }
             }
@@ -223,13 +222,12 @@ private fun SaidItem(state: AppState, item: Item, labels: Labels) {
 }
 
 /** So wide that a line can still be read. */
-private val WIDTH = 760.dp
 
 @Composable
 private fun Mine(content: @Composable ColumnScope.() -> Unit) = Box(Modifier.fillMaxWidth().padding(start = 40.dp), Alignment.CenterEnd) {
-    Surface(shape = RoundedCornerShape(12.dp), color = MaterialTheme.colorScheme.primaryContainer) {
+    Surface(shape = Corner.card, color = MaterialTheme.colorScheme.primaryContainer) {
         SelectionContainer {
-            Column(Modifier.widthIn(max = WIDTH).padding(12.dp), Arrangement.spacedBy(4.dp)) {
+            Column(Modifier.widthIn(max = Size.reading).padding(Space.m), Arrangement.spacedBy(Space.xs)) {
                 Text("You", style = MaterialTheme.typography.labelMedium)
                 content()
             }
@@ -246,12 +244,12 @@ private fun ToolCall(state: AppState, item: Item, labels: Labels) {
         val result = state.ask(SESSIONS, "detail") { put("seq", item.seq) }
         detail = result.text ?: result.problem?.label.orEmpty()
     }
-    Surface(Modifier.widthIn(max = WIDTH).fillMaxWidth(), RoundedCornerShape(8.dp), MaterialTheme.colorScheme.surfaceContainer) {
+    Surface(Modifier.widthIn(max = Size.reading).fillMaxWidth(), Corner.row, MaterialTheme.colorScheme.surfaceContainer) {
         Column {
             Row(
                 Modifier.fillMaxWidth().clickable(onClickLabel = if (open) "Hide the details" else "Show the details", role = Role.Button) { open = !open }
-                    .heightIn(min = 44.dp).padding(horizontal = 10.dp, vertical = 6.dp),
-                Arrangement.spacedBy(8.dp), Alignment.CenterVertically,
+                    .heightIn(min = Size.target).padding(horizontal = Space.m, vertical = Space.s),
+                Arrangement.spacedBy(Space.s), Alignment.CenterVertically,
             ) {
                 Column(Modifier.weight(1f)) {
                     Text(item.tool?.name ?: "Tool", style = MaterialTheme.typography.labelLarge)
@@ -259,7 +257,7 @@ private fun ToolCall(state: AppState, item: Item, labels: Labels) {
                 }
                 if (status != null) Chip(labels.tools[status] ?: status, Tone.of(status))
             }
-            if (open) Box(Modifier.fillMaxWidth().heightIn(max = 360.dp).verticalScroll(rememberScrollState()).padding(10.dp)) {
+            if (open) Box(Modifier.fillMaxWidth().heightIn(max = 360.dp).verticalScroll(rememberScrollState()).padding(Space.m)) {
                 val text = detail
                 if (text == null) LinearProgressIndicator(Modifier.fillMaxWidth())
                 // Measuring a very long text would hold up the window.
@@ -287,7 +285,7 @@ private fun Sent(state: AppState, message: Outgoing, labels: Labels) = Mine {
         "request" -> Quiet("Goes out when the open request is answered. Sending it now drops that request.")
     }
     message.problem?.let { Quiet(it) }
-    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+    FlowRow(horizontalArrangement = Arrangement.spacedBy(Space.s), verticalArrangement = Arrangement.spacedBy(Space.xs)) {
         for (can in message.can) {
             val text = when (can) {
                 "release" -> "Send now"
@@ -325,7 +323,7 @@ private fun Composer(state: AppState, look: Look, session: String, modes: List<S
     val usual = modes.firstOrNull() ?: "now"
     val enter = LocalEnter.current
     Surface(color = MaterialTheme.colorScheme.surfaceContainer) {
-        Row(Modifier.fillMaxWidth().padding(8.dp), Arrangement.spacedBy(4.dp), Alignment.Bottom) {
+        Row(Modifier.fillMaxWidth().padding(Space.s), Arrangement.spacedBy(Space.xs), Alignment.Bottom) {
             Box(Modifier.weight(1f)) { ChatText(look) { OutlinedTextField(
                 state.field(session), { state.type(session, it) },
                 Modifier.fillMaxWidth().onPreviewKeyEvent {
@@ -354,7 +352,7 @@ private fun Composer(state: AppState, look: Look, session: String, modes: List<S
                 }
             }
             FilledIconButton({ state.send(session, usual) }, enabled = ready) {
-                if (sending) CircularProgressIndicator(Modifier.padding(8.dp).semantics { contentDescription = "Sending" }, strokeWidth = 2.dp)
+                if (sending) CircularProgressIndicator(Modifier.padding(Space.s).semantics { contentDescription = "Sending" }, strokeWidth = 2.dp)
                 else Icon(Icons.send, labels.modes[usual] ?: "Send")
             }
         }

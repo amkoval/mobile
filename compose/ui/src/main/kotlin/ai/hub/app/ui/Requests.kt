@@ -10,7 +10,6 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.selection.toggleable
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.material3.Button
 import androidx.compose.material3.Checkbox
@@ -32,7 +31,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontFamily
-import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.launch
 import kotlinx.serialization.json.JsonObjectBuilder
 import kotlinx.serialization.json.put
@@ -41,7 +39,7 @@ import kotlinx.serialization.json.putJsonObject
 /** What a session asks the user. A question is answered here; a permission can only be refused here, and is allowed in the host's window. */
 @Composable
 internal fun RequestCard(state: AppState, session: String, request: Request) = Surface(
-    Modifier.widthIn(max = 760.dp).fillMaxWidth(), RoundedCornerShape(12.dp), MaterialTheme.colorScheme.surfaceContainerHigh,
+    Modifier.widthIn(max = Size.reading).fillMaxWidth(), Corner.card, MaterialTheme.colorScheme.surfaceContainerHigh,
 ) {
     val scope = rememberCoroutineScope()
     var busy by remember(request.id) { mutableStateOf(false) }
@@ -60,7 +58,7 @@ internal fun RequestCard(state: AppState, session: String, request: Request) = S
             }.problem
         }.invokeOnCompletion { busy = false }
     }
-    Column(Modifier.padding(12.dp), Arrangement.spacedBy(8.dp)) {
+    Column(Modifier.padding(Space.m), Arrangement.spacedBy(Space.s)) {
         val asks = request.kind == "question" && request.questions.isNotEmpty()
         val here = request.route == "here"
         Chip(if (asks) "Question" else "Asks for permission", Tone.YOU)
@@ -72,7 +70,7 @@ internal fun RequestCard(state: AppState, session: String, request: Request) = S
         if (asks) for (question in request.questions) Ask(question, answers, here && !busy)
         problem?.let { Note(if (it.code == "unavailable" || it.code == "use_hub") ELSEWHERE else it.label, Tone.WAIT) }
         if (refusing) OutlinedTextField(note, { note = it }, Modifier.fillMaxWidth(), label = { Text("Reason, for the agent (optional)") }, enabled = !busy)
-        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        FlowRow(horizontalArrangement = Arrangement.spacedBy(Space.s), verticalArrangement = Arrangement.spacedBy(Space.xs)) {
             if (!here || !asks) Button({ act("review") }, enabled = !busy) { Text("Review") }
             else Button({ act("reply") { putJsonObject("answers") { for ((key, answer) in answers.of(request.questions)) put(key, answer) } } }, enabled = !busy && answers.complete(request.questions)) { Text("Reply") }
             if (here && !refusing) OutlinedButton({ refusing = true }, enabled = !busy) { Text("Refuse") }
@@ -123,10 +121,10 @@ private fun Ask(question: Question, answers: Answers, enabled: Boolean) = Column
     for (option in question.options) {
         val chosen = answers.chosen(question, option.label)
         Row(
-            Modifier.fillMaxWidth().toggleable(chosen, enabled, if (question.multiple) Role.Checkbox else Role.RadioButton) { answers.choose(question, option.label) }.heightIn(min = 48.dp),
+            Modifier.fillMaxWidth().toggleable(chosen, enabled, if (question.multiple) Role.Checkbox else Role.RadioButton) { answers.choose(question, option.label) }.heightIn(min = Size.target),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            val space = Modifier.padding(horizontal = 12.dp)
+            val space = Modifier.padding(horizontal = Space.m)
             if (question.multiple) Checkbox(chosen, null, space, enabled) else RadioButton(chosen, null, space, enabled)
             Column {
                 Text(option.label)

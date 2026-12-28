@@ -83,7 +83,7 @@ private fun choose(state: AppState, shell: Shell, module: Shell.Entry) = if (mod
 @Composable
 private fun Notice(state: AppState) {
     val notice = state.notice ?: return
-    Column(Modifier.padding(8.dp)) { Note(notice, Tone.WRONG, "Close") { state.notice = null } }
+    Column(Modifier.padding(Space.s)) { Note(notice, Tone.WRONG, "Close") { state.notice = null } }
 }
 
 /** The sessions are a drawer: beside a conversation until it is closed, or over it in a narrow window. */
