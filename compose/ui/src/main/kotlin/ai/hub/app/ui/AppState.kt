@@ -3,9 +3,11 @@ package ai.hub.app.ui
 import ai.hub.phone.link.AppLink
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.referentialEqualityPolicy
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.text.TextRange
+import androidx.compose.ui.text.input.TextFieldValue
 import java.util.UUID
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
@@ -52,10 +54,6 @@ class AppState(private val link: AppLink) {
     var outbox by mutableStateOf<List<Outgoing>>(emptyList())
         private set
 
-    /** The text for the entry field. A new object each time it has to be put there, also with the same text. */
-    var draft by mutableStateOf<Draft?>(null, referentialEqualityPolicy())
-        private set
-
     /** A problem of something the user did, or that nobody asked for. Shown until it is closed. */
     var notice by mutableStateOf<String?>(null)
 
@@ -65,11 +63,17 @@ class AppState(private val link: AppLink) {
     private val mine = UUID.randomUUID().toString()
     private var ids = 0
     private val asked = HashMap<String, (Result) -> Unit>()
-    private var typed = 0
-    private val written = HashMap<String, String>()
 
-    /** What the entry field of a session starts with, before the core has said it. */
-    fun written(session: String) = written[session].orEmpty()
+    /** The entry field of each session: the only place its text is in, so that no second one can bring back an old text. */
+    private val fields = mutableStateMapOf<String, TextFieldValue>()
+
+    /** The changes of a field that the core has not taken yet. */
+    private val typed = HashMap<String, Int>()
+
+    /** The last message of a session that was refused. Sent again with its id, it cannot arrive twice. */
+    private val refused = HashMap<String, Pair<String, String>>()
+
+    fun field(session: String) = fields[session] ?: TextFieldValue()
 
     suspend fun run() {
         val heard = Channel<String>(Channel.UNLIMITED)
@@ -100,29 +104,48 @@ class AppState(private val link: AppLink) {
         }
     }
 
-    /** What is being typed; to be called on each change. */
-    fun type(session: String, text: String) {
-        typed++
-        written[session] = text
-        say("act", { typed-- }, inside(SESSIONS, "draft") {
+    /** What the field holds now; to be called on each change. */
+    fun type(session: String, value: TextFieldValue) {
+        val changed = value.text != field(session).text
+        fields[session] = value
+        if (!changed) return
+        typed[session] = (typed[session] ?: 0) + 1
+        say("act", { typed[session] = typed.getValue(session) - 1 }, inside(SESSIONS, "draft") {
             put("session", session)
-            put("text", text)
+            put("text", value.text)
         })
     }
 
-    /** The sessions with a message that the core has not taken yet. The core clears the draft when it does. */
+    /** The sessions with a message that the core has not taken yet. */
     var sending by mutableStateOf(emptySet<String>())
         private set
 
-    fun send(session: String, text: String, mode: String) {
+    fun canSend(session: String) = field(session).text.isNotBlank() && session !in sending
+
+    /** Sends what the field holds and empties it. The core clears its draft when it takes the message; otherwise the text comes back. */
+    fun send(session: String, mode: String) {
+        if (!canSend(session)) return
+        val text = field(session).text
+        val message = refused.remove(session)?.takeIf { it.first == text }?.second ?: UUID.randomUUID().toString()
         sending += session
-        tell("act", { sending -= session }, inside(SESSIONS, "send") {
+        fields[session] = TextFieldValue()
+        say("act", { result ->
+            sending -= session
+            result.problem?.let { notice = it.label }
+            if (!result.ok) {
+                refused[session] = text to message
+                val since = field(session).text
+                type(session, atEnd(if (since.isEmpty()) text else "$text\n$since"))
+            }
+        }, inside(SESSIONS, "send") {
             put("session", session)
             put("text", text)
             put("mode", mode)
-            put("message", UUID.randomUUID().toString())
+            put("message", message)
         })
     }
+
+    private fun atEnd(text: String) = TextFieldValue(text, TextRange(text.length))
 
     private fun inside(module: String, action: String, fields: JsonObjectBuilder.() -> Unit): JsonObjectBuilder.() -> Unit = {
         put("module", module)
@@ -164,10 +187,9 @@ class AppState(private val link: AppLink) {
             is SessionList -> sessions = event
             is SessionShown -> session = event
             is Said -> talk = Talk.next(talk, event)
-            // One from before what is on its way would take back what was typed since. Empty: it was sent.
-            is Draft -> if (typed == 0 || event.text.isEmpty()) {
-                draft = event
-                written[event.session] = event.text
+            // One from before what is on its way would take back what was typed or sent since.
+            is Draft -> if ((typed[event.session] ?: 0) == 0 && event.session !in sending && event.text != field(event.session).text) {
+                fields[event.session] = atEnd(event.text)
             }
             is Messages -> outbox = event.list
             is Trouble -> notice = event.label
@@ -183,7 +205,6 @@ class AppState(private val link: AppLink) {
         sessions = null
         session = null
         talk = null
-        draft = null
         outbox = emptyList()
     }
 

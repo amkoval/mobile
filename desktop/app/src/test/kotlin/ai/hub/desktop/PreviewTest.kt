@@ -1,6 +1,7 @@
 package ai.hub.desktop
 
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.test.click
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.hasClickAction
@@ -14,10 +15,12 @@ import androidx.compose.ui.test.onLast
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performKeyInput
 import androidx.compose.ui.test.performMouseInput
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.performTextReplacement
+import androidx.compose.ui.test.pressKey
 import kotlin.test.assertEquals
 import kotlin.test.Test
 import kotlinx.serialization.json.JsonPrimitive
@@ -76,6 +79,45 @@ class PreviewTest {
         onNodeWithText("Stop").performClick()
         waitForIdle()
         assertEquals(null, app.host.state.notice)
+    }
+
+    @Test
+    fun keepsAnUnsentTextAndEmptiesTheFieldAfterSending() = Preview.run { app ->
+        val field = hasText("Message") and hasSetTextAction()
+        fun go(path: String, shows: String, text: String) {
+            runOnUiThread { app.host.state.go(path) }
+            app.has(shows)
+            app.has(field and hasText(text))
+        }
+        fun away() {
+            runOnUiThread { app.host.state.switch("dashboard") }
+            app.gone("Send now")
+            app.until("no field") { onAllNodes(field).fetchSemanticsNodes().isEmpty() }
+            runOnUiThread { app.host.state.switch("sessions") }
+            app.has(field)
+        }
+        app.has("Trip to Lviv")
+        go("sessions/s2", "Night train", "")
+        onNode(field).performTextInput("For the trip")
+        away()
+        onNode(field and hasText("For the trip")).assertExists()
+        go("sessions/s1", "Nothing was said here yet.", "")
+        onNode(field).performTextInput("For the other")
+        go("sessions/s2", "Night train", "For the trip")
+        app.restart()
+        app.has(field and hasText("For the trip"))
+        go("sessions/s1", "Nothing was said here yet.", "For the other")
+
+        onNode(field).performClick()
+        onNode(field).performKeyInput { pressKey(Key.Enter); pressKey(Key.Enter) }
+        app.until("the message is sent") { app.host.state.outbox.isEmpty() && app.host.state.sending.isEmpty() }
+        fun empty() = app.until("an empty field") { app.host.state.field("s1").text.isEmpty() && app.host.state.sessions?.view?.rows?.none { it.draft && it.id == "s1" } == true }
+        empty()
+        away()
+        empty()
+        app.restart()
+        empty()
+        app.until("sent once") { app.host.state.talk?.items?.count { it.text == "For the other" } == 1 }
     }
 
     @Test

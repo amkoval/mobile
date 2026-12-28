@@ -108,6 +108,8 @@ The new interface, beside today's app and not yet for daily use: the dashboard w
 - `android/preview` and `desktop/app`: the two apps. `android/host`: the hidden web view and the Keystore on Android.
 - **Connections** in the app also shows the version of the build and the licences: `NOTICES.txt` of the core, and a list that the build makes from the libraries it really uses (`compose/licences/`). The build fails when a library has another licence than Apache 2.0, or MIT without its text in `compose/licences/`, or when Skiko, which contains Skia, changes: look at the new one and add its text.
 
+Writing a message: Enter sends it and Shift+Enter adds a new line, on Windows and with a hardware keyboard on Android; Ctrl+Enter sends too. An on-screen keyboard keeps its new-line key, and the Send button sends. On Windows an Enter that ends a word of an input method does not send. The field is empty as soon as the message is sent, and the text comes back if the app core refuses it. A text that was not sent stays with its session, also after a restart.
+
 What it does not do:
 
 - It has no push, phone commands or wake word, and on Android asks only for the internet permission.

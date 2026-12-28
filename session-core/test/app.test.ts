@@ -382,6 +382,26 @@ describe("sessions", () => {
     expect(paseo.got).toHaveLength(sent);
   });
 
+  it("gives a new window no draft that was sent right after its last key", async () => {
+    const daemon = await new FakeDaemon().start();
+    try {
+      daemon.agent("a", { title: "First" });
+      const host = await Host.open();
+      hosts.push(host);
+      await host.do({ do: "go", path: "sessions/a" });
+      await host.say({ do: "tell", module: "sessions", command: { do: "connect", url: daemon.url, clientId: "test" } as never });
+      await vi.waitFor(() => expect(host.part("sessions", "draft")).toBeDefined());
+      await Promise.all([
+        host.act("sessions", { do: "draft", session: "a", text: "hello" }),
+        host.act("sessions", { do: "send", session: "a", text: "hello", message: crypto.randomUUID() }),
+      ]);
+      await host.do({ do: "attach", contract: 1 });
+      expect(host.part("sessions", "draft").text).toBe("");
+    } finally {
+      await daemon.stop();
+    }
+  });
+
   it("opens the conversation of its place when the computer comes, and writes to it", async () => {
     const daemon = await new FakeDaemon().start();
     try {

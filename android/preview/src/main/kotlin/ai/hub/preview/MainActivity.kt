@@ -7,11 +7,15 @@ import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import ai.hub.app.host.Offered
 import ai.hub.app.host.PreviewWindow
+import ai.hub.app.ui.Enter
+import ai.hub.app.ui.LocalEnter
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
+import androidx.compose.ui.input.key.KeyEvent
 import androidx.compose.ui.platform.LocalView
 
 class MainActivity : ComponentActivity() {
@@ -30,12 +34,21 @@ class MainActivity : ComponentActivity() {
             val waiting by preview.offered.collectAsState()
             SideEffect { offered = waiting }
             BackHandler(preview.state.canBack) { preview.state.back() }
-            PreviewWindow(preview, dark) {
-                // Another app must not lie over a button that allows something.
-                LocalView.current.rootView.filterTouchesWhenObscured = true
+            CompositionLocalProvider(LocalEnter provides ::enter) {
+                PreviewWindow(preview, dark) {
+                    // Another app must not lie over a button that allows something.
+                    LocalView.current.rootView.filterTouchesWhenObscured = true
+                }
             }
         }
     }
+
+    /**
+     * An on-screen keyboard keeps its new-line key. A key that the input method needs for itself does not get here, and
+     * many of them hold each word as composing until it ends, so that says nothing about an Enter.
+     */
+    private fun enter(event: KeyEvent, @Suppress("UNUSED_PARAMETER") composing: Boolean) =
+        if (event.nativeKeyEvent.flags and android.view.KeyEvent.FLAG_SOFT_KEYBOARD != 0) Enter.FIELD else Enter.SEND
 
     override fun onStart() {
         super.onStart()

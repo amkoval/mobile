@@ -12,6 +12,7 @@ import ai.hub.phone.sessions.Vault
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.graphics.toAwtImage
@@ -54,8 +55,12 @@ class Preview private constructor(private val test: DesktopComposeUiTest, privat
     private val told = Json.parseToJsonElement(computer.inputStream.bufferedReader().readLine()).jsonObject
     val offer = told.getValue("offer").jsonPrimitive.content
     val hub = told.getValue("hub").jsonPrimitive.content
-    val host = PreviewHost(
-        NodeHost(node, File("../../session-core/dist/app-core.cjs")), Memory(), Memory(), FileSaved(folder), Platform.WINDOWS, ClientType.BROWSER, CoroutineScope(worker.asCoroutineDispatcher()),
+    private val secrets = Memory() to Memory()
+    var host by mutableStateOf(made())
+        private set
+
+    private fun made() = PreviewHost(
+        NodeHost(node, File("../../session-core/dist/app-core.cjs")), secrets.first, secrets.second, FileSaved(folder), Platform.WINDOWS, ClientType.BROWSER, CoroutineScope(worker.asCoroutineDispatcher()),
         Build("of the test", newest = null) { File("build/licences/LIBRARIES.txt").readText() + "\n" + File("../../session-core/dist/NOTICES.txt").readText() },
         ::qrCode,
     ) { opened += it; true }
@@ -66,12 +71,18 @@ class Preview private constructor(private val test: DesktopComposeUiTest, privat
         assertEquals(Configured.DONE, host.app.configure(offer, null))
     }
 
+    /** Ends the app as closing its window does, and starts it again with what is saved. */
+    fun restart() {
+        runBlocking { host.app.end() }
+        test.runOnUiThread { host = made() }
+    }
+
     private fun show() = test.setContent {
-        LaunchedEffect(Unit) { host.app.window(true) }
+        LaunchedEffect(host) { host.app.window(true) }
         val window = object : WindowInfo {
             override val isWindowFocused get() = focused
         }
-        CompositionLocalProvider(LocalWindowInfo provides window) { PreviewWindow(host, dark, scale) }
+        CompositionLocalProvider(LocalWindowInfo provides window) { key(host) { PreviewWindow(host, dark, scale) } }
     }
 
     /** All that is saved in files, which must never have a secret in it. */

@@ -23,6 +23,8 @@ export interface Options {
   /** Reached as through the relay, with Paseo's real encryption. "old": only the unprotected kind. */
   encrypted?: "protected" | "old";
   receipts?: boolean;
+  /** A message that arrives is shown in the conversation, as Paseo does. */
+  echo?: boolean;
   /** Sessions per page of the list. */
   page?: number;
 }
@@ -272,6 +274,7 @@ export class FakeDaemon {
         const known = this.receipts.get(key);
         if (known === "pending") return reply("send_agent_message_response", { agentId: r.agentId, accepted: false, error: "agent_request_outcome_unknown" });
         if (!known) this.delivered.push({ agentId: r.agentId, text: r.text, mode: r.activeTurnBehavior });
+        if (!known && this.options.echo) this.say(r.agentId, me(r.text, r.messageId));
         if (this.options.receipts !== false) this.receipts.set(key, "completed");
         if (this.cutAfterSend) {
           this.cutAfterSend = false;

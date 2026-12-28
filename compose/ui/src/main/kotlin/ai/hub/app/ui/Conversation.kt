@@ -41,19 +41,25 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
+import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.input.key.KeyEvent
 import androidx.compose.ui.input.key.KeyEventType
-import androidx.compose.ui.input.key.isCtrlPressed
+import androidx.compose.ui.input.key.isAltPressed
+import androidx.compose.ui.input.key.isMetaPressed
+import androidx.compose.ui.input.key.isShiftPressed
 import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.type
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontStyle
+import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.launch
@@ -269,32 +275,47 @@ private fun Sent(state: AppState, message: Outgoing, labels: Labels) = Mine {
     }
 }
 
+/** What to do with an Enter that reaches the message field. */
+enum class Enter {
+    /** Sends, or with Shift adds a new line. */
+    SEND,
+
+    /** The field gets it, as from an on-screen keyboard. */
+    FIELD,
+
+    /** It belongs to the input method. */
+    NOTHING,
+}
+
+/**
+ * Tells what an Enter is for, from the key and from whether the field holds text that an input method is still composing.
+ * An app of a system that differs provides its own.
+ */
+val LocalEnter = staticCompositionLocalOf<(KeyEvent, Boolean) -> Enter> { { _, composing -> if (composing) Enter.NOTHING else Enter.SEND } }
+
 @Composable
 private fun Composer(state: AppState, session: String, modes: List<String>, labels: Labels) {
-    var text by remember(session) { mutableStateOf(state.written(session)) }
-    val draft = state.draft?.takeIf { it.session == session }
-    LaunchedEffect(session, draft) { if (draft != null) text = draft.text }
     val sending = session in state.sending
-    val ready = text.isNotBlank() && !sending
+    val ready = state.canSend(session)
     val usual = modes.firstOrNull() ?: "now"
-    fun send(mode: String) {
-        if (ready) state.send(session, text, mode)
-    }
+    val enter = LocalEnter.current
     Surface(color = MaterialTheme.colorScheme.surfaceContainer) {
         Row(Modifier.fillMaxWidth().padding(8.dp), Arrangement.spacedBy(4.dp), Alignment.Bottom) {
             OutlinedTextField(
-                text,
-                {
-                    text = it
-                    state.type(session, it)
-                },
+                state.field(session), { state.type(session, it) },
                 Modifier.weight(1f).onPreviewKeyEvent {
-                    val send = it.isCtrlPressed && it.key == Key.Enter
-                    if (send && it.type == KeyEventType.KeyDown) send(usual)
-                    send
+                    if (it.key != Key.Enter && it.key != Key.NumPadEnter || it.isAltPressed || it.isMetaPressed) return@onPreviewKeyEvent false
+                    val value = state.field(session)
+                    val does = enter(it, value.composition != null)
+                    if (does == Enter.FIELD) return@onPreviewKeyEvent false
+                    if (does == Enter.SEND && it.type == KeyEventType.KeyDown) {
+                        // The field has no key of its own for a new line with Shift.
+                        if (it.isShiftPressed) state.type(session, TextFieldValue(value.text.replaceRange(value.selection.min, value.selection.max, "\n"), TextRange(value.selection.min + 1)))
+                        else state.send(session, usual)
+                    }
+                    true
                 },
-                // Until it is taken: a change now would get lost with the draft.
-                readOnly = sending, label = { Text("Message") }, maxLines = 8,
+                label = { Text("Message") }, maxLines = 8,
             )
             if (modes.size > 1) Box {
                 var open by remember { mutableStateOf(false) }
@@ -302,11 +323,11 @@ private fun Composer(state: AppState, session: String, modes: List<String>, labe
                 DropdownMenu(open, { open = false }) {
                     for (mode in modes) DropdownMenuItem({ Text(labels.modes[mode] ?: mode) }, {
                         open = false
-                        send(mode)
+                        state.send(session, mode)
                     })
                 }
             }
-            FilledIconButton({ send(usual) }, enabled = ready) {
+            FilledIconButton({ state.send(session, usual) }, enabled = ready) {
                 if (sending) CircularProgressIndicator(Modifier.padding(8.dp).semantics { contentDescription = "Sending" }, strokeWidth = 2.dp)
                 else Icon(Icons.send, labels.modes[usual] ?: "Send")
             }

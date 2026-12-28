@@ -90,8 +90,8 @@ class ArchitectureTest {
          */
         val HANDED = Regex("::class\\.java|(?<!\\w)(?:Local[A-Z]\\w*|Android[A-Z]\\w*|Swing\\w+|ComposeWindow|ComposePanel|LinkAnnotation\\.Url|UrlAnnotation|(?:System|Runtime|ProcessBuilder|Class|ClassLoader)(?=[.(])|javaClass)(?!\\w)")
 
-        /** The ones that only say how to draw, and the times of java.time. */
-        val LOCALS = setOf("LocalContentColor", "LocalTextStyle", "LocalDensity", "LocalLayoutDirection", "LocalFocusManager", "LocalDate", "LocalDateTime", "LocalTime")
+        /** The ones that only say how to draw or what an Enter is for, and the times of java.time. */
+        val LOCALS = setOf("LocalContentColor", "LocalTextStyle", "LocalDensity", "LocalLayoutDirection", "LocalFocusManager", "LocalEnter", "LocalDate", "LocalDateTime", "LocalTime")
 
         /** Comments and texts. */
         val NO_CODE = Regex("/\\*.*?\\*/|//[^\\n]*|\"\"\".*?\"\"\"|\"(?:\\\\.|[^\"\\\\\\n])*\"", RegexOption.DOT_MATCHES_ALL)
