@@ -7,8 +7,11 @@ import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
 import java.security.MessageDigest
 
-/** MESSAGE: a message a session keeps until the user replies or marks it done. */
-enum class ItemKind(val wire: String) { PERMISSION("permission"), CLAUDE_CODE("claude_code"), QUESTION("question"), MESSAGE("message") }
+/**
+ * MESSAGE: a message a session keeps until the user replies or marks it done.
+ * CODE: a sign-in on the home computer waits for the code that a page shows: see [SignInCode].
+ */
+enum class ItemKind(val wire: String) { PERMISSION("permission"), CLAUDE_CODE("claude_code"), QUESTION("question"), MESSAGE("message"), CODE("code") }
 
 /** One thing that waits for the user. `check` ties an answer to exactly this operation or question. */
 data class InboxItem(
@@ -24,6 +27,9 @@ data class InboxItem(
     val say: String? = null,
     /** A command that only the key for commands may allow, with the fingerprint or PIN. */
     val confirm: Boolean = false,
+    /** Of a code: the page that shows it, and the key to seal it with. */
+    val url: String? = null,
+    val publicKey: String? = null,
 ) {
     /** The same item in a later inbox. */
     val key: String get() = listOf(kind.wire, id, requestId.orEmpty(), check).joinToString("/")
@@ -95,6 +101,8 @@ data class Inbox(
                         expiresAtMs = i.time("expires_at"),
                         say = i.string("say")?.takeIf { i.string("way") == "say-yes" && !confirm },
                         confirm = confirm,
+                        url = i.string("url"),
+                        publicKey = i.string("public_key"),
                     )
                 },
                 running = o.objects("running").mapNotNull { r ->
@@ -136,11 +144,20 @@ object Answers {
     }
 
     fun reply(item: InboxItem, answer: String, via: Via, atMs: Long): String = signed(via, atMs) {
-        require(!item.asks) { "Only a question or a message takes a text answer." }
+        require(item.kind == ItemKind.QUESTION || item.kind == ItemKind.MESSAGE) { "Only a question or a message takes a text answer." }
         put("kind", item.kind.wire)
         put("id", item.id)
         put("check", item.check)
         put("answer", answer)
+    }
+
+    /** [sealed] comes from [SignInCode.seal]: the code itself is never sent. */
+    fun code(item: InboxItem, sealed: String, atMs: Long): String = signed(Via.TAP, atMs) {
+        require(item.kind == ItemKind.CODE) { "This does not wait for a code." }
+        put("kind", item.kind.wire)
+        put("id", item.id)
+        put("check", item.check)
+        put("sealed", sealed)
     }
 
     /** Closes a message without a reply. */

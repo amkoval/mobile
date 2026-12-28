@@ -60,6 +60,11 @@ class Settings(context: Context) {
         get() = prefs.getBoolean("commands_approved", false)
         set(value) = prefs.edit().putBoolean("commands_approved", value).apply()
 
+    /** Until when this phone gives a code to a sign-in, by the number of the key on the card the user allowed. */
+    var codeKeys: Map<String, Long>
+        get() = prefs.getStringSet("code_keys", null).orEmpty().associate { it.substringBefore(' ') to it.substringAfter(' ').toLong() }.filterValues { it > System.currentTimeMillis() }
+        set(value) = prefs.edit().putStringSet("code_keys", value.map { "${it.key} ${it.value}" }.toSet()).apply()
+
     /** The version the hub last named. */
     var hubVersion: String?
         get() = prefs.getString("hub_version", null)

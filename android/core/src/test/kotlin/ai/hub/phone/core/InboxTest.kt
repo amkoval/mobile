@@ -58,6 +58,40 @@ class InboxTest {
         KeyNumber.of("MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAEaxfR8uEsQkf4vOblY6RA8ncDfYEt6zOg9KE5RdiYwpZP40Li/hp/m47n60p8D54WK84zV2sxXs7LtkBoN79R9Q=="),
     )
 
+    private val link = "https://accounts.google.com/o/oauth2/auth?response_type=code&client_id=32555940559.apps.googleusercontent.com" +
+        "&redirect_uri=https%3A%2F%2Fsdk.cloud.google.com%2Fauthcode.html&scope=openid&code_challenge=${"a".repeat(43)}&code_challenge_method=S256"
+
+    @Test fun aCodeIsSealedForTheKeyOnTheAllowedCard() {
+        val pair = java.security.KeyPairGenerator.getInstance("RSA").apply { initialize(3072) }.generateKeyPair()
+        val public = java.util.Base64.getEncoder().encodeToString(pair.public.encoded)
+        val item = Inbox.parse("""{"at":"2026-12-20T17:00:00.000Z","waiting":[{"kind":"code","id":"c1","check":"c9","title":"Google Cloud sign-in","text":"Open it","way":"wait","url":"$link","public_key":"$public"}]}""").waiting.single()
+        assertTrue(!item.asks && !item.highRisk && SignInCode.linkOk(item.url))
+        val number = SignInCode.keyOf(item)!!
+        fun card(text: String) = InboxItem(ItemKind.PERMISSION, "t1", "r1", MessageDigest.getInstance("SHA-256").digest(text.toByteArray()).joinToString("") { "%02x".format(it) }, "t", text, confirm = true)
+        val allowed = card("What it does: sign in\nCode key: $number\nAsked by: x")
+        assertEquals(number, SignInCode.keyOn(allowed))
+        assertNull(SignInCode.keyOn(allowed.copy(check = "0")))
+        assertNull(SignInCode.keyOn(allowed.copy(confirm = false)))
+        assertNull(SignInCode.keyOn(card("| Code key: $number")))
+        assertNull(SignInCode.keyOf(item.copy(publicKey = "not base64")))
+        val code = "4/0AeanS0-test_code"
+        val sealed = SignInCode.seal(item, code)
+        val answer = Answers.code(item, sealed, 5)
+        assertEquals("""{"v":1,"at":5,"via":"tap","kind":"code","id":"c1","check":"c9","sealed":"$sealed"}""", answer)
+        assertTrue(code !in answer)
+        val cipher = javax.crypto.Cipher.getInstance("RSA/ECB/OAEPWithSHA-256AndMGF1Padding")
+        cipher.init(javax.crypto.Cipher.DECRYPT_MODE, pair.private, javax.crypto.spec.OAEPParameterSpec("SHA-256", "MGF1", java.security.spec.MGF1ParameterSpec.SHA256, javax.crypto.spec.PSource.PSpecified.DEFAULT))
+        assertEquals(code, cipher.doFinal(java.util.Base64.getDecoder().decode(sealed)).decodeToString())
+        assertFailsWith<IllegalArgumentException> { SignInCode.seal(item, "two words of text") }
+        assertFailsWith<IllegalArgumentException> { Answers.reply(item, code, Via.TAP, 5) }
+    }
+
+    @Test fun onlyGooglesOwnPageMayShowTheCode() = listOf(
+        null, "", "http" + link.removePrefix("https"), link.replace("accounts.google.com", "accounts.google.com.evil.example"),
+        link.replace("accounts.google.com", "accounts.google.com@evil.example"), link.replace("sdk.cloud.google.com", "evil.example"),
+        link.replace("32555940559", "1"), link.replace("S256", "plain"), "$link&client_id=1", "$link#x",
+    ).forEach { assertTrue(!SignInCode.linkOk(it), "$it") }
+
     @Test fun anUnknownRiskIsHigh() = assertTrue(Inbox.parse(json).waiting[0].copy(risk = null).highRisk)
 
     @Test fun signsExactlyWhatTheHubChecks() {

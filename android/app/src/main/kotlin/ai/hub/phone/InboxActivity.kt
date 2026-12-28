@@ -11,11 +11,14 @@ import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.graphics.Typeface
+import android.net.Uri
 import android.os.Bundle
 import android.text.InputType
 import android.text.format.DateFormat
 import android.text.util.Linkify
+import android.view.View
 import android.view.ViewGroup.LayoutParams.WRAP_CONTENT
+import android.view.inputmethod.EditorInfo
 import android.widget.LinearLayout
 import android.widget.TextView
 import ai.hub.phone.core.Answers
@@ -24,6 +27,7 @@ import ai.hub.phone.core.DrivingTalk
 import ai.hub.phone.core.Inbox
 import ai.hub.phone.core.InboxItem
 import ai.hub.phone.core.ItemKind
+import ai.hub.phone.core.SignInCode
 import ai.hub.phone.core.Spoken
 import ai.hub.phone.core.Via
 import java.util.Date
@@ -37,6 +41,8 @@ class InboxActivity : Activity() {
     private lateinit var age: TextView
     /** Answers typed but not sent, by item, so that a new inbox does not wipe them. */
     private val drafts = mutableMapOf<String, String>()
+    /** Sign-in codes typed but not sent, by item. Only in memory, never in the saved state. */
+    private val codes = mutableMapOf<String, String>()
     /** What the hub said when it refused an answer, by item, shown on the item's own card. */
     private val refusals = mutableMapOf<String, String>()
     private var shown: List<Any?>? = null
@@ -109,6 +115,7 @@ class InboxActivity : Activity() {
 
     private fun draw() {
         val inbox = Hub.cached(this)
+        codes.keys.retainAll(inbox?.waiting.orEmpty().map { it.key }.toSet())
         age.text = inbox?.let { "As of ${DateFormat.getTimeFormat(this).format(Date(it.atMs))}" }.orEmpty()
         // Drawn again only when something changed, so that it does not close the keyboard under the user's fingers.
         val now = listOf(inbox?.copy(atMs = 0), refusals.toMap(), settings.inboxError, settings.keyApproved, settings.keyCode, settings.commandsApproved, settings.commandNumber, DrivingService.running, settings.pairing)
@@ -234,6 +241,7 @@ class InboxActivity : Activity() {
         val kind = when (item.kind) {
             ItemKind.QUESTION -> "QUESTION"
             ItemKind.MESSAGE -> "MESSAGE"
+            ItemKind.CODE -> "SIGN-IN · NEEDS A CODE"
             else -> if (item.confirm) "COMMAND · NEEDS YOUR FINGERPRINT OR PIN" else if (item.highRisk) "PERMISSION · HIGH RISK" else "PERMISSION"
         }
         card.addView(text(kind, 12f, if (item.highRisk) Palette.amber else Palette.muted, bold = true))
@@ -249,7 +257,7 @@ class InboxActivity : Activity() {
         item.expiresAtMs?.let { card.addView(text("Until ${DateFormat.getTimeFormat(this).format(Date(it))}", 12f, Palette.muted).apply { setPadding(0, dp(6), 0, 0) }) }
         if (settings.keyApproved) {
             card.gap(12)
-            if (item.confirm) decideCommand(card, item) else if (item.asks) decide(card, item) else reply(card, item)
+            if (item.confirm) decideCommand(card, item) else if (item.asks) decide(card, item) else if (item.kind == ItemKind.CODE) code(card, item) else reply(card, item)
             refusals[item.key]?.let { card.addView(warning("Not sent: $it").apply { setPadding(0, dp(10), 0, 0) }) }
         }
         content.addSpaced(card)
@@ -283,13 +291,48 @@ class InboxActivity : Activity() {
                 if (jobs.busy) return@action say("One moment…")
                 val payload = Answers.decision(item, true, Via.TAP, System.currentTimeMillis())
                 Hub.commandSigner.sign(this, item.title, payload) { result ->
-                    result.onSuccess { signed -> answer(item, signed) { payload } }.onFailure { refusals[item.key] = it.message ?: it.javaClass.simpleName; draw() }
+                    result.onSuccess { signed ->
+                        SignInCode.keyOn(item)?.let { settings.codeKeys += it to System.currentTimeMillis() + SignInCode.VALID_MS }
+                        answer(item, signed) { payload }
+                    }.onFailure { refusals[item.key] = it.message ?: it.javaClass.simpleName; draw() }
                 }
             }
             allow.filterTouchesWhenObscured = true
             buttons.addView(allow, LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f).apply { marginStart = dp(10) })
         }
         card.addView(buttons)
+    }
+
+    /** The link and the field for its code, only for the sign-in that was allowed on this phone. */
+    private fun code(card: LinearLayout, item: InboxItem) {
+        if (SignInCode.keyOf(item) !in settings.codeKeys || !SignInCode.linkOk(item.url)) {
+            card.addView(warning("This does not belong to a sign-in you allowed on this phone in the last minutes, so it gets no code here."))
+            return
+        }
+        card.addView(text("It belongs to the sign-in you allowed on this phone.", 14f, Palette.muted))
+        card.gap(10)
+        card.addView(action("Open the link", false) {
+            runCatching { startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(item.url))) }.onFailure { say("No browser could open the link.") }
+        })
+        card.gap(10)
+        val field = input("The code Google shows", InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_VISIBLE_PASSWORD or InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS).apply {
+            imeOptions = imeOptions or EditorInfo.IME_FLAG_NO_PERSONALIZED_LEARNING
+            importantForAutofill = View.IMPORTANT_FOR_AUTOFILL_NO
+            isSaveEnabled = false
+            setText(codes[item.key].orEmpty())
+            addTextChangedListener(object : android.text.TextWatcher {
+                override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) = Unit
+                override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) = Unit
+                override fun afterTextChanged(s: android.text.Editable) { codes[item.key] = s.toString() }
+            })
+        }
+        card.addView(field)
+        card.gap(10)
+        card.addView(action("Send the code") {
+            val typed = field.text.toString().trim()
+            if (!SignInCode.valid(typed)) say("Paste the whole code that Google shows first.")
+            else answer(item) { Answers.code(item, SignInCode.seal(item, typed), System.currentTimeMillis()) }
+        }.apply { filterTouchesWhenObscured = true })
     }
 
     private fun reply(card: LinearLayout, item: InboxItem) {
@@ -323,6 +366,7 @@ class InboxActivity : Activity() {
     /** Forgets the draft, and the message's notification, which the hub no longer keeps. */
     private fun answered(item: InboxItem) {
         drafts.remove(item.key)
+        codes.remove(item.key)
         refusals.remove(item.key)
         if (item.kind == ItemKind.MESSAGE) runCatching { getSystemService(android.app.NotificationManager::class.java).cancel(item.id.hashCode()) }
     }

@@ -585,6 +585,76 @@ class ScreensTest {
     }
 
     @Test
+    fun aSignInCodeGoesSealedAndOnlyToTheSignInAllowedHere() {
+        fun hex(bytes: ByteArray) = java.security.MessageDigest.getInstance("SHA-256").digest(bytes).joinToString("") { "%02x".format(it) }
+        val public = java.security.KeyPairGenerator.getInstance("RSA").apply { initialize(3072) }.generateKeyPair().public.encoded
+        val link = "https://accounts.google.com/o/oauth2/auth?response_type=code&client_id=32555940559.apps.googleusercontent.com" +
+            "&redirect_uri=https%3A%2F%2Fsdk.cloud.google.com%2Fauthcode.html&code_challenge_method=S256"
+        val text = "Activity: gcloud.login\nCode key: ${hex(public)}\nAsked by: cleanup session"
+        fun inbox(item: String) = """{"at":"2026-12-20T17:00:00Z","bridge_alive":true,"key":"approved","confirm_key":"approved","running":[],"waiting":[$item]}"""
+        val card = inbox("""{"kind":"permission","id":"t9","request_id":"r9","check":"${hex(text.toByteArray())}","title":"Sign in","text":${kotlinx.serialization.json.JsonPrimitive(text)},"way":"wait","risk":"high","confirm":true}""")
+        val asks = inbox("""{"kind":"code","id":"s1","check":"c1","title":"Google Cloud sign-in","text":"Open the link.","way":"wait","url":"$link","public_key":"${java.util.Base64.getEncoder().encodeToString(public)}"}""")
+        var current = asks
+        val sent = java.util.concurrent.CopyOnWriteArrayList<String>()
+        val server = HttpServer.create(InetSocketAddress("127.0.0.1", 0), 0).apply {
+            createContext("/phone/inbox") { ex -> current.toByteArray().let { ex.sendResponseHeaders(200, it.size.toLong()); ex.responseBody.write(it) }; ex.close() }
+            createContext("/phone/answer") { ex ->
+                sent += ex.requestBody.readBytes().decodeToString()
+                val said = if (sent.size == 1) "Allowed once." else "Your code is on its way."
+                """{"text":"$said"}""".toByteArray().let { ex.sendResponseHeaders(200, it.size.toLong()); ex.responseBody.write(it) }
+                ex.close()
+            }
+            start()
+        }
+        val (ordinary, commands) = Hub.signer to Hub.commandSigner
+        try {
+            Hub.signer = object : AnswerSigner {
+                override fun publicKey() = "public"
+                override fun sign(payload: String) = "ordinary"
+            }
+            Hub.commandSigner = object : CommandSigner {
+                override fun publicKey() = "commands"
+                override fun sign(activity: Activity, title: String, payload: String, then: (Result<String>) -> Unit) = then(Result.success("with-fingerprint"))
+            }
+            showCommand(asks)
+            val pairing = Pairing("http://127.0.0.1:${server.address.port}", "k".repeat(32))
+            Settings(app).pairing = pairing
+            Hub.connect = { HubClient(pairing) }
+            val foreign = screen(InboxActivity::class.java, "inbox-code-foreign")
+            assertTrue(foreign.texts().any { it.startsWith("This does not belong to a sign-in you allowed") })
+            assertTrue(foreign.all().none { it is EditText } && "Open the link" !in foreign.texts())
+
+            current = card
+            Settings(app).inbox = card
+            val screen = screen(InboxActivity::class.java, "inbox-code-card")
+            screen.tap("Allow")
+            screen.until("Allowed once.")
+            current = asks
+            Hub.refresh(app)
+            screen.until("It belongs to the sign-in you allowed on this phone.")
+            checkLabels(screen)
+            picture(screen, "inbox-code")
+            screen.tap("Open the link")
+            assertEquals(link, shadowOf(app).nextStartedActivity.dataString)
+            screen.tap("Send the code")
+            screen.until("Paste the whole code")
+            screen.all().filterIsInstance<EditText>().single().setText(" 4/0AeanS0-test_code ")
+            assertFalse("test_code" in android.os.Bundle().also { app.run { InboxActivity::class.java.getDeclaredMethod("onSaveInstanceState", android.os.Bundle::class.java).apply { isAccessible = true }.invoke(screen, it) } }.toString())
+            screen.tap("Send the code")
+            screen.until("Your code is on its way.")
+            assertTrue(""""signature":"ordinary"""" in sent[1] && """kind\":\"code""" in sent[1])
+            assertFalse("test_code" in sent[1])
+            val notice = Asks.build(app, ai.hub.phone.core.Inbox.parse(asks).waiting.single(), false)
+            assertEquals(null, notice.actions)
+        } finally {
+            Hub.signer = ordinary
+            Hub.commandSigner = commands
+            Settings(app).codeKeys = emptyMap()
+            server.stop(0)
+        }
+    }
+
+    @Test
     fun aCommandWithoutItsKeyOrWithAChangedTextCannotBeAllowed() {
         showCommand(commandInbox(confirmKey = "pending"), approved = false)
         val noKey = screen(InboxActivity::class.java, "inbox-command-key")

@@ -37,6 +37,8 @@ cd android
 
 - A kept message (a session's `notify_user` with `keep`, when you asked it to push something important) comes as a notification that opens this screen. It stays until you type a **Reply** or tap **Done**; the session reads your reply.
 
+- A sign-in on the home computer can wait for a code, such as `gcloud.login`. The app shows the link and a field for the code. It does so only for a sign-in you allowed on this phone in the last 20 minutes and only for Google's own page. The code is encrypted for the home computer and is not stored on the phone.
+
 - To answer, the app makes its own signing key in the phone's hardware (**Make the key**). Confirm its code once in Claude or ChatGPT. The phone key alone can only read the list.
 - A permission's notification has **Allow** (after unlocking, Android 12 or later) and **Deny**. A high-risk one only opens the app, which shows the full text and asks twice.
 - **Commands on the home computer** that delete or change things show the whole command, its folder, its rights and who asked. **Allow** asks for the fingerprint or PIN each time and signs with a second key, the **key for commands**, which the phone's hardware uses only then. Set it up once at the end of the screen and confirm its code as above. It needs Android 11 or later and a screen lock. **Deny** is a tap. There is no Allow in the notification, by voice or in a chat. How the last commands ended stands below, with their output.
