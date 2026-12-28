@@ -180,7 +180,7 @@ private fun GroupHead(group: SessionList.Group, labels: Labels, onClick: () -> U
 }
 
 /** What it waits for says more than that it waits. */
-private fun Row.about(labels: Labels) = when (requests.firstOrNull()?.asks.takeIf { state == "needs_input" }) {
+internal fun Row.about(labels: Labels) = when (requests.firstOrNull()?.asks.takeIf { state == "needs_input" }) {
     null -> labels.states[state] ?: state
     true -> "Question"
     false -> "Permission"

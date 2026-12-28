@@ -1,6 +1,7 @@
 package ai.hub.app.ui
 
-import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -10,6 +11,8 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.text.TextAutoSize
+import androidx.compose.material3.Badge
+import androidx.compose.material3.BadgedBox
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LocalTextStyle
 import androidx.compose.material3.MaterialTheme
@@ -28,9 +31,12 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -42,6 +48,7 @@ import androidx.compose.ui.unit.sp
 @Composable
 fun App(state: AppState, look: Look = remember { Look() }, onConnections: () -> Unit) {
     LaunchedEffect(state) { state.run() }
+    FreshNumber(state)
     Surface(Modifier.fillMaxSize().onPreviewKeyEvent(look::pressed), color = MaterialTheme.colorScheme.background) {
         BoxWithConstraints(Modifier.safeDrawingPadding()) {
             val shell = state.shell ?: return@BoxWithConstraints Empty("Loading")
@@ -53,7 +60,7 @@ fun App(state: AppState, look: Look = remember { Look() }, onConnections: () -> 
                 Column(Modifier.weight(1f)) { Screen(state, shell, look, window, false, onConnections) }
                 // Not under what was opened, which needs the height, and has Back.
                 if (shell.route == shell.module) NavigationBar {
-                    for (module in shell.modules) NavigationBarItem(module.id == shell.module, { choose(state, shell, module) }, { Icon(Icons.of(module.icon), null) }, label = { Name(module.title) })
+                    for (module in shell.modules) NavigationBarItem(module.id == shell.module, { choose(state, shell, module) }, { Sign(state, module) }, label = { Name(module.title, waits(state, module)) })
                     NavigationBarItem(false, onConnections, { Icon(Icons.computer, null) }, label = { Name("Connections") })
                 }
             } else Row {
@@ -63,7 +70,7 @@ fun App(state: AppState, look: Look = remember { Look() }, onConnections: () -> 
                         // Who asks for the sessions again wants their list.
                         if (beside && module.id == shell.module && module.id == AppState.SESSIONS) look.openList(true)
                         choose(state, shell, module)
-                    }, { Icon(Icons.of(module.icon), null) }, label = { Name(module.title) })
+                    }, { Sign(state, module) }, label = { Name(module.title, waits(state, module)) })
                     NavigationRailItem(false, onConnections, { Icon(Icons.computer, null) }, label = { Name("Connections") })
                 }
                 Column(Modifier.weight(1f)) {
@@ -77,7 +84,17 @@ fun App(state: AppState, look: Look = remember { Look() }, onConnections: () -> 
 
 /** Shrinks before it breaks: with large text a long word is wider than its share of the bar. */
 @Composable
-private fun Name(text: String) = Text(text, autoSize = TextAutoSize.StepBased(10.sp, LocalTextStyle.current.fontSize, 0.5.sp), maxLines = 1)
+private fun Name(text: String, waits: Int = 0) = Text(text, if (waits > 0) Modifier.semantics { contentDescription = "$text, ${wait(waits)}" } else Modifier, autoSize = TextAutoSize.StepBased(10.sp, LocalTextStyle.current.fontSize, 0.5.sp), maxLines = 1)
+
+/** The bar reads out only the name beside it, so that one tells the number too. */
+@Composable
+private fun Sign(state: AppState, module: Shell.Entry) = BadgedBox({
+    val count = waits(state, module)
+    val paint = Tone.YOU.paint(MaterialTheme.colorScheme)
+    if (count > 0) Badge(containerColor = paint.text, contentColor = paint.back) { Text("$count") }
+}) { Icon(Icons.of(module.icon), null) }
+
+private fun waits(state: AppState, module: Shell.Entry) = if (module.id == AppState.DASHBOARD) state.objectives?.waits ?: 0 else 0
 
 /** The module in front leads to its first screen, another one to where it was left. */
 private fun choose(state: AppState, shell: Shell, module: Shell.Entry) = if (module.id == shell.module) state.go(module.id) else state.switch(module.id)
@@ -104,36 +121,38 @@ private fun Screen(state: AppState, shell: Shell, look: Look, window: Dp, beside
     SideEffect { look.onList = toggle }
     if (!beside) {
         if (first) return First(state, shell, look, onConnections)
-        Surface(Modifier.fillMaxSize(), color = if (drawer) MaterialTheme.colorScheme.surface else MaterialTheme.colorScheme.background) { Opened(state, shell, look, narrow = true, back, toggle) }
+        Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.surface) { Opened(state, shell, look, narrow = true, back, toggle) }
         if (over && drawer) ListOver(look, "Sessions", window, { over = false }) {
             First(state, shell, look, { over = false; onConnections() }, { over = false }) { over = false }
         }
         return
     }
     Row(Modifier.fillMaxSize()) {
+        // The dashboard has the window for itself until one of it is opened. It stays the same list, with its place and focus.
+        val whole = !drawer && first
         val shown = !drawer || look.listOpen
         if (shown) {
             val limits = listLimits(window - RAIL, LocalDensity.current.fontScale, beside = true)
-            Column(Modifier.width(listWidth(look, limits))) { First(state, shell, look, onConnections, toggle) }
+            Column(if (whole) Modifier.weight(1f).pane(Space.s) else Modifier.width(listWidth(look, limits))) { First(state, shell, look, onConnections, toggle, whole) }
+            if (whole) return@Row
             Edge(look, limits)
         }
-        val inside: @Composable () -> Unit = {
-            if (!first) Opened(state, shell, look, narrow = false, back, toggle.takeIf { !shown })
-            else if (shown) Empty("Choose one from the list.")
-            else Empty("The list is closed.", "Show the list") { look.openList(true) }
+        Column(Modifier.weight(1f).pane(if (shown) 0.dp else Space.s)) {
+            if (first) StartScreen(state, look, toggle.takeIf { !shown }) else Opened(state, shell, look, narrow = false, back, toggle.takeIf { !shown })
         }
-        if (drawer) Surface(
-            Modifier.weight(1f).fillMaxHeight().padding(start = if (shown) 0.dp else Space.s, top = Space.s, end = Space.s, bottom = Space.s),
-            Corner.card, MaterialTheme.colorScheme.surface, border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant), content = inside,
-        ) else Column(Modifier.weight(1f)) { inside() }
     }
 }
+
+/** What is in front, as a sheet on the background. */
+@Composable
+private fun Modifier.pane(start: Dp) = fillMaxHeight().padding(start = start, top = Space.s, end = Space.s, bottom = Space.s)
+    .clip(Corner.card).background(MaterialTheme.colorScheme.surface).border(1.dp, MaterialTheme.colorScheme.outlineVariant, Corner.card)
 
 private val RAIL = 80.dp
 
 @Composable
-private fun First(state: AppState, shell: Shell, look: Look, onConnections: () -> Unit, onHide: (() -> Unit)? = null, onChosen: () -> Unit = {}) = when (shell.module) {
-    AppState.DASHBOARD -> ObjectivesScreen(state, shell.params["objective"])
+private fun First(state: AppState, shell: Shell, look: Look, onConnections: () -> Unit, onHide: (() -> Unit)? = null, whole: Boolean = false, onChosen: () -> Unit = {}) = when (shell.module) {
+    AppState.DASHBOARD -> ObjectivesScreen(state, shell.params["objective"], whole)
     AppState.SESSIONS -> SessionsScreen(state, look, shell.params["session"], onConnections, onHide, onChosen)
     else -> Empty("This version cannot show this.")
 }

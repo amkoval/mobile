@@ -129,14 +129,14 @@ internal fun Act(icon: ImageVector, label: String, enabled: Boolean = true, onCl
  * [about]: a short line on it, right under the title.
  */
 @Composable
-internal fun Head(title: String, onBack: (() -> Unit)?, list: (@Composable () -> Unit)? = null, about: AnnotatedString? = null, below: @Composable ColumnScope.() -> Unit = {}, actions: @Composable RowScope.() -> Unit = {}) {
+internal fun Head(title: String, onBack: (() -> Unit)?, list: (@Composable () -> Unit)? = null, about: AnnotatedString? = null, style: TextStyle = MaterialTheme.typography.titleLarge, below: @Composable ColumnScope.() -> Unit = {}, actions: @Composable RowScope.() -> Unit = {}) {
     val bare = onBack == null && list == null
     Column(Modifier.fillMaxWidth().padding(start = if (bare) Space.l else Space.xs, end = Space.xs, top = Space.xs, bottom = Space.xs)) {
         Row(Modifier.heightIn(min = Size.target), verticalAlignment = Alignment.CenterVertically) {
             list?.invoke()
             if (onBack != null) Act(Icons.back, "Back", onClick = onBack)
             Column(Modifier.weight(1f).padding(end = Space.s)) {
-                Text(title, Modifier.semantics { heading() }, style = MaterialTheme.typography.titleLarge, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                Text(title, Modifier.semantics { heading() }, style = style, maxLines = 2, overflow = TextOverflow.Ellipsis)
                 if (about != null) Text(about, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 2, overflow = TextOverflow.Ellipsis)
             }
             actions()
@@ -155,10 +155,11 @@ internal fun Quiet(text: String, modifier: Modifier = Modifier) =
     Text(text, modifier, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
 
 @Composable
-internal fun Panel(onClick: (() -> Unit)? = null, selected: Boolean = false, modifier: Modifier = Modifier, content: @Composable ColumnScope.() -> Unit) {
-    val colours = CardDefaults.cardColors(if (selected) MaterialTheme.colorScheme.secondaryContainer else MaterialTheme.colorScheme.surfaceContainerLow)
+internal fun Panel(onClick: (() -> Unit)? = null, modifier: Modifier = Modifier, content: @Composable ColumnScope.() -> Unit) {
+    val colours = CardDefaults.cardColors(MaterialTheme.colorScheme.surfaceContainer)
+    val border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
     val inside: @Composable ColumnScope.() -> Unit = { Column(Modifier.padding(Space.m), Arrangement.spacedBy(Space.s), content = content) }
-    if (onClick == null) Card(modifier.fillMaxWidth(), colors = colours, content = inside) else Card(onClick, modifier.fillMaxWidth(), colors = colours, content = inside)
+    if (onClick == null) Card(modifier.fillMaxWidth(), Corner.card, colours, border = border, content = inside) else Card(onClick, modifier.fillMaxWidth(), shape = Corner.card, colors = colours, border = border, content = inside)
 }
 
 /** A line across the screen on something that is not as it should be. */

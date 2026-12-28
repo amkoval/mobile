@@ -428,6 +428,34 @@ class FlowTest {
         assertEquals("One", actions("reply").single().getValue("action").jsonObject.getValue("answers").jsonObject.word("q"))
     }
 
+    @Test
+    fun startsWithWhatWaitsAndReadsTheNumberAgain() = runComposeUiTest {
+        openSession()
+        fun row(id: String, state: String, requests: String = "") = """{"id":"$id","title":"Session $id","provider":"claude","state":"$state","busy":false,"modes":[],"waiting":${state == "needs_input"},"labels":[],"coordinator":false,"requests":[$requests],"activeAt":"2027-01-04T08:00:00.000Z","children":[],"draft":false}"""
+        fun hearList(vararg rows: String) = hear(Json.parseToJsonElement(
+            """{"type":"part","module":"sessions","part":{"type":"sessions","current":true,"view":{"options":{},"rows":[${rows.joinToString(",")}],"total":${rows.size},"groups":[]}}}""",
+        ).jsonObject)
+        hearList(row("a", "needs_input", """{"id":"r","kind":"tool","title":"Run a command","body":"","questions":[],"route":"here"}"""), row("b", "failed"), row("c", "done"))
+        hear(Json.parseToJsonElement("""{"type":"shell","modules":[{"id":"dashboard","title":"Dashboard","icon":"dashboard"},{"id":"sessions","title":"Sessions","icon":"chat"}],"module":"sessions","path":"sessions","route":"sessions","params":{},"back":false}""").jsonObject)
+        onNodeWithText("1 thing waits for you").assertIsDisplayed()
+        onNodeWithText("No session is working. 1 failed. Everything else is done.").assertIsDisplayed()
+        onNode(hasText("Session b") and hasText("Failed") and hasClickAction()).assertExists()
+        onNodeWithContentDescription("Dashboard, 5 things wait for you").assertExists()
+        mainClock.advanceTimeBy(4_000)
+        waitForIdle()
+        val before = actions("reload").size
+
+        // Answered: the number at the dashboard is no longer sure.
+        hearList(row("a", "running"), row("b", "failed"), row("c", "done"))
+        onNodeWithText("Nothing waits for you").assertIsDisplayed()
+        mainClock.advanceTimeBy(4_000)
+        waitForIdle()
+        assertEquals(before + 1, actions("reload").size)
+        onNode(hasText("Session a") and hasClickAction()).performClick()
+        waitForIdle()
+        assertEquals("sessions/a", said.last().word("path"))
+    }
+
     private val field = hasText("Message") and hasSetTextAction()
 
     private fun ComposeUiTest.written() = onNode(field).fetchSemanticsNode().config[SemanticsProperties.EditableText].text

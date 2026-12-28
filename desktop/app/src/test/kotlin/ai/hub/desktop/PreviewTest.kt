@@ -225,7 +225,7 @@ class PreviewTest {
                 runOnUiThread { app.host.state.go(path) }
                 app.has(shows)
             }
-            app.has("Choose the train")
+            app.has("Which train should I look at?")
             app.picture("$form-dashboard")
             go("dashboard/trip", "Main agent")
             app.picture("$form-objective")
@@ -243,7 +243,7 @@ class PreviewTest {
             app.picture("$form-question")
             app.dark = true
             app.picture("$form-question-dark")
-            go("dashboard", "Choose the train")
+            go("dashboard", "Which train should I look at?")
             app.picture("$form-dashboard-dark")
             onNodeWithContentDescription("Filter").performClick()
             app.picture("$form-dashboard-dark-menu", whole = true)
@@ -260,7 +260,7 @@ class PreviewTest {
             app.scale = 2f
             app.picture("$form-dashboard-dark-large-filter")
             onNodeWithContentDescription("Clear the filter").performClick()
-            app.has("Choose the train")
+            app.has("Which train should I look at?")
             app.picture("$form-dashboard-dark-large")
             app.dark = false
             go("sessions/s5", "works on both screens")

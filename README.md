@@ -113,6 +113,8 @@ Writing a message: Enter sends it and Shift+Enter adds a new line, on Windows an
 
 In a conversation, what the agent did between two answers is one line, such as "2 steps: ls -la · 1 failed". It opens to the single steps, and a failed or running step is told on it while it is closed. Text is at most 720 dp wide.
 
+The dashboard is in order of what the user can do: what waits for them, what is in progress, what is planned, and what is finished. Its title and the number at **Dashboard** count what waits, whatever the filter shows. The number is read again when a request of a session comes or is answered; other news shows when the dashboard is opened. In a wide window without an open session, **Sessions** shows what waits, what failed and what is running.
+
 The list of the sessions is a drawer: the button at its top, or Ctrl+B, closes and opens it. In a wide window it stands beside the conversation until it is closed; in a narrow one it slides over the conversation and closes after a choice. Its edge makes it wider or narrower, by dragging or with the arrow keys, Home and End. **Chat text size** at the top of a conversation, or Ctrl+Shift with full stop or comma, changes only the messages and the message field. Until it is set it follows the app; then it no longer changes with the text size of the app, but still with that of the system. `Look` holds these settings, and the host keeps them on this device: the app core does not get them.
 
 What it does not do:
