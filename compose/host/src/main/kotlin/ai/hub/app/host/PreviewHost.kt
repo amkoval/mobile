@@ -149,6 +149,6 @@ class PreviewHost(
     }
 
     private companion object {
-        const val LOOK = AppHost.OWN + "look"
+        const val LOOK = "host:look"
     }
 }

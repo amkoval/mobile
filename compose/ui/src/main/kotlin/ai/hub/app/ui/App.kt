@@ -43,11 +43,12 @@ fun App(state: AppState, look: Look = remember { Look() }, onConnections: () -> 
     Surface(Modifier.fillMaxSize().onPreviewKeyEvent(look::pressed), color = MaterialTheme.colorScheme.background) {
         BoxWithConstraints(Modifier.safeDrawingPadding()) {
             val shell = state.shell ?: return@BoxWithConstraints Empty("Loading")
+            val window = maxWidth
             // Measured in letters: with large text two columns need more room.
-            val room = maxWidth / LocalDensity.current.fontScale
+            val room = window / LocalDensity.current.fontScale
             if (room < 600.dp) Column {
                 Notice(state)
-                Column(Modifier.weight(1f)) { Screen(state, shell, look, maxWidth, false, onConnections) }
+                Column(Modifier.weight(1f)) { Screen(state, shell, look, window, false, onConnections) }
                 // Not under what was opened, which needs the height, and has Back.
                 if (shell.route == shell.module) NavigationBar {
                     for (module in shell.modules) NavigationBarItem(module.id == shell.module, { choose(state, shell, module) }, { Icon(Icons.of(module.icon), null) }, label = { Name(module.title) })
@@ -65,7 +66,7 @@ fun App(state: AppState, look: Look = remember { Look() }, onConnections: () -> 
                 }
                 Column(Modifier.weight(1f)) {
                     Notice(state)
-                    Screen(state, shell, look, maxWidth, beside, onConnections)
+                    Screen(state, shell, look, window, beside, onConnections)
                 }
             }
         }
