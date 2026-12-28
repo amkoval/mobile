@@ -304,7 +304,7 @@ data class Outgoing(
 }
 
 @Serializable
-data class ConnectionStatus(val state: State, val problem: ProblemCode? = null, val retryAt: String? = null, val host: Computer? = null) {
+data class ConnectionStatus(val state: State, val problem: ProblemCode? = null, val retryAt: String? = null, val host: Computer? = null, val readOnly: Boolean? = null) {
     @Serializable
     enum class State {
         @SerialName("off") OFF,
@@ -418,7 +418,7 @@ internal sealed interface Command {
     /** No data class: it must not print its link and password. */
     @Serializable
     @SerialName("connect")
-    class Connect(override val id: String, val offer: String? = null, val url: String? = null, val password: String? = null, val clientId: String, val clientType: ClientType? = null) : Command
+    class Connect(override val id: String, val offer: String? = null, val url: String? = null, val password: String? = null, val clientId: String, val clientType: ClientType? = null, val readOnly: Boolean? = null) : Command
 
     @Serializable
     @SerialName("disconnect")
