@@ -1,6 +1,9 @@
 package ai.hub.app.host
 
 import ai.hub.app.ui.AiHubTheme
+import ai.hub.app.ui.Corner
+import ai.hub.app.ui.Outlined
+import ai.hub.app.ui.Space
 import ai.hub.app.ui.App
 import ai.hub.phone.app.About
 import ai.hub.phone.app.Computer
@@ -25,14 +28,12 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -100,7 +101,7 @@ fun PreviewWindow(preview: PreviewHost, dark: Boolean, textScale: Float = 1f, gu
 
 @Composable
 private fun Failed(why: Phase.Why, preview: PreviewHost) = Surface(Modifier.fillMaxWidth(), color = MaterialTheme.colorScheme.errorContainer) {
-    Row(Modifier.safeDrawingPadding().padding(start = 16.dp, end = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+    Row(Modifier.safeDrawingPadding().padding(start = Space.l, end = Space.xs), verticalAlignment = Alignment.CenterVertically) {
         val text = when (why) {
             Phase.Why.UNSUPPORTED -> if (preview.platform == Platform.WINDOWS) "The app needs Node.js 22 or later on this computer." else "The app needs a newer Android System WebView. Update it in the Play Store."
             Phase.Why.STORAGE -> "The app cannot save its data. Is there free space?"
@@ -108,7 +109,7 @@ private fun Failed(why: Phase.Why, preview: PreviewHost) = Surface(Modifier.fill
             Phase.Why.CREDENTIAL_LOST -> "The saved pairing link can no longer be read. Pair the computer again."
             Phase.Why.CRASHED -> "The app stopped working several times."
         }
-        Text(text, Modifier.weight(1f).padding(vertical = 8.dp).semantics { liveRegion = LiveRegionMode.Polite })
+        Text(text, Modifier.weight(1f).padding(vertical = Space.s).semantics { liveRegion = LiveRegionMode.Polite })
         TextButton(preview.app::retry) { Text("Try again") }
     }
 }
@@ -118,8 +119,8 @@ private fun HostWindow(title: String, onClose: () -> Unit, guard: @Composable ()
     Dialog(onClose, DialogProperties(dismissOnClickOutside = false, usePlatformDefaultWidth = false)) {
         guard()
         Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
-            Column(Modifier.safeDrawingPadding().imePadding().then(if (scrolls) Modifier.verticalScroll(rememberScrollState()) else Modifier).padding(16.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-                Column(Modifier.widthIn(max = 640.dp).fillMaxWidth(), Arrangement.spacedBy(10.dp)) {
+            Column(Modifier.safeDrawingPadding().imePadding().then(if (scrolls) Modifier.verticalScroll(rememberScrollState()) else Modifier).padding(Space.l), horizontalAlignment = Alignment.CenterHorizontally) {
+                Column(Modifier.widthIn(max = 640.dp).fillMaxWidth(), Arrangement.spacedBy(Space.m)) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Text(title, Modifier.weight(1f).semantics { heading() }, style = MaterialTheme.typography.headlineSmall)
                         TextButton(onClose) { Text("Close") }
@@ -190,7 +191,7 @@ private val AWAY = 5.seconds
 @Composable
 private fun ForPhone(preview: PreviewHost) {
     var step by remember { mutableStateOf(CodeStep.CLOSED) }
-    if (step == CodeStep.CLOSED) return OutlinedButton({ step = CodeStep.WARNED }) { Text("Connect your phone") }
+    if (step == CodeStep.CLOSED) return Outlined({ step = CodeStep.WARNED }) { Text("Connect your phone") }
     Heading("Connect your phone")
     Text("The code gives access to AI Hub and to this computer: show it to nobody and let nobody photograph it.")
     if (step != CodeStep.SHOWN) {
@@ -213,7 +214,7 @@ private fun ForPhone(preview: PreviewHost) {
         Picture(code)
     }
     shown?.notes?.forEach { Text(it) }
-    OutlinedButton({ step = CodeStep.HIDDEN }) { Text("Hide the code") }
+    Outlined({ step = CodeStep.HIDDEN }) { Text("Hide the code") }
 }
 
 private enum class CodeStep { CLOSED, WARNED, SHOWN, HIDDEN }
@@ -259,7 +260,7 @@ private fun Offer(preview: PreviewHost, offered: Offered) {
     }
     Quiet("Connect only if you have just read this code from the screen of your own computer. Whoever made the code decides what this app shows and who reads what you write.")
     problem?.let { Text(it, Modifier.semantics { liveRegion = LiveRegionMode.Assertive }, color = MaterialTheme.colorScheme.error) }
-    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+    FlowRow(horizontalArrangement = Arrangement.spacedBy(Space.s), verticalArrangement = Arrangement.spacedBy(Space.xs)) {
         Button({
             busy = true
             scope.launch {
@@ -268,7 +269,7 @@ private fun Offer(preview: PreviewHost, offered: Offered) {
                 if (problem == null) preview.withdraw(offered)
             }
         }, enabled = !busy && replaced != null) { Text("Connect") }
-        OutlinedButton({ preview.withdraw(offered) }, enabled = !busy) { Text("Cancel") }
+        Outlined({ preview.withdraw(offered) }, enabled = !busy) { Text("Cancel") }
     }
 }
 
@@ -278,9 +279,9 @@ private fun ThisApp(preview: PreviewHost, onLicences: () -> Unit) {
     var problem by remember { mutableStateOf<String?>(null) }
     Heading("This app")
     Text("Version ${preview.build.version}")
-    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-        if (preview.build.newest != null) OutlinedButton({ scope.launch { problem = if (preview.openNewest()) null else "No browser could be opened." } }) { Text("Get the newest build") }
-        OutlinedButton(onLicences) { Text("Licences") }
+    FlowRow(horizontalArrangement = Arrangement.spacedBy(Space.s), verticalArrangement = Arrangement.spacedBy(Space.xs)) {
+        if (preview.build.newest != null) Outlined({ scope.launch { problem = if (preview.openNewest()) null else "No browser could be opened." } }) { Text("Get the newest build") }
+        Outlined(onLicences) { Text("Licences") }
     }
     problem?.let { Text(it, Modifier.semantics { liveRegion = LiveRegionMode.Polite }) }
 }
@@ -295,7 +296,7 @@ private fun Licences(build: Build) {
             }
         }
     }
-    LazyColumn(Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+    LazyColumn(Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(Space.s)) {
         items(text.orEmpty()) { (title, part) -> if (title) Heading(part) else Text(part, style = MaterialTheme.typography.bodySmall) }
     }
 }
@@ -313,7 +314,7 @@ private fun Connect(preview: PreviewHost, link: String, secret: String, save: su
     OutlinedTextField(first, { first = it }, Modifier.fillMaxWidth(), label = { Text(link) }, singleLine = true, keyboardOptions = keys)
     OutlinedTextField(second, { second = it }, Modifier.fillMaxWidth(), label = { Text(secret) }, singleLine = true, keyboardOptions = keys, visualTransformation = PasswordVisualTransformation())
     said?.let { Text(it, Modifier.semantics { liveRegion = LiveRegionMode.Polite }) }
-    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+    FlowRow(horizontalArrangement = Arrangement.spacedBy(Space.s), verticalArrangement = Arrangement.spacedBy(Space.xs)) {
         Button({
             if (PhoneLink.claims(first)) {
                 preview.offer(first)
@@ -326,7 +327,7 @@ private fun Connect(preview: PreviewHost, link: String, secret: String, save: su
                 busy = false
             }
         }, enabled = !busy && first.isNotBlank()) { Text("Connect") }
-        if (remove != null) OutlinedButton({
+        if (remove != null) Outlined({
             said = null
             remove()
         }, enabled = !busy) { Text("Remove") }
@@ -352,17 +353,17 @@ private fun Decide(preview: PreviewHost, about: About.Session) {
     Quiet("Asked by the session")
     Text(about.title, style = MaterialTheme.typography.titleMedium)
     Text(request.title, style = MaterialTheme.typography.titleMedium)
-    if (request.body.isNotEmpty()) Surface(shape = RoundedCornerShape(8.dp), color = MaterialTheme.colorScheme.surfaceContainerHigh) {
+    if (request.body.isNotEmpty()) Surface(shape = Corner.row, color = MaterialTheme.colorScheme.surfaceContainerHigh) {
         SelectionContainer {
-            Text(request.body, Modifier.fillMaxWidth().padding(12.dp), fontFamily = FontFamily.Monospace.takeIf { request.kind == PermissionRequest.Kind.TOOL })
+            Text(request.body, Modifier.fillMaxWidth().padding(Space.m), fontFamily = FontFamily.Monospace.takeIf { request.kind == PermissionRequest.Kind.TOOL })
         }
     }
     OutlinedTextField(note, { note = it }, Modifier.fillMaxWidth(), label = { Text("Reason for a refusal (optional)") }, enabled = !busy)
     problem?.let { Text(it, Modifier.semantics { liveRegion = LiveRegionMode.Assertive }, color = MaterialTheme.colorScheme.error) }
-    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+    FlowRow(horizontalArrangement = Arrangement.spacedBy(Space.s), verticalArrangement = Arrangement.spacedBy(Space.xs)) {
         val (yes, no) = request.actions.partition { it.allow }
-        if (no.isEmpty()) OutlinedButton({ decide(false, null) }, enabled = !busy) { Text("Refuse") }
-        for (action in no) OutlinedButton({ decide(false, action.id) }, enabled = !busy) { Text(action.label) }
+        if (no.isEmpty()) Outlined({ decide(false, null) }, enabled = !busy) { Text("Refuse") }
+        for (action in no) Outlined({ decide(false, action.id) }, enabled = !busy) { Text(action.label) }
         if (yes.isEmpty()) Button({ decide(true, null) }, enabled = !busy) { Text("Allow") }
         for (action in yes) {
             val danger = ButtonDefaults.buttonColors(MaterialTheme.colorScheme.error, MaterialTheme.colorScheme.onError)
@@ -372,7 +373,7 @@ private fun Decide(preview: PreviewHost, about: About.Session) {
 }
 
 @Composable
-private fun Heading(text: String) = Text(text, Modifier.padding(top = 12.dp).semantics { heading() }, style = MaterialTheme.typography.titleLarge)
+private fun Heading(text: String) = Text(text, Modifier.padding(top = Space.m).semantics { heading() }, style = MaterialTheme.typography.titleLarge)
 
 @Composable
 private fun Quiet(text: String) = Text(text, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)

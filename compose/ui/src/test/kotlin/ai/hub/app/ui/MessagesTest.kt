@@ -140,15 +140,26 @@ class MessagesTest {
         assertEquals("later", time("later", ZoneOffset.UTC, now))
     }
 
-    /** 4.5 to 1, as WCAG asks of text. */
+    @Test
+    fun showsHowFarSomethingIsScrolledToTheSide() {
+        assertEquals(null, thumb(0, 0, 300f))
+        assertEquals(0f to 225f, thumb(0, 100, 300f))
+        // At the end it touches the edge.
+        assertEquals(75f to 225f, thumb(100, 100, 300f))
+    }
+
+    /** 4.5 to 1, as WCAG asks of text, and 3 to 1 for what else has to be seen. */
     @Test
     fun textStandsOutFromWhatIsBehindIt() {
         for ((name, colours) in mapOf("light" to Light, "dark" to Dark)) {
             for (tone in Tone.entries) tone.paint(colours).let { readable("$name $tone", it.text, it.back) }
-            for (back in listOf(colours.background, colours.surfaceContainerLow, colours.surfaceContainer, colours.surfaceContainerHigh, colours.secondaryContainer)) {
+            for (back in listOf(colours.background, colours.surface, colours.surfaceContainer, colours.surfaceContainerHigh, colours.secondaryContainer, Tone.YOU.paint(colours).back)) {
                 readable("$name text", colours.onSurface, back)
                 readable("$name quiet", colours.onSurfaceVariant, back)
                 readable("$name link", colours.primary, back)
+                for (tone in Tone.entries) seen("$name $tone mark", tone.paint(colours).mark, back)
+                seen("$name edge of a field or a button", colours.outline, back)
+                for (tone in listOf(Tone.YOU, Tone.WRONG, Tone.WAIT)) readable("$name $tone word", tone.paint(colours).text, back)
             }
             readable("$name button", colours.onPrimary, colours.primary)
             readable("$name mine", colours.onPrimaryContainer, colours.primaryContainer)
@@ -156,10 +167,14 @@ class MessagesTest {
         }
     }
 
-    private fun readable(what: String, text: Color, back: Color) {
-        val (low, high) = listOf(text.luminance(), back.luminance()).sorted()
+    private fun readable(what: String, text: Color, back: Color) = stands(what, text, back, 4.5f)
+
+    private fun seen(what: String, mark: Color, back: Color) = stands(what, mark, back, 3f)
+
+    private fun stands(what: String, front: Color, back: Color, least: Float) {
+        val (low, high) = listOf(front.luminance(), back.luminance()).sorted()
         val contrast = (high + 0.05f) / (low + 0.05f)
-        assertTrue(contrast >= 4.5f, "$what: $contrast")
+        assertTrue(contrast >= least, "$what: $contrast")
     }
 
     private fun json(name: String) = Json.parseToJsonElement(File("../../session-core/contract/$name").readText()).jsonObject

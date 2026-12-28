@@ -1,6 +1,8 @@
 package ai.hub.app.ui
 
 import ai.hub.phone.link.AppLink
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.width
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
@@ -9,10 +11,18 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.KeyEvent
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.assert
+import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsFocused
+import androidx.compose.ui.test.assertIsNotSelected
+import androidx.compose.ui.test.assertIsOff
+import androidx.compose.ui.test.assertIsOn
+import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.click
 import androidx.compose.ui.test.ComposeUiTest
 import androidx.compose.ui.test.ExperimentalTestApi
@@ -28,6 +38,7 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performKeyInput
 import androidx.compose.ui.test.performMouseInput
+import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.performTextInputSelection
 import androidx.compose.ui.test.performTextReplacement
@@ -36,8 +47,11 @@ import androidx.compose.ui.test.requestFocus
 import androidx.compose.ui.test.runComposeUiTest
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.withKeyDown
+import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.input.TextFieldValue
+import androidx.compose.ui.unit.Density
+import androidx.compose.ui.unit.dp
 import java.io.File
 import java.util.concurrent.CopyOnWriteArrayList
 import kotlin.test.assertEquals
@@ -73,7 +87,7 @@ class FlowTest {
         setContent { AiHubTheme(dark = false) { App(state) {} } }
         val steps = listOf<ComposeUiTest.() -> Unit>(
             {},
-            { onNodeWithText("Waiting on you (1)").performClick() },
+            { onNode(hasText("Waiting for you") and hasClickAction()).performClick() },
             { onNode(hasText("Website") and hasClickAction()).performClick() },
             { onNode(hasText("Build the pages") and hasText("Running") and hasClickAction()).performClick() },
             { onNodeWithContentDescription("Back").performClick() },
@@ -143,9 +157,28 @@ class FlowTest {
         waitForIdle()
         assertEquals(listOf(null, null), asked())
         // Together with what is one tap away.
-        onNodeWithText("Waiting on you (1)").performClick()
+        onNode(hasText("Waiting for you") and hasClickAction()).performClick()
         waitForIdle()
         assertEquals(listOf("you", null), asked())
+    }
+
+    @Test
+    fun largeTextLeavesTheTitleWholeOnAPhone() = runComposeUiTest {
+        setContent {
+            CompositionLocalProvider(LocalDensity provides Density(1f, 2f)) {
+                AiHubTheme(dark = false) {
+                    Box(Modifier.width(412.dp)) {
+                        Head("Phone app: larger text", {}, { Act(Icons.less, "List") {} }, narrow = true) {
+                            Act(Icons.text, "Size") {}
+                            Act(Icons.stop, "Stop") {}
+                        }
+                    }
+                }
+            }
+        }
+        val layouts = mutableListOf<TextLayoutResult>()
+        onNodeWithText("Phone app: larger text").performSemanticsAction(SemanticsActions.GetTextLayoutResult) { it(layouts) }
+        assertEquals(false, layouts.single().hasVisualOverflow)
     }
 
     @Test
@@ -299,8 +332,8 @@ class FlowTest {
         ctrlB()
         onNodeWithContentDescription("Hide the list").assertDoesNotExist()
         assertEquals(false, look.listOpen)
-        // The conversation takes the room.
-        assertTrue(onNode(field).fetchSemanticsNode().size.width > before + 300)
+        // The conversation takes the room, up to the width that can be read well.
+        assertTrue(onNode(field).fetchSemanticsNode().size.width > before + 150)
         onNodeWithContentDescription("Show the list").performClick()
         onNodeWithContentDescription("Hide the list").performClick()
         // The button is gone, but not the place of the keyboard.
@@ -360,6 +393,95 @@ class FlowTest {
         onNode(field).performKeyInput { withKeyDown(Key.CtrlLeft) { withKeyDown(Key.ShiftLeft) { pressKey(Key.Period); pressKey(Key.Period); pressKey(Key.Comma) } } }
         assertEquals(110, look.chatText)
         assertEquals("", written())
+    }
+
+    @Test
+    fun foldsTheStepsAndStillTellsWhatFailed() = runComposeUiTest {
+        openSession()
+        fun hearItems(vararg items: String) = hear(Json.parseToJsonElement(
+            """{"type":"part","module":"sessions","part":{"type":"conversation","session":"a","reset":false,"removed":[],"state":{"sync":"live","older":false},"items":[${items.joinToString(",")}]}}""",
+        ).jsonObject)
+        fun step(seq: Int, text: String, status: String) = """{"seq":$seq,"at":"2027-01-04T08:00:00.000Z","turn":"t","kind":"tool","text":"$text","tool":{"name":"Bash","status":"$status"}}"""
+        hearItems(
+            """{"seq":3,"at":"2027-01-04T08:00:00.000Z","turn":"t","kind":"thinking","text":"First I look."}""",
+            step(4, "npm test", "failed"), step(5, "ls -la", "completed"),
+            """{"seq":6,"at":"2027-01-04T08:00:00.000Z","turn":"t","kind":"agent","text":"Read them."}""",
+            step(7, "npm run build ".repeat(40), "running"),
+        )
+        val line = hasText("2 steps: ls -la") and hasClickAction()
+        onNode(line and hasText("1 failed", substring = true) and hasStateDescription("Folded")).assertIsDisplayed()
+        onNodeWithText("npm test").assertDoesNotExist()
+        // A long command does not push away what it does.
+        onNodeWithText("Running", substring = true, useUnmergedTree = true).assertIsDisplayed()
+
+        onNode(line).requestFocus()
+        onNode(line).performKeyInput { pressKey(Key.Enter) }
+        waitForIdle()
+        // It stays in view, with the steps under it.
+        onNode(line and hasStateDescription("Unfolded")).assertIsDisplayed()
+        onNodeWithText("First I look.").assertIsDisplayed()
+        onNode(hasText("npm test") and hasText("Failed")).assertIsDisplayed()
+        onNode(line).performKeyInput { pressKey(Key.Enter) }
+        waitForIdle()
+        onNode(line and hasStateDescription("Folded")).assertIsDisplayed()
+        onNodeWithText("npm test").assertDoesNotExist()
+    }
+
+    @Test
+    fun tellsInWordsWhatEachSessionWaitsFor() = runComposeUiTest {
+        openSession()
+        fun row(id: String, state: String, requests: String = "") = """{"id":"$id","title":"Session $id","provider":"claude","state":"$state","busy":false,"modes":[],"waiting":${state == "needs_input"},"labels":["home"],"coordinator":false,"requests":[$requests],"activeAt":"2027-01-04T08:00:00.000Z","children":[],"draft":false}"""
+        fun request(kind: String, questions: String = "") = """{"id":"r","kind":"$kind","title":"Bash","body":"","questions":[$questions],"route":"here"}"""
+        val question = """{"key":"q","text":"Which?","options":[{"label":"One","description":"The first."},{"label":"Two"}],"multiple":false,"freeText":true,"optional":false}"""
+        val rows = listOf(row("a", "needs_input", request("question", question)), row("b", "needs_input", request("tool")), row("c", "failed"))
+        fun hearList(folded: Boolean) = hear(Json.parseToJsonElement(
+            """{"type":"part","module":"sessions","part":{"type":"sessions","current":true,"view":{"options":{},"rows":[${rows.joinToString(",")}],"total":3,"groups":[{"key":"home","kind":"label","title":"home","sessions":["a","b","c"],"waiting":2,"folded":$folded}]}}}""",
+        ).jsonObject)
+        hearList(folded = false)
+        fun session(id: String, about: String) = onNode(hasText("Session $id") and hasText(about, substring = true) and hasClickAction())
+        session("a", "Question").assertIsSelected()
+        session("b", "Permission").assertIsNotSelected()
+        session("c", "Failed").assertIsNotSelected()
+        // Closed, the heading says that some wait.
+        hearList(folded = true)
+        onNode(hasText("home") and hasText("3 sessions") and hasText("2 waiting") and hasStateDescription("Closed")).assertExists()
+
+        hear(Json.parseToJsonElement("""{"type":"part","module":"sessions","part":{"type":"session","session":"a","row":${rows[0]}}}""").jsonObject)
+        val option = hasText("One") and hasText("The first.")
+        onNode(option).assert(SemanticsMatcher.expectValue(SemanticsProperties.Role, Role.RadioButton)).assertIsOff().requestFocus()
+        onNode(option).performKeyInput { pressKey(Key.Spacebar) }
+        waitForIdle()
+        onNode(option).assertIsOn()
+        onNodeWithText("Reply").performClick()
+        assertEquals("One", actions("reply").single().getValue("action").jsonObject.getValue("answers").jsonObject.word("q"))
+    }
+
+    @Test
+    fun startsWithWhatWaitsAndReadsTheNumberAgain() = runComposeUiTest {
+        openSession()
+        fun row(id: String, state: String, requests: String = "") = """{"id":"$id","title":"Session $id","provider":"claude","state":"$state","busy":false,"modes":[],"waiting":${state == "needs_input"},"labels":[],"coordinator":false,"requests":[$requests],"activeAt":"2027-01-04T08:00:00.000Z","children":[],"draft":false}"""
+        fun hearList(vararg rows: String) = hear(Json.parseToJsonElement(
+            """{"type":"part","module":"sessions","part":{"type":"sessions","current":true,"view":{"options":{},"rows":[${rows.joinToString(",")}],"total":${rows.size},"groups":[]}}}""",
+        ).jsonObject)
+        hearList(row("a", "needs_input", """{"id":"r","kind":"tool","title":"Run a command","body":"","questions":[],"route":"here"}"""), row("b", "failed"), row("c", "done"))
+        hear(Json.parseToJsonElement("""{"type":"shell","modules":[{"id":"dashboard","title":"Dashboard","icon":"dashboard"},{"id":"sessions","title":"Sessions","icon":"chat"}],"module":"sessions","path":"sessions","route":"sessions","params":{},"back":false}""").jsonObject)
+        onNodeWithText("1 session waits for you").assertIsDisplayed()
+        onNodeWithText("No session is working. 1 failed. Everything else is done.").assertIsDisplayed()
+        onNode(hasText("Session b") and hasText("Failed") and hasClickAction()).assertExists()
+        onNodeWithContentDescription("Dashboard, 5 things wait for you").assertExists()
+        mainClock.advanceTimeBy(4_000)
+        waitForIdle()
+        val before = actions("reload").size
+
+        // Answered: the number at the dashboard is no longer sure.
+        hearList(row("a", "running"), row("b", "failed"), row("c", "done"))
+        onNodeWithText("No session waits for you").assertIsDisplayed()
+        mainClock.advanceTimeBy(4_000)
+        waitForIdle()
+        assertEquals(before + 1, actions("reload").size)
+        onNode(hasText("Session a") and hasClickAction()).performClick()
+        waitForIdle()
+        assertEquals("sessions/a", said.last().word("path"))
     }
 
     private val field = hasText("Message") and hasSetTextAction()

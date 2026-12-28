@@ -115,7 +115,9 @@ data class Row(
 }
 
 @Serializable
-data class Request(val id: String, val kind: String, val title: String, val body: String, val questions: List<Question>, val route: String)
+data class Request(val id: String, val kind: String, val title: String, val body: String, val questions: List<Question>, val route: String) {
+    val asks get() = kind == "question" && questions.isNotEmpty()
+}
 
 @Serializable
 data class Question(val key: String, val text: String, val options: List<Option>, val multiple: Boolean, val freeText: Boolean, val optional: Boolean) {

@@ -6,9 +6,12 @@ import androidx.compose.ui.test.click
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasContentDescription
+import androidx.compose.ui.test.hasScrollToNodeAction
 import androidx.compose.ui.test.hasSetTextAction
+import androidx.compose.ui.test.hasStateDescription
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.isRoot
+import androidx.compose.ui.test.isSelected
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onFirst
 import androidx.compose.ui.test.onLast
@@ -18,6 +21,7 @@ import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performKeyInput
 import androidx.compose.ui.test.performMouseInput
 import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.performTextReplacement
 import androidx.compose.ui.test.pressKey
@@ -33,7 +37,8 @@ class PreviewTest {
     fun allowsARequestOnlyInTheWindowOfTheHost() = Preview.run(412, 860) { app ->
         app.has("Papers and taxes")
         onAllNodesWithText("Papers and taxes").onFirst().performClick()
-        app.has("Open the session")
+        // The dashboard has a "Review" and an "Open the session" too.
+        app.has("Next step")
         // This one waits at the hub, where the preview cannot answer.
         onNodeWithText("Review").performClick()
         app.has("Answer this in the AI Hub app.")
@@ -58,7 +63,10 @@ class PreviewTest {
         app.has("Trip to Lviv")
         runOnUiThread { app.host.state.go("sessions/s2") }
         app.has("Night train")
+        // The list tells what it waits for, and which session is open.
+        app.has(hasText("Plan the trip to Lviv") and hasText("Question · ", substring = true) and isSelected())
         onNodeWithText("Night train").performClick()
+        app.picture("wide-question-chosen")
         onNodeWithText("Reply").performClick()
         app.gone("Night train")
 
@@ -218,7 +226,7 @@ class PreviewTest {
                 runOnUiThread { app.host.state.go(path) }
                 app.has(shows)
             }
-            app.has("Choose the train")
+            app.has("Which train should I look at?")
             app.picture("$form-dashboard")
             go("dashboard/trip", "Main agent")
             app.picture("$form-objective")
@@ -226,11 +234,18 @@ class PreviewTest {
             app.picture("$form-sessions")
             go("sessions/s5", "works on both screens")
             app.picture("$form-session")
+            if (form == "narrow") {
+                onNode(hasScrollToNodeAction()).performScrollToNode(hasText("1 failed", substring = true))
+                onNode(hasText("1 failed", substring = true)).performClick()
+                app.has(hasStateDescription("Unfolded"))
+                app.picture("$form-steps")
+            }
             go("sessions/s2", "Night train")
             app.picture("$form-question")
             app.dark = true
             app.picture("$form-question-dark")
-            go("dashboard", "Choose the train")
+            // The question is in the session too, which is still there.
+            go("dashboard", "In progress")
             app.picture("$form-dashboard-dark")
             onNodeWithContentDescription("Filter").performClick()
             app.picture("$form-dashboard-dark-menu", whole = true)
@@ -247,7 +262,7 @@ class PreviewTest {
             app.scale = 2f
             app.picture("$form-dashboard-dark-large-filter")
             onNodeWithContentDescription("Clear the filter").performClick()
-            app.has("Choose the train")
+            app.has("Which train should I look at?")
             app.picture("$form-dashboard-dark-large")
             app.dark = false
             go("sessions/s5", "works on both screens")

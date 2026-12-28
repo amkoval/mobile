@@ -5,7 +5,7 @@ App contract version 1. The schema is [v1.schema.json](v1.schema.json) (JSON Sch
 The core decides, the interface draws, the host owns what only the system may do. An interface in another language needs these files and no other code of this repository:
 
 - [examples.json](examples.json): messages that must be accepted, and in `refused` ones that must not.
-- [flow.json](flow.json): one whole talk, line by line: open the dashboard, filter "Waiting on you", open an objective, open its session, go back. A test writes it from the real core, so an interface can be built and tested by playing it.
+- [flow.json](flow.json): one whole talk, line by line: open the dashboard, filter "Waiting for you", open an objective, open its session, go back. A test writes it from the real core, so an interface can be built and tested by playing it.
 
 ```
 interface  --AppCommand-->   host  --{do: "interface", message}-->     core

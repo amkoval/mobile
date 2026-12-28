@@ -64,3 +64,14 @@ jobs:
           name: preview-pictures
           path: desktop/app/build/pictures/
           retention-days: 3
+      # The log names only the line of the test, the report also says what was expected there.
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: ${{ failure() }}
+        with:
+          name: test-reports
+          path: |
+            android/core/build/reports/tests/
+            compose/ui/build/reports/tests/
+            desktop/host/build/reports/tests/
+            desktop/app/build/reports/tests/
+          retention-days: 3

@@ -104,11 +104,16 @@ pnpm run bundle    # dist/: the pages, the Node programs, and NOTICES.txt, which
 The new interface, beside today's app and not yet for daily use: the dashboard with its objectives, and the sessions with their list, conversations, writing, drafts and Stop. On Android it is an app of its own (`ai.hub.preview`, shown as **AI Hub Compose**), so today's app stays as it is.
 
 - `compose/ui`: the screens, the same files on both systems. They get only an `AppLink`; `ArchitectureTest` checks that.
+- `Theme.kt` in `compose/ui` holds all colours (light and dark), text sizes, spacing, corners and the least size of a button. Screens take them from there. A test checks the contrast: 4.5 to 1 for text, 3 to 1 for marks and the edges of fields. The dot of a session only repeats what the words beside it say.
 - `compose/host`: the window around them, with the connections and the approval of a session's request. It belongs to the host, so no screen can allow anything.
 - `android/preview` and `desktop/app`: the two apps. `android/host`: the hidden web view and the Keystore on Android.
 - **Connections** in the app also shows the version of the build and the licences: `NOTICES.txt` of the core, and a list that the build makes from the libraries it really uses (`compose/licences/`). The build fails when a library has another licence than Apache 2.0, or MIT without its text in `compose/licences/`, or when Skiko, which contains Skia, changes: look at the new one and add its text.
 
 Writing a message: Enter sends it and Shift+Enter adds a new line, on Windows and with a hardware keyboard on Android; Ctrl+Enter sends too. An on-screen keyboard keeps its new-line key, and the Send button sends. On Windows an Enter that ends a word of an input method does not send. The field is empty as soon as the message is sent, and the text comes back if the app core refuses it. A text that was not sent stays with its session, also after a restart.
+
+In a conversation, what the agent did between two answers is one line, such as "2 steps: ls -la · 1 failed". It opens to the single steps, and a failed or running step is told on it while it is closed. Text is at most 720 dp wide.
+
+The dashboard is in order of what the user can do: what waits for them, what is in progress, what is planned, and what is finished. Its title and the number at **Dashboard** count what waits, whatever the filter shows. The number is read again when a request of a session comes or is answered; other news shows when the dashboard is opened. In a wide window without an open session, **Sessions** shows what waits, what failed and what is running.
 
 The list of the sessions is a drawer: the button at its top, or Ctrl+B, closes and opens it. In a wide window it stands beside the conversation until it is closed; in a narrow one it slides over the conversation and closes after a choice. Its edge makes it wider or narrower, by dragging or with the arrow keys, Home and End. **Chat text size** at the top of a conversation, or Ctrl+Shift with full stop or comma, changes only the messages and the message field. Until it is set it follows the app; then it no longer changes with the text size of the app, but still with that of the system. `Look` holds these settings, and the host keeps them on this device: the app core does not get them.
 

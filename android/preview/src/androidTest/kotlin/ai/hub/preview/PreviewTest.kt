@@ -129,7 +129,7 @@ class PreviewTest {
         gone("Papers and taxes")
         picture("filter")
         click("Clear the filter")
-        click("Waiting on you (")
+        click("Waiting for you")
         gone("App for phone and computer")
         click("Papers and taxes")
         has("Main agent")
