@@ -9,6 +9,7 @@ import ai.hub.phone.core.Inbox
 import ai.hub.phone.core.KeepResult
 import ai.hub.phone.core.KeyNumber
 import ai.hub.phone.core.KeyState
+import ai.hub.phone.core.LimitsAnswer
 import ai.hub.phone.core.SessionReview
 
 /** What waits for the user, kept for the screens, the widget and the notifications, and the way answers go out. */
@@ -81,6 +82,12 @@ object Hub {
 
     /** The home machine's review of the hub's sessions. Blocks; throws with the reason. */
     fun sessions(context: Context): SessionReview = client(context).sessions()
+
+    /** Who holds the agent limits. Blocks; throws with the reason. */
+    fun limits(context: Context): LimitsAnswer = client(context).limits()
+
+    /** Signs and sends an order of the projects or a raise of the limits. Blocks; throws with the reason. */
+    fun chooseLimits(context: Context, payload: String): String = client(context).chooseLimits(payload, signer.sign(payload))
 
     /** Archives the named sessions, or every dead one. Blocks; throws with the reason. */
     fun archiveSessions(context: Context, ids: List<String>, dead: Boolean): ArchiveResult = client(context).archiveSessions(ids, dead)

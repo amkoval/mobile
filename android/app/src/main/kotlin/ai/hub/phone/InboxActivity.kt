@@ -141,13 +141,15 @@ class InboxActivity : Activity() {
         if (inbox.confirmKey != null) commandKey()
     }
 
-    /** The way to the Cleanup screen: sessions the hub started pile up. */
+    /** The way to the Cleanup screen, as sessions the hub started pile up, and to who holds the agent limits. */
     private fun cleanup() {
         content.addView(section("SESSIONS"))
         val card = box()
         card.addView(text("Every hub task leaves agent sessions behind. Review them: active ones stay, dead ones can go, you pick among the stale ones.", 14f, Palette.muted))
         card.gap(12)
         card.addView(action("Clean up sessions", false) { startActivity(Intent(this, CleanupActivity::class.java)) })
+        card.gap(10)
+        card.addView(action("Agent limits", false) { startActivity(Intent(this, LimitsActivity::class.java)) })
         content.addView(card)
     }
 

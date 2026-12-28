@@ -1,6 +1,8 @@
 package ai.hub.phone.core
 
 import kotlinx.serialization.json.JsonObjectBuilder
+import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
 import java.security.MessageDigest
@@ -155,6 +157,22 @@ object Answers {
         put("kind", "hands_free")
         put("on", on)
     }
+
+    /** The projects by id, the first one first; none ends the order. */
+    fun limitsOrder(projects: List<String>, atMs: Long): String = signed(Via.TAP, atMs) {
+        put("kind", "limits_order")
+        put("projects", JsonArray(projects.map { JsonPrimitive(it) }))
+    }
+
+    /** Raises the limits for [day], the day at home that the shown limits are of. */
+    fun limitsRaise(day: String, to: Amounts, atMs: Long): String = signed(Via.TAP, atMs) {
+        put("kind", "limits_raise")
+        put("day", day)
+        put("units", to.units)
+        put("running", to.running)
+    }
+
+    fun limitsRaiseEnd(atMs: Long): String = signed(Via.TAP, atMs) { put("kind", "limits_raise_end") }
 
     private fun signed(via: Via, atMs: Long, body: JsonObjectBuilder.() -> Unit) = buildJsonObject {
         put("v", 1)

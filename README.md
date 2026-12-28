@@ -43,6 +43,15 @@ cd android
 - The 20-character number under **Key for commands** is compared once when the admin service is installed on the home computer.
 - **Hands-free mode** reads notices and requests aloud and hears "yes", "no" and "later", with speech recognition on the phone only. It asks at most 5 times in 10 minutes and never during a call. A yes counts only for what the hub marks as small; the rest waits for **I'm parked**. **Try the voice** asks a question that does nothing; what was said and heard is under Logs.
 
+### Agent limits: who uses them, and who goes first
+
+**Inbox > Agent limits** shows the units, the running agents and the starts of the last hour against their limits, the projects that wait because of a limit, and the agents of each project.
+
+- **Archive** is offered for an agent that does not work. It asks first, names the agent, and gives its units back. Nothing is deleted.
+- **Who goes first** is your order of the projects. When there is no room for all, a refused project of the order goes before the ones below it for up to 15 minutes. It stops nothing.
+- **Raise for today** raises the units and the agents at once, up to the most that the home computer allows. It ends by itself at the end of the day.
+- The order and the raise are signed with this phone's key, so the key must be approved. The home computer takes them over within 5 minutes.
+
 ### System: what runs, and stopping it
 
 **System** has two parts. **What runs** only looks. **Stop apps** stops what runs, except what the phone needs and what you keep.

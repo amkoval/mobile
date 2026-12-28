@@ -102,6 +102,24 @@ class HubClient(private val pairing: Pairing, private val timeoutMs: Int = 10_00
             if (dead) put("dead", true) else put("ids", JsonArray(ids.map { JsonPrimitive(it) }))
         }))
 
+    /** Who holds the agent limits, as the home computer sent it last; the connector answers at once. */
+    fun limits(): LimitsAnswer {
+        val (status, text) = request("GET", "/phone/limits", null, allow = setOf(404))
+        if (status == 404) throw HubError(404, "The hub cannot show the agent limits yet. It needs an update.")
+        return LimitsAnswer.parse(text)
+    }
+
+    /** Sends a signed order of the projects or raise of the limits; returns what the hub says, and throws with its reason when it refuses. */
+    fun chooseLimits(payload: String, signature: String): String {
+        val (status, text) = request("POST", "/phone/limits/choice", buildJsonObject {
+            put("payload", payload)
+            put("signature", signature)
+        }, allow = setOf(400, 403, 404, 409))
+        val said = field(text, "text") ?: if (status == 404) "The hub cannot take this yet. It needs an update." else "The hub answered HTTP $status."
+        if (status !in 200..299) throw HubError(status, said)
+        return said
+    }
+
     /** Marks a session "manual cleanup only" ([keep]) or takes the mark off. A refusal (HTTP 409) throws with the hub's reason. */
     fun keepSession(id: String, keep: Boolean): KeepResult =
         KeepResult.parse(sessionCall("POST", "/phone/sessions/keep", buildJsonObject {

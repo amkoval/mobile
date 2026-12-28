@@ -99,7 +99,7 @@ class ScreensTest {
     fun inboxShowsWhatWaitsWithItsAnswers() {
         waiting(push, test, question, running = """{"id":"t2","title":"Docs check","state":"running","progress":"Runs the tests"}""")
         val shown = screen(InboxActivity::class.java, "inbox").texts()
-        assertTrue(shown.containsAll(listOf("PERMISSION · HIGH RISK", "git push origin main", "npm test", "Send answer", "Start hands-free mode", "running · Runs the tests", "Clean up sessions")))
+        assertTrue(shown.containsAll(listOf("PERMISSION · HIGH RISK", "git push origin main", "npm test", "Send answer", "Start hands-free mode", "running · Runs the tests", "Clean up sessions", "Agent limits")))
         assertEquals(2, shown.count { it == "Allow" })
     }
 
@@ -199,6 +199,230 @@ class ScreensTest {
             picture(screen, "cleanup-refused")
         } finally {
             server.stop(0)
+        }
+    }
+
+    private fun limits(at: Long, stale: Boolean = false, archivedToo: Boolean = true): String {
+        fun time(minutesAgo: Long) = java.time.Instant.ofEpochMilli(at - minutesAgo * 60_000).toString()
+        val idle = """,{"id":"i1","title":"Level editor review","project":"p1","workspace":"editor","provider":"claude","model":"claude-opus-5-6","units":4,"started_at":"${time(190)}","state":"idle"}"""
+        val held = if (archivedToo) 120 else 116
+        return """{"at":"${time(0)}","stale":$stale,"limits":{"units":{"held":$held,"limit":120},"running":{"count":2,"limit":8},"starts":{"last_hour":5,"limit":30},"unread":1,
+            "projects":[{"id":"p1","name":"Puzzle game","units":${held - 6},"running":1},{"id":"p2","name":"Website","units":6,"running":1}],
+            "agents":[{"id":"r1","title":"Puzzle game coordinator","project":"p1","workspace":"main","provider":"claude","model":"claude-opus-5-6","units":6,"started_at":"${time(200)}","state":"running"}
+                      ${if (archivedToo) idle else ""},
+                      {"id":"r2","title":"Contact form","project":"p2","workspace":"main","provider":"codex","model":"gpt-6.2-sol","units":6,"started_at":"${time(12)}","state":"running"}],
+            "agents_left_out":0,
+            "waiting":[{"project":"p3","name":"Photo album","since":"${time(25)}","last_at":"${time(3)}","times":3,"rule":"dailyUnits"}],
+            "refused":[{"at":"${time(3)}","project":"p3","name":"Photo album","provider":"claude","model":"claude-sonnet-5-6","rule":"dailyUnits"}]}}"""
+    }
+
+    /** Runs [test] with a hub that answers the limits with [answer] and an archive with [archive]; gives what was posted. */
+    private fun withLimitsHub(answer: () -> String, archive: (String) -> String = { "{}" }, choose: (String) -> Pair<Int, String> = { 200 to "{}" }, test: (List<String>) -> Unit) {
+        val (server, posted) = sessionsHub({ review }, archive = archive)
+        server.createContext("/phone/limits") { ex ->
+            val (code, body) = if (ex.requestURI.path.endsWith("/choice")) choose(ex.requestBody.readBytes().decodeToString()) else 200 to answer()
+            body.toByteArray().let { ex.sendResponseHeaders(code, it.size.toLong()); ex.responseBody.write(it) }
+            ex.close()
+        }
+        val signer = Hub.signer
+        Hub.signer = object : AnswerSigner {
+            override fun publicKey() = "public"
+            override fun sign(payload: String) = "signed-by-phone"
+        }
+        Settings(app).keyApproved = true
+        try {
+            test(posted)
+        } finally {
+            Hub.signer = signer
+            server.stop(0)
+        }
+    }
+
+    @Test
+    fun limitsShowWhoHoldsThemAndArchiveOnlyAfterTheNamedQuestion() {
+        val at = System.currentTimeMillis()
+        // The numbers are still those of before the archive: the agent and its units must go from the screen anyway.
+        withLimitsHub({ limits(at) }, { """{"ok":true,"archived":[{"id":"i1","title":"Level editor review"}],"refused":[]}""" }) { posted ->
+            val screen = screen(LimitsActivity::class.java, "limits-loading")
+            screen.until("120 of 120 units held")
+            screen.until("refused 3 times: not enough units left")
+            assertTrue(screen.texts().containsAll(listOf("2 of 8 agents running", "5 of 30 starts in the last hour", "WAITING", "Photo album", "Puzzle game · 114 units", "Website · 6 units")))
+            assertEquals("only the idle agent can be archived", 1, screen.texts().count { it == "Archive" })
+            checkLabels(screen)
+            picture(screen, "limits")
+            screen.tap("Archive")
+            val dialog = ShadowAlertDialog.getLatestAlertDialog()
+            assertEquals("Archive \"Level editor review\"?", shadowOf(dialog).title.toString())
+            assertTrue(shadowOf(dialog).message.toString().startsWith("This frees 4 units."))
+            assertTrue(dialog.getButton(AlertDialog.BUTTON_POSITIVE).filterTouchesWhenObscured)
+            answerDialog(AlertDialog.BUTTON_NEGATIVE)
+            assertTrue(posted.isEmpty())
+            screen.tap("Archive")
+            answerDialog(AlertDialog.BUTTON_POSITIVE)
+            screen.until("Archived Level editor review. 4 units freed.")
+            assertEquals("""{"ids":["i1"]}""", posted.single())
+            screen.until("116 of 120 units held")
+            assertFalse("Level editor review" in screen.texts())
+            picture(screen, "limits-archived")
+        }
+    }
+
+    @Test
+    @Config(qualifiers = "w320dp-h568dp-xhdpi")
+    fun oldLimitsSaySoAndARefusedArchiveShowsWhy() {
+        withLimitsHub({ limits(System.currentTimeMillis() - 3_600_000, stale = true) }, { """{"ok":true,"archived":[],"refused":[{"id":"i1","title":"Level editor review","reason":"active: waits for your reply"}]}""" }) {
+            val screen = screen(LimitsActivity::class.java, "limits-small-start")
+            screen.until("The home computer has sent nothing since, so they may be wrong.")
+            checkLabels(screen)
+            screen.tap("Archive")
+            answerDialog(AlertDialog.BUTTON_POSITIVE)
+            screen.until("Not archived: active: waits for your reply")
+            assertTrue("120 of 120 units held" in screen.texts())
+            checkLabels(screen)
+            picture(screen, "limits-small-refused")
+        }
+    }
+
+    /** The limits of a home computer that takes choices, with a raise or without. */
+    private fun choosable(at: Long, choices: String, units: Int = 120, running: Int = 8, stale: Boolean = false) =
+        limits(at, stale).replace("\"limit\":120", "\"limit\":$units").replace("\"limit\":8", "\"limit\":$running").dropLast(2) + ""","day":"2026-12-28","base":{"units":120,"running":8},"raise_max":{"units":200,"running":10},
+            "order":[{"id":"p3","name":"Photo album","listed":false},{"id":"p1","name":"Puzzle game","listed":false},{"id":"p2","name":"Website","listed":false}]},"choices":$choices}"""
+
+    private val noChoices = """{"order":null,"raise":null}"""
+    private fun raised(units: Int, running: Int, day: String = "2026-12-28") = """{"order":null,"raise":{"at":"x","day":"$day","units":$units,"running":$running}}"""
+
+    private fun Activity.scrollTo(text: String) {
+        val place = IntArray(2)
+        all().filterIsInstance<TextView>().first { it.text.toString() == text }.getLocationInWindow(place)
+        all().filterIsInstance<android.widget.ScrollView>().single().scrollBy(0, place[1])
+    }
+
+    private fun dialogViews() = views(ShadowAlertDialog.getLatestAlertDialog().window!!.decorView)
+    private fun press(description: String, times: Int = 1) = repeat(times) { dialogViews().single { it.contentDescription == description }.performClick() }
+
+    @Test
+    fun anOrderAndARaiseAreSignedOnlyWhenSaved() {
+        val at = System.currentTimeMillis()
+        var choices = noChoices
+        val sent = mutableListOf<String>()
+        withLimitsHub({ choosable(at, choices) }, choose = { sent += it; 200 to """{"ok":true,"text":"Saved."}""" }) {
+            Settings(app).keyApproved = false
+            val locked = screen(LimitsActivity::class.java, "limits-locked-start")
+            locked.until("this phone's key must be approved")
+            assertFalse(locked.texts().any { it == "Raise for today" || it == "Add" })
+
+            Settings(app).keyApproved = true
+            val screen = screen(LimitsActivity::class.java, "limits-choose-start")
+            screen.until("WHO GOES FIRST")
+            screen.tap("Add")
+            screen.tap("Add")
+            screen.tap("Up")
+            assertTrue(screen.texts().containsAll(listOf("1. Puzzle game", "2. Photo album", "Save order", "Undo changes")))
+            assertTrue(sent.isEmpty())
+            shadowOf(Looper.getMainLooper()).idle()
+            checkLabels(screen)
+            screen.scrollTo("WHO GOES FIRST")
+            picture(screen, "limits-order")
+            choices = """{"order":{"at":"x","projects":["p1","p3"]},"raise":null}"""
+            screen.tap("Save order")
+            screen.until("The home computer has not taken this order over yet.")
+            assertTrue(sent.single(), """\"kind\":\"limits_order\",\"projects\":[\"p1\",\"p3\"]}","signature":"signed-by-phone"}""" in sent.single())
+            assertFalse("Save order" in screen.texts())
+
+            screen.tap("Raise for today")
+            val save = ShadowAlertDialog.getLatestAlertDialog().getButton(AlertDialog.BUTTON_POSITIVE)
+            assertFalse("nothing changed yet", save.isEnabled)
+            press("More units", 12)
+            press("More agents at once")
+            val shown = dialogViews().filterIsInstance<TextView>().map { it.text.toString() }
+            assertTrue("$shown", shown.containsAll(listOf("120 → 200 units", "8 → 9 agents at once")))
+            assertTrue(save.isEnabled && save.filterTouchesWhenObscured)
+            choices = raised(200, 9)
+            answerDialog(AlertDialog.BUTTON_POSITIVE)
+            screen.until("You raised today's limits to 200 units and 9 agents at once.")
+            assertTrue(sent.last(), """\"kind\":\"limits_raise\",\"day\":\"2026-12-28\",\"units\":200,\"running\":9}""" in sent.last())
+            checkLabels(screen)
+            picture(screen, "limits-raise-sent")
+        }
+    }
+
+    @Test
+    fun aRaiseEndsOnATapOrWithTheDay() {
+        val at = System.currentTimeMillis()
+        var answer = choosable(at, raised(200, 10), units = 200, running = 10)
+        val sent = mutableListOf<String>()
+        withLimitsHub({ answer }, choose = { sent += it; 200 to """{"ok":true,"text":"The normal limits count again."}""" }) {
+            val screen = screen(LimitsActivity::class.java, "limits-raised-start")
+            screen.until("Raised until the end of today. The normal limits are 120 units and 8 agents at once.")
+            checkLabels(screen)
+            picture(screen, "limits-raised")
+            answer = choosable(at, noChoices, units = 200, running = 10)
+            screen.tap("Back to the normal limits")
+            screen.until("The raise is ended. The home computer has not taken that over yet.")
+            assertTrue(sent.single(), """\"kind\":\"limits_raise_end\"}""" in sent.single())
+            assertFalse("Back to the normal limits" in screen.texts())
+            checkLabels(screen)
+            picture(screen, "limits-raise-ended")
+
+            // The next day the raise of the day before no longer counts, without a tap.
+            answer = choosable(at, raised(200, 10, day = "2026-12-27"))
+            screen.tap("Refresh")
+            screen.until("120 of 120 units held")
+            screen.until("Raise for today")
+            assertFalse(screen.texts().any { "raise is ended" in it || "Raised until" in it || "You raised" in it })
+        }
+    }
+
+    @Test
+    fun aRefusedChoiceSaysWhyAndKeepsTheOrderBeingMade() {
+        withLimitsHub({ choosable(System.currentTimeMillis(), noChoices) }, choose = { 403 to """{"ok":false,"text":"This phone's key is not approved."}""" }) {
+            val screen = screen(LimitsActivity::class.java, "limits-choice-refused-start")
+            screen.until("WHO GOES FIRST")
+            screen.tap("Add")
+            screen.tap("Save order")
+            screen.until("Not changed: This phone's key is not approved.")
+            assertTrue(screen.texts().containsAll(listOf("1. Photo album", "Save order")))
+            checkLabels(screen)
+            picture(screen, "limits-choice-refused")
+        }
+    }
+
+    @Test
+    fun limitsNotSentYetAndOldOnesOfferNoRaise() {
+        var answer = """{"at":null,"stale":true,"limits":null,"choices":$noChoices}"""
+        withLimitsHub({ answer }) {
+            val screen = screen(LimitsActivity::class.java, "limits-none-start")
+            screen.until("The home computer has not sent the agent limits yet.")
+            picture(screen, "limits-none")
+            answer = choosable(System.currentTimeMillis() - 3_600_000, noChoices, stale = true)
+            screen.tap("Refresh")
+            screen.until("so they may be wrong")
+            assertFalse("Raise for today" in screen.texts())
+            assertTrue("an order may be made at any time", "Add" in screen.texts())
+            checkLabels(screen)
+            picture(screen, "limits-stale")
+        }
+    }
+
+    @Test
+    @Config(qualifiers = "w320dp-h568dp-xhdpi")
+    fun limitsFitASmallScreenWithLargeText() {
+        RuntimeEnvironment.setFontScale(2f)
+        withLimitsHub({ choosable(System.currentTimeMillis(), """{"order":{"at":"x","projects":["p1","p3"]},"raise":null}""") }) {
+            val screen = Robolectric.buildActivity(LimitsActivity::class.java).setup().get()
+            screen.until("1. Puzzle game")
+            screen.until("Level editor review")
+            checkLabels(screen)
+            picture(screen, "limits-small-large-text")
+            for ((name, text) in listOf("order" to "WHO GOES FIRST", "agents" to "Level editor review")) {
+                screen.scrollTo(text)
+                picture(screen, "limits-small-large-text-$name")
+            }
+            screen.tap("Raise for today")
+            press("More units")
+            shadowOf(Looper.getMainLooper()).idle()
+            checkLabels(dialogViews())
+            picture(ShadowAlertDialog.getLatestAlertDialog().window!!.decorView, "limits-small-large-text-raise")
         }
     }
 
@@ -442,8 +666,9 @@ class ScreensTest {
         return activity
     }
 
-    private fun picture(activity: Activity, name: String) {
-        val view = activity.window.decorView
+    private fun picture(activity: Activity, name: String) = picture(activity.window.decorView, name)
+
+    private fun picture(view: View, name: String) {
         val bitmap = Bitmap.createBitmap(view.width, view.height, Bitmap.Config.ARGB_8888)
         view.draw(Canvas(bitmap))
         val file = File("build/screenshots/$name.png").apply { parentFile!!.mkdirs() }
@@ -455,7 +680,9 @@ class ScreensTest {
     private fun Activity.all() = views(window.decorView)
 
     /** Every label is fully visible: none is cut off or broken inside a word. */
-    private fun checkLabels(activity: Activity) = activity.all().filterIsInstance<TextView>().filter { it.isShown && it.layout != null && it.text.isNotEmpty() }.forEach { view ->
+    private fun checkLabels(activity: Activity) = checkLabels(activity.all())
+
+    private fun checkLabels(views: List<View>) = views.filterIsInstance<TextView>().filter { it.isShown && it.layout != null && it.text.isNotEmpty() }.forEach { view ->
         val layout = view.layout
         assertTrue("\"${view.text}\" does not fit its height", layout.height <= view.height - view.paddingTop - view.paddingBottom)
         for (line in 0 until layout.lineCount - 1) {
