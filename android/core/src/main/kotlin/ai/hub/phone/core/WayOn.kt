@@ -75,7 +75,8 @@ data class WayOn(
             "Tap \"$open\". Under \"Setup\", at \"Wireless debugging\", tap \"Pair\".",
             "Developer options open. If \"Wireless debugging\" is off, turn it on. Then tap its name, not its switch.",
             "Tap \"Pair device with pairing code\". Leave the window with the 6-digit code open.",
-            "Swipe down from the top of the screen. In the notification \"Wireless debugging\", tap \"Enter code\", type the 6 digits and send.",
+            "Swipe down from the top of the screen and find the notification from ${open.removePrefix("Open ")}. If it shows no \"Enter code\", tap the small arrow on it.",
+            "Tap \"Enter code\", type the 6 digits there and send. The code goes into this notification, not into Android's window or an app.",
             BACK,
         )
 

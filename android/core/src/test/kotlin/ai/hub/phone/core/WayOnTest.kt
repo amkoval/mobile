@@ -30,6 +30,7 @@ class WayOnTest {
         val way = stop("Wireless debugging in $admin: pair with wireless debugging in $admin", admin)
         check(way, "Pair your phone once to stop apps")
         assertFalse(host in way.toString())
+        assertTrue("notification from $admin." in way.steps[3])
     }
 
     @Test

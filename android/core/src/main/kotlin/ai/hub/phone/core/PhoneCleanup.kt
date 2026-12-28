@@ -29,7 +29,7 @@ data class PhoneApp(
 
 /** The phone's apps, sorted by what a cleanup does with them. [kept] is the user's own list. */
 class PhoneApps(apps: List<PhoneApp>, kept: Set<String>) {
-    private val sorted = apps.sortedWith(compareBy({ it.activity }, { it.label.lowercase() }))
+    private val sorted = inPlace(apps, emptyList())
     val toStop: List<PhoneApp> = sorted.filter { it.running && it.needed == null && it.packageName !in kept }
     val kept: List<PhoneApp> = sorted.filter { it.needed == null && it.packageName in kept }
     val needed: List<PhoneApp> = sorted.filter { it.running && it.needed != null }
@@ -40,11 +40,36 @@ class PhoneApps(apps: List<PhoneApp>, kept: Set<String>) {
 
     /** A stopped messenger is silent until it is opened. */
     val messengers: List<PhoneApp> = toStop.filter { it.packageName in PhoneCleanup.MESSENGERS }
+
+    companion object {
+        /**
+         * [apps] from most to least active. An app of [held] stays where it was when the user acted on it, also when it
+         * no longer runs, so that the list does not jump under the finger.
+         */
+        fun inPlace(apps: List<PhoneApp>, held: Collection<PhoneApp>): List<PhoneApp> {
+            val before = held.associateBy { it.packageName }
+            val now = apps.mapTo(HashSet()) { it.packageName }
+            return (apps + held.filter { it.packageName !in now }).sortedWith(compareBy({ (before[it.packageName] ?: it).activity }, { it.label.lowercase() }))
+        }
+    }
 }
 
 enum class AppOutcome(val wire: String) { STOPPED("stopped"), KEPT("kept"), RESTARTED("restarted"), FAILED("failed") }
 
-data class AppResult(val packageName: String, val label: String, val outcome: AppOutcome, val why: String? = null)
+data class AppResult(val packageName: String, val label: String, val outcome: AppOutcome, val why: String? = null) {
+    /** What became of this one app, when it was stopped by itself. */
+    val words: String get() = when (outcome) {
+        AppOutcome.STOPPED -> if (why == NOT_RUNNING) "It was no longer running." else listOfNotNull("Stopped.", why).joinToString(" ")
+        AppOutcome.RESTARTED -> "It came back. ${why.orEmpty()}".trim()
+        AppOutcome.KEPT -> "Not stopped, the phone needs it: ${why ?: "no reason given"}."
+        AppOutcome.FAILED -> "Not stopped. ${why.orEmpty()}".trim()
+    }
+
+    companion object {
+        /** Also Test Host's and Admin's own words. */
+        const val NOT_RUNNING = "It was not running."
+    }
+}
 
 /** What the last cleanup did, for the screen. */
 data class CleanupReport(val at: Long, val results: List<AppResult>) {

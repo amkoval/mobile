@@ -37,6 +37,28 @@ class PhoneCleanupTest {
     }
 
     @Test
+    fun anAppStoppedByItselfKeepsItsPlace() {
+        val before = PhoneApps(PhoneCleanup.apps(state), emptySet()).toStop
+        val chatGpt = before.first()
+        val names = before.map { it.packageName }
+        assertEquals(names, PhoneApps.inPlace(before - chatGpt, listOf(chatGpt)).map { it.packageName }, "gone")
+        val back = chatGpt.copy(activity = AppActivity.IDLE)
+        val list = PhoneApps.inPlace(before - chatGpt + back, listOf(chatGpt))
+        assertEquals(names, list.map { it.packageName }, "came back, less active")
+        assertEquals(back, list.first(), "as it is now")
+    }
+
+    @Test
+    fun saysWhatBecameOfOneApp() {
+        fun words(outcome: AppOutcome, why: String?) = AppResult("a", "A", outcome, why).words
+        assertEquals("Stopped.", words(AppOutcome.STOPPED, null))
+        assertEquals("It was no longer running.", words(AppOutcome.STOPPED, "It was not running."))
+        assertEquals("It came back. Android or another app started it again.", words(AppOutcome.RESTARTED, "Android or another app started it again."))
+        assertEquals("Not stopped, the phone needs it: Keyboard.", words(AppOutcome.KEPT, "Keyboard"))
+        assertEquals("Not stopped. Android did not stop it.", words(AppOutcome.FAILED, "Android did not stop it."))
+    }
+
+    @Test
     fun readsWhatAdminSaysAboutAChangeAndAnUpdate() {
         assertEquals("Keyboard.", PhoneCleanup.failure("""{"results":[{"package":"com.example.keys","result":"failed","why":"Keyboard."}]}"""))
         assertNull(PhoneCleanup.failure("""{"results":[{"package":"com.example.notes","result":"restricted"}]}"""))

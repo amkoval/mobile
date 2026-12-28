@@ -8,21 +8,27 @@ import android.net.Uri
 import android.os.Build
 import android.os.Bundle
 import android.text.format.DateUtils
+import android.view.Gravity
 import android.view.View
 import android.view.ViewGroup.LayoutParams.MATCH_PARENT
 import android.view.ViewGroup.LayoutParams.WRAP_CONTENT
+import android.view.accessibility.AccessibilityManager
+import android.view.accessibility.AccessibilityNodeInfo
 import android.widget.LinearLayout
 import android.widget.Switch
 import android.widget.TextView
+import android.widget.Toast
 import ai.hub.phone.core.AppActivity
+import ai.hub.phone.core.AppOutcome
 import ai.hub.phone.core.AppResult
 import ai.hub.phone.core.CleanupReport
 import ai.hub.phone.core.PhoneApp
 import ai.hub.phone.core.PhoneApps
+import ai.hub.phone.core.PhoneCleanup
 import ai.hub.phone.core.WayOn
 
 /**
- * What runs on the phone, in two parts: [WhatRunsPart] only looks; "Stop apps" stops all but those the phone needs and those the user keeps, and says what stopped,
+ * What runs on the phone, in two parts: [WhatRunsPart] only looks; "Stop apps" stops one app, or all but those the phone needs and those the user keeps, and says what stopped,
  * stayed or could not be controlled. AI apps can also be held out of the background for good. Without AI Hub Test
  * Host it lists the apps to stop by hand.
  */
@@ -39,6 +45,12 @@ class SystemActivity : Activity() {
     /** Why the phone's apps cannot be listed or stopped from here. */
     private var problem: String? = null
     private var showNeeded = false
+
+    /** An app the user stopped by itself, as it was then, and what became of it; without a result while that runs. */
+    private class Single(val app: PhoneApp, val result: AppResult?)
+
+    /** They keep their place in the list until the screen looks anew. */
+    private val singles = linkedMapOf<String, Single>()
     private lateinit var pretended: View
     private val jobs = OneAtATime(this)
     private val settings by lazy { Settings(this) }
@@ -110,6 +122,7 @@ class SystemActivity : Activity() {
     }
 
     private fun load() {
+        if (!jobs.busy) singles.clear()
         jobs.start({ PhoneControl.apps(applicationContext) }, ::listed)
     }
 
@@ -123,6 +136,7 @@ class SystemActivity : Activity() {
 
     /** Runs [what], then lists the apps again. A failure is shown, never swallowed. */
     private fun work(note: String, what: () -> String) {
+        if (!jobs.busy) singles.clear()
         val started = jobs.start({
             val text = runCatching(what).getOrElse { "Not done: ${it.reason()}" }
             text to runCatching { PhoneControl.apps(applicationContext) }
@@ -153,7 +167,7 @@ class SystemActivity : Activity() {
         val dialog = AlertDialog.Builder(this)
             .setTitle("Stop ${count(wanted.size)}?")
             .setMessage(
-                "A stopped app shows no messages, reminders or alarms until you open it again. Unsaved work in it can be lost." +
+                STOPPED_MEANS +
                     if (messengers.isEmpty()) "" else "\n\nMessengers among them: $names.",
             )
             .setNegativeButton("Cancel", null)
@@ -173,6 +187,49 @@ class SystemActivity : Activity() {
         val report = PhoneControl.cleanUp(applicationContext, wanted)
         val left = report.notControlled.size
         "Stopped ${count(report.stopped.size)}." + if (left == 0) "" else " ${count(left)} could not be kept stopped, see below."
+    }
+
+    /** Asks as [askThenClean] does. AI Hub's own background work loses nothing. */
+    private fun askThenStop(app: PhoneApp) {
+        val messenger = app.packageName in PhoneCleanup.MESSENGERS
+        if (app.packageName == packageName || settings.cleanupExplained && !messenger) return stopOne(app)
+        AlertDialog.Builder(this)
+            .setTitle("Stop ${app.label}?")
+            .setMessage(STOPPED_MEANS)
+            .setNegativeButton("Cancel", null)
+            .setPositiveButton("Stop") { _, _ ->
+                settings.cleanupExplained = true
+                stopOne(app)
+            }
+            .show()
+    }
+
+    /** The result stands in the app's own row, so the list stays where the user has scrolled it. */
+    private fun stopOne(app: PhoneApp) {
+        val name = app.packageName
+        val started = jobs.start({
+            val result = runCatching { PhoneControl.stopOne(applicationContext, name) }.getOrElse { AppResult(name, app.label, AppOutcome.FAILED, it.reason()) }
+            result to runCatching { PhoneControl.apps(applicationContext) }
+        }) { done ->
+            val (result, fresh) = done.getOrThrow()
+            singles[name] = Single(app, result)
+            if (fresh.isFailure) said.say("${app.label}: ${result.words}", toTop = true)
+            listed(fresh)
+            readOut(name)
+        }
+        if (!started) {
+            Toast.makeText(this, "One moment, still looking at what runs.", Toast.LENGTH_SHORT).show()
+            return
+        }
+        singles[name] = Single(app, null)
+        draw()
+        readOut(name)
+    }
+
+    /** The list is drawn anew, which would take a screen reader back to its start. */
+    private fun readOut(name: String) {
+        if (!getSystemService(AccessibilityManager::class.java).isTouchExplorationEnabled) return
+        content.findViewWithTag<View>(name)?.run { post { performAccessibilityAction(AccessibilityNodeInfo.ACTION_ACCESSIBILITY_FOCUS, null) } }
     }
 
     private fun count(apps: Int) = "$apps app${if (apps == 1) "" else "s"}"
@@ -214,12 +271,17 @@ class SystemActivity : Activity() {
         card.addView(text(if (apps.toStop.isEmpty()) "Nothing to stop" else "${count(apps.toStop.size)} to stop", 24f, bold = true))
         card.addView(text("${apps.kept.count { it.running }} kept by you · ${apps.needed.size} needed by the phone", 14f, Palette.muted))
         card.gap(12)
-        card.addView(if (apps.toStop.isEmpty()) action("Look again", false) { load() } else action("Stop ${count(apps.toStop.size)}") { askThenClean(apps) })
+        card.addView(if (apps.toStop.isEmpty()) action("Look again", false) { load() } else action("Stop ${count(apps.toStop.size)}") { askThenClean(apps) }.apply { usable(!jobs.busy) })
         content.addView(card)
         settings.lastCleanup?.let(::report)
-        if (apps.toStop.isNotEmpty()) list("WILL BE STOPPED", apps.toStop) { row(it.label, doing(it), keepSwitch(it, false)) }
-        if (apps.kept.isNotEmpty()) {
-            list("KEPT · YOUR LIST", apps.kept) { row(it.label, doing(it), keepSwitch(it, true)) }
+        val (keptSingles, otherSingles) = singles.values.map { it.app }.partition { it.packageName in settings.keptApps }
+        val toStop = PhoneApps.inPlace(apps.toStop, otherSingles)
+        val kept = PhoneApps.inPlace(apps.kept, keptSingles)
+        if (toStop.isNotEmpty()) list("CAN BE STOPPED", toStop) { stoppable(it, false, it in apps.toStop) }
+        if (kept.isNotEmpty()) {
+            list("KEPT · YOUR LIST", kept) { stoppable(it, true, it in apps.kept) }
+            content.gap(8)
+            content.addView(muted("Stopping all apps together leaves these running. An app's own Stop button still stops it; it stays on your list.", 13f))
         } else {
             content.addView(section("KEPT · YOUR LIST"))
             content.addView(muted("No apps yet. Turn on Keep for an app you want to leave running."))
@@ -249,6 +311,44 @@ class SystemActivity : Activity() {
             }
         }
         limits("A cleanup stops what runs now. Another app or Android itself can start an app again; the phone's assistant comes back.")
+    }
+
+    /** A row with its own Stop. [listed] is false for an app that is only still shown because the user has just stopped it. */
+    private fun stoppable(app: PhoneApp, kept: Boolean, listed: Boolean): LinearLayout {
+        val single = singles[app.packageName]
+        val detail = when {
+            single == null -> doing(app)
+            single.result == null -> small("Stopping…")
+            else -> text(single.result.words, 13f, if (single.result.outcome == AppOutcome.STOPPED) Palette.green else Palette.amber)
+        }
+        detail.tag = app.packageName
+        if (!listed) return row(app.label, detail, null)
+        val controls = LinearLayout(this).apply { gravity = Gravity.CENTER_VERTICAL or Gravity.END }
+        if (app.running) controls.addView(stopButton(app), LinearLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT).apply { marginEnd = dp(12) })
+        controls.addView(keepSwitch(app, kept))
+        // Beside each other the app's name would get too little room.
+        val narrow = resources.configuration.run { screenWidthDp / fontScale } < 380
+        return if (narrow) column().apply {
+            addView(row(app.label, detail, null))
+            addView(controls, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
+            gap(8)
+        } else row(app.label, detail, controls)
+    }
+
+    private fun stopButton(app: PhoneApp) = text("Stop", 14f, bold = true).apply {
+        gravity = Gravity.CENTER
+        minHeight = dp(48)
+        minWidth = dp(56)
+        setPadding(dp(12), 0, dp(12), 0)
+        background = pressable(rounded(Palette.card, 14, Palette.line))
+        contentDescription = "Stop ${app.label}"
+        asButton { askThenStop(app) }
+        usable(!jobs.busy)
+    }
+
+    private fun View.usable(on: Boolean) {
+        isEnabled = on
+        alpha = if (on) 1f else 0.4f
     }
 
     private fun openAssistantSettings() = try {
@@ -370,5 +470,6 @@ class SystemActivity : Activity() {
 
     private companion object {
         const val STOPPING = "stopping"
+        const val STOPPED_MEANS = "A stopped app shows no messages, reminders or alarms until you open it again. Unsaved work in it can be lost."
     }
 }

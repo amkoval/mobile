@@ -71,6 +71,14 @@ object PhoneControl {
         return CleanupReport(System.currentTimeMillis(), results).also { settings.lastCleanup = it }
     }
 
+    /** Stops one app, also one the user keeps out of [cleanUp]. What the phone needs stays, here and in the app with the rights. */
+    fun stopOne(context: Context, packageName: String): AppResult {
+        val app = apps(context).find { it.packageName == packageName && it.running } ?: return AppResult(packageName, packageName, AppOutcome.STOPPED, AppResult.NOT_RUNNING)
+        app.needed?.let { return AppResult(packageName, app.label, AppOutcome.KEPT, it) }
+        if (packageName == context.packageName) return AppResult(packageName, app.label, AppOutcome.STOPPED, stopOwn(context))
+        return PhoneCleanup.results(ask(context, "stop", null, listOf(packageName)), listOf(app)).single()
+    }
+
     private fun stopOwn(context: Context): String? {
         if (WakeState.now.listening) WakeWordService.stop(context)
         return if (DrivingService.running) DrivingService.park(context) else null

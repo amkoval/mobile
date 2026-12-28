@@ -54,7 +54,7 @@ cd android
 
 ### System: what runs, and stopping it
 
-**System** has two parts. **What runs** only looks. **Stop apps** stops what runs, except what the phone needs and what you keep.
+**System** has two parts. **What runs** only looks. **Stop apps** stops one app, or everything that runs except what the phone needs and what you keep.
 
 The rights for this are in a second app. **AI Hub Admin** ([how](https://github.com/amkoval/akm/blob/main/src/ai-hub/docs/admin.md)) is used whenever it is installed and has the certificate that `android/admin.properties` names; it shows its own question before each stop or restriction. Otherwise AI Hub uses **AI Hub Test Host**. That setting is still empty, so for now it always does.
 
@@ -69,7 +69,8 @@ The rights for this are in a second app. **AI Hub Admin** ([how](https://github.
 **Stop apps:**
 
 - **Stop N apps** stops exactly the apps on the shown list. The first time, and whenever messengers are among them, it asks. AI Hub's own listening and hands-free mode are one entry of the list.
-- **Keep** (or **Choose apps to keep**) is your list of apps that are never stopped. Home screen, calls, messages, keyboard, alarm clock and the like are always kept; the screen names them.
+- **Stop** beside an app stops only that one, with the same question. What became of it stands in its row, which keeps its place until the screen looks anew; **Last cleanup** stays that of the last **Stop N apps**.
+- **Keep** (or **Choose apps to keep**) is your list of apps that **Stop N apps** leaves running. Their own **Stop** still works, and they stay on the list. Home screen, calls, messages, keyboard, alarm clock and the like can never be stopped; the screen names them.
 - **Last cleanup** says what stopped, what was kept and why, and what could not be controlled, such as an app that came back.
 - **AI apps, never in the background** switches on Android's "Battery usage: Restricted" for ChatGPT, Gemini, Claude and others. Android then ends their work about a minute after you leave them, also a voice chat you started yourself, and also after a restart. It does not hold the phone's assistant: **Change the phone's assistant** opens the setting for that.
 - It needs wireless debugging and, in AI Hub Admin, the switch **Stop and restrict apps**; in Test Host **Let AI Hub stop other apps** ([how and limits](https://github.com/amkoval/akm/blob/main/src/ai-hub/docs/test-host.md#phone-cleanup)). Without it, the screen opens each app's page so that you can stop it by hand.

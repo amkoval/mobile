@@ -156,6 +156,15 @@ class ScreensTest {
         assertTrue("\"$text\" not shown in ${texts()}", texts().any { text in it })
     }
 
+    private fun Activity.untilGone(text: String) {
+        val deadline = System.currentTimeMillis() + 10_000
+        while (texts().any { text in it } && System.currentTimeMillis() < deadline) {
+            Thread.sleep(20)
+            shadowOf(Looper.getMainLooper()).idle()
+        }
+        assertTrue("\"$text\" still shown in ${texts()}", texts().none { text in it })
+    }
+
     private val review = """{"ok":true,"idle_days":3,"counts":{"active":3,"stale":2,"dead":4,"recent":1},
         "active":[{"id":"a1","title":"Doc Recognizer coordinator","why":"working now"},{"id":"a2","title":"Release check","why":"asks you: Merge it?"},{"id":"a3","title":"AI Hub persistent","why":"persistent session switched on"}],
         "stale":[{"id":"s1","title":"Bind importer","description":"Bind importer; objective bind; idle 9.2 d (last 2026-12-16); idle; task done: Importer merged.; nothing open","idle_days":9.2},
@@ -777,6 +786,128 @@ class ScreensTest {
         }
     }
 
+    private fun SystemActivity.stopButton(name: String) = all().first { it.contentDescription == "Stop $name" }
+
+    /** Answers as Test Host does: an app in [ends] is gone after its stop, any other one is back. */
+    private fun withStoppable(asked: MutableList<String>, ends: Set<String>, vararg apps: String, during: () -> Unit = {}, test: (MutableSet<String>) -> Unit) {
+        val real = PhoneControl.ask
+        val gone = java.util.Collections.synchronizedSet(mutableSetOf<String>())
+        PhoneControl.ask = { _, method, _, packages ->
+            if (method == "stop") {
+                asked += packages.joinToString()
+                during()
+                val name = packages.single()
+                if (name in ends) """{"results":[{"package":"$name","result":"stopped"}]}""".also { gone += name }
+                else """{"results":[{"package":"$name","result":"restarted","why":"Android or another app started it again."}]}"""
+            } else """{"apps":[${apps.filter { app -> gone.none { "\"$it\"" in app } }.joinToString()}]}"""
+        }
+        try {
+            test(gone)
+        } finally {
+            PhoneControl.ask = real
+        }
+    }
+
+    @Test
+    fun oneAppStopsByItselfAndItsRowSaysWhatHappened() {
+        val asked = mutableListOf<String>()
+        val hold = java.util.concurrent.CountDownLatch(1)
+        Settings(app).keptApps = setOf("com.example.music")
+        val last = ai.hub.phone.core.CleanupReport(5, emptyList())
+        Settings(app).lastCleanup = last
+        withStoppable(asked, setOf("com.openai.chatgpt", "com.example.music"), chatGpt, google, music, keyboard, during = { hold.await() }) {
+            val screen = screen(SystemActivity::class.java, "system-one-loading")
+            screen.tap("Stop apps")
+            screen.until("2 apps to stop")
+            assertTrue("the phone needs it", screen.all().none { it.contentDescription == "Stop Gboard" })
+            screen.stopButton("ChatGPT").performClick()
+            assertTrue("nothing is stopped before the user confirms", asked.isEmpty())
+            answerDialog(AlertDialog.BUTTON_POSITIVE)
+            screen.until("Stopping…")
+            assertFalse("one at a time", screen.stopButton("Google").isEnabled)
+            screen.stopButton("Google").performClick()
+            picture(screen, "system-one-stopping")
+            hold.countDown()
+            screen.until("Stopped.")
+            assertEquals(listOf("com.openai.chatgpt"), asked)
+            assertTrue("1 app to stop" in screen.texts())
+            assertTrue("its row keeps its place", screen.texts().run { indexOf("ChatGPT") < indexOf("Google") })
+            assertTrue(screen.all().none { it.contentDescription == "Stop ChatGPT" })
+
+            // The question comes once; an app that is kept stops too and stays on the list.
+            screen.stopButton("Music").performClick()
+            screen.until("Stopping…")
+            screen.untilGone("Stopping…")
+            assertEquals("the kept app's row says it too", 2, screen.texts().count { it == "Stopped." })
+            screen.stopButton("Google").performClick()
+            screen.until("It came back. Android or another app started it again.")
+            assertEquals(listOf("com.openai.chatgpt", "com.example.music", "com.google.android.googlequicksearchbox"), asked)
+            assertTrue(screen.stopButton("Google").isEnabled)
+            assertEquals(setOf("com.example.music"), Settings(app).keptApps)
+            assertEquals("the report of the last cleanup stays as it was", last, Settings(app).lastCleanup)
+            checkLabels(screen)
+            picture(screen, "system-one-done")
+        }
+    }
+
+    @Test
+    fun anAppThePhoneNeedsByNowIsNotStopped() {
+        val asked = mutableListOf<String>()
+        Settings(app).cleanupExplained = true
+        var needed = false
+        val real = PhoneControl.ask
+        PhoneControl.ask = { _, method, _, _ ->
+            if (method == "stop") asked += method
+            """{"apps":[${if (needed) phoneApp("com.example.music", "Music", "service", ""","needed":"Has the next alarm"""") else music}]}"""
+        }
+        try {
+            val screen = screen(SystemActivity::class.java, "system-one-needed")
+            screen.tap("Stop apps")
+            screen.until("1 app to stop")
+            needed = true
+            screen.stopButton("Music").performClick()
+            screen.until("Not stopped, the phone needs it: Has the next alarm.")
+            assertTrue(asked.isEmpty())
+            assertTrue(screen.all().none { it.contentDescription == "Stop Music" })
+        } finally {
+            PhoneControl.ask = real
+        }
+    }
+
+    @Test
+    fun aMessengerIsAskedAboutEachTime() {
+        val asked = mutableListOf<String>()
+        Settings(app).cleanupExplained = true
+        withStoppable(asked, setOf("com.whatsapp"), whatsApp) {
+            val screen = screen(SystemActivity::class.java, "system-one-messenger")
+            screen.tap("Stop apps")
+            screen.until("1 app to stop")
+            screen.stopButton("WhatsApp").performClick()
+            answerDialog(AlertDialog.BUTTON_NEGATIVE)
+            assertTrue(asked.isEmpty())
+            screen.stopButton("WhatsApp").performClick()
+            answerDialog(AlertDialog.BUTTON_POSITIVE)
+            screen.until("Stopped.")
+        }
+    }
+
+    @Test
+    @Config(qualifiers = "w320dp-h568dp-xhdpi")
+    fun stoppingOneAppFitsASmallPhoneWithLargeText() {
+        RuntimeEnvironment.setFontScale(2f)
+        Settings(app).keptApps = setOf("com.example.music")
+        Settings(app).cleanupExplained = true
+        withStoppable(mutableListOf(), emptySet(), chatGpt, google, music, keyboard) {
+            val screen = Robolectric.buildActivity(SystemActivity::class.java).setup().get()
+            screen.tap("Stop apps")
+            screen.until("2 apps to stop")
+            screen.stopButton("ChatGPT").performClick()
+            screen.until("It came back.")
+            checkLabels(screen)
+            picture(screen.stopButton("ChatGPT").parent.parent.parent as View, "system-one-small-large-text")
+        }
+    }
+
     @Test
     fun systemKeepsMessengersWhenAskedTo() {
         val asked = mutableListOf<String>()
@@ -1001,6 +1132,21 @@ class ScreensTest {
     }
 
     @Test
+    fun adminAsksAlsoForOneAppAndItsNoStandsInTheRow() {
+        val asked = mutableListOf<String>()
+        Settings(app).cleanupExplained = true
+        withAdmin(asked, { false }) {
+            val screen = screen(SystemActivity::class.java, "system-admin-one")
+            screen.tap("Stop apps")
+            screen.until("2 apps to stop")
+            screen.stopButton("Music").performClick()
+            screen.closeQuestion()
+            screen.until("Not stopped. Not confirmed in AI Hub Admin")
+            assertEquals(listOf("stop com.example.music", "stop id1"), asked.filter { it.startsWith("stop") })
+        }
+    }
+
+    @Test
     fun adminStopsAfterTheUsersYes() {
         Settings(app).cleanupExplained = true
         Settings(app).keptApps = setOf("com.example.music")
@@ -1143,7 +1289,7 @@ class ScreensTest {
             screen.until("Pair your phone once to stop apps")
             val step = screen.all().filterIsInstance<TextView>().first { it.text.startsWith("2.  ") }
             assertEquals(1, step.createAccessibilityNodeInfo().collectionItemInfo.rowIndex)
-            assertEquals(5, (step.parent as View).createAccessibilityNodeInfo().collectionInfo.rowCount)
+            assertEquals(6, (step.parent as View).createAccessibilityNodeInfo().collectionInfo.rowCount)
             screen.tap("Open AI Hub Test Host")
             assertEquals(PhoneControl.TEST_HOST, shadowOf(app).nextStartedActivity.component!!.packageName)
             started.pause()
