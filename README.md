@@ -73,6 +73,7 @@ The rights for this are in a second app. **AI Hub Admin** ([how](https://github.
 - **Last cleanup** says what stopped, what was kept and why, and what could not be controlled, such as an app that came back.
 - **AI apps, never in the background** switches on Android's "Battery usage: Restricted" for ChatGPT, Gemini, Claude and others. Android then ends their work about a minute after you leave them, also a voice chat you started yourself, and also after a restart. It does not hold the phone's assistant: **Change the phone's assistant** opens the setting for that.
 - It needs wireless debugging and, in AI Hub Admin, the switch **Stop and restrict apps**; in Test Host **Let AI Hub stop other apps** ([how and limits](https://github.com/amkoval/akm/blob/main/src/ai-hub/docs/test-host.md#phone-cleanup)). Without it, the screen opens each app's page so that you can stop it by hand.
+- When something is missing, both parts say in numbered steps what to do for the reason that applies: pair, turn on wireless debugging, turn on the switch, install or update. Any other reason is shown in its own words. The screen looks again when you come back to it.
 - A stopped app shows no messages, reminders or alarms until you open it again. Android does not say who started an app, so AI Hub cannot block only the starts you did not make.
 
 ### Updates

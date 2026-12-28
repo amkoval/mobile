@@ -20,6 +20,7 @@ import ai.hub.phone.core.PhoneCleanup
  */
 object PhoneControl {
     const val TEST_HOST = "ai.hub.testhost"
+    const val TEST_HOST_APK = "https://github.com/amkoval/mobile/releases/download/test-host-android-latest/test-host.apk"
     private const val PERMISSION = "$TEST_HOST.permission.CLEANUP"
     const val TOO_OLD = "Update AI Hub Test Host. The one on this phone is too old for this."
     private const val PART_OF_ANDROID = "Part of Android"

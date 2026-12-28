@@ -8,6 +8,7 @@ import android.widget.TextView
 import ai.hub.phone.core.AppActivity
 import ai.hub.phone.core.RunningApp
 import ai.hub.phone.core.RunningProcess
+import ai.hub.phone.core.WayOn
 import ai.hub.phone.core.WhatRuns
 
 /**
@@ -55,12 +56,13 @@ class WhatRunsPart(private val activity: SystemActivity, private val content: Li
         val why = problem
         when {
             now != null -> list(now, why)
-            why != null -> content.addView(
-                activity.refused("What runs cannot be shown now", why, "Android shows no ordinary app what else runs. ${PhoneControl.helper(activity).second} can look with wireless debugging, once you allow it there. It changes nothing.") { again() },
-            )
+            why != null -> content.addView(activity.wayOn(why, WayOn.Goal.LOOK) { again() })
             else -> content.addView(activity.muted("Looking at what runs…"))
         }
     }
+
+    /** The list stays when a later look fails, so there is only room for what to do in one line. */
+    private fun short(why: String) = WayOn.of(why, PhoneControl.helper(activity).second, WayOn.Goal.LOOK).run { message ?: "$title." }
 
     private fun again() {
         problem = null
@@ -73,7 +75,7 @@ class WhatRunsPart(private val activity: SystemActivity, private val content: Li
         card.addView(activity.text("RUNNING NOW", 12f, Palette.muted, bold = true))
         card.addView(activity.text(count(now.apps.size, "app"), 24f, bold = true))
         card.addView(activity.text("${now.ongoing.size} with ongoing work · ${count(now.processes, "process", "es")} in all", 14f, Palette.muted))
-        for (gap in listOfNotNull(why?.let { "This list is old. $it" }) + now.gaps) {
+        for (gap in listOfNotNull(why?.let { "This list is old. ${short(it)}" }) + now.gaps) {
             card.gap(8)
             card.addView(activity.warning(gap))
         }

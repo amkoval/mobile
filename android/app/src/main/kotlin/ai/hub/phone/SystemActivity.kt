@@ -5,6 +5,7 @@ import android.app.AlertDialog
 import android.content.ActivityNotFoundException
 import android.content.Intent
 import android.net.Uri
+import android.os.Build
 import android.os.Bundle
 import android.text.format.DateUtils
 import android.view.View
@@ -18,6 +19,7 @@ import ai.hub.phone.core.AppResult
 import ai.hub.phone.core.CleanupReport
 import ai.hub.phone.core.PhoneApp
 import ai.hub.phone.core.PhoneApps
+import ai.hub.phone.core.WayOn
 
 /**
  * What runs on the phone, in two parts: [WhatRunsPart] only looks; "Stop apps" stops all but those the phone needs and those the user keeps, and says what stopped,
@@ -305,25 +307,48 @@ class SystemActivity : Activity() {
         content.addView(card)
     }
 
-    /** Why the app with the rights gives nothing now, and the ways on. */
-    fun refused(title: String, why: String, explanation: String, again: () -> Unit): LinearLayout = box().apply {
-        addView(text(title, 18f, bold = true))
-        gap(6)
-        addView(warning(why))
-        gap(6)
-        addView(text(explanation, 14f, Palette.muted))
-        gap(12)
+    /** What the user does so that the app with the rights answers, for the reason [why] that applies now. */
+    fun wayOn(why: String, goal: WayOn.Goal, again: () -> Unit): LinearLayout = box().apply {
         val (helper, name) = PhoneControl.helper(context)
-        packageManager.getLaunchIntentForPackage(helper)?.let { open ->
-            addView(action("Open $name") { startActivity(open) })
+        val way = WayOn.of(why, name, goal)
+        addView(text(way.title, 20f, bold = true).apply { if (Build.VERSION.SDK_INT >= 28) isAccessibilityHeading = true })
+        gap(6)
+        addView(text(if (goal == WayOn.Goal.STOP) "AI Hub stops other apps through $name." else "AI Hub sees what runs through $name. It changes nothing.", 14f, Palette.muted))
+        way.message?.let {
             gap(10)
+            addView(warning(it))
         }
-        addView(action("Try again", false, again))
+        gap(12)
+        addView(numbered(way.steps))
+        gap(16)
+        val open = when (way.go) {
+            WayOn.Go.HELPER, WayOn.Go.AGAIN -> packageManager.getLaunchIntentForPackage(helper)
+            WayOn.Go.DOWNLOAD -> Intent(Intent.ACTION_VIEW, Uri.parse(PhoneControl.TEST_HOST_APK))
+            WayOn.Go.OWN_UPDATE -> Intent(context, ConfigActivity::class.java)
+        }
+        val againFirst = way.go == WayOn.Go.AGAIN || open == null
+        val buttons = listOfNotNull(
+            open?.let { action(way.button, !againFirst) { runCatching { startActivity(it) }.onFailure { e -> said.say("Android could not open it: ${e.reason()}", toTop = true) } } },
+            action(WayOn.AGAIN, againFirst, again),
+        )
+        (if (againFirst) buttons.reversed() else buttons).forEachIndexed { i, button ->
+            if (i > 0) gap(10)
+            addView(button)
+        }
+        way.notes.forEach {
+            gap(10)
+            addView(text(it, 14f, Palette.muted))
+        }
+    }
+
+    private fun lookAgain() {
+        problem = null
+        draw()
+        load()
     }
 
     private fun byHand(why: String) {
-        content.addView(refused("Apps cannot be stopped from here now", why, "Android lets no ordinary app stop others. ${PhoneControl.helper(this).second} can do it with wireless debugging, once you allow it there.", ::load))
-
+        content.addView(wayOn(why, WayOn.Goal.STOP, ::lookAgain))
         content.addView(section("STOP BY HAND"))
         content.addView(muted("Open an app here and tap \"Force stop\". To keep it out of the background, open its battery usage there and choose \"Restricted\"."))
         val apps = PhoneControl.byHand(this)

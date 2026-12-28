@@ -9,11 +9,15 @@ import android.graphics.drawable.Drawable
 import android.graphics.drawable.GradientDrawable
 import android.graphics.drawable.RippleDrawable
 import android.os.Build
+import android.text.SpannableString
+import android.text.Spanned
+import android.text.style.LeadingMarginSpan
 import android.view.Gravity
 import android.view.View
 import android.view.ViewGroup.LayoutParams.MATCH_PARENT
 import android.view.ViewGroup.LayoutParams.WRAP_CONTENT
 import android.view.WindowInsets
+import android.view.accessibility.AccessibilityNodeInfo
 import android.widget.EditText
 import android.widget.ImageView
 import android.widget.LinearLayout
@@ -150,6 +154,27 @@ fun View.asButton(onClick: () -> Unit) {
             super.onInitializeAccessibilityNodeInfo(host, info)
             info.className = android.widget.Button::class.java.name
         }
+    }
+}
+
+/** Steps to do in this order. Lines after the first start below the words, and a screen reader says that it is a list. */
+fun Context.numbered(steps: List<String>): LinearLayout = column().apply {
+    accessibilityDelegate = describe { it.setCollectionInfo(AccessibilityNodeInfo.CollectionInfo.obtain(steps.size, 1, false)) }
+    steps.forEachIndexed { i, step ->
+        val number = "${i + 1}.  "
+        val line = text("", 16f)
+        line.text = SpannableString(number + step).apply { setSpan(LeadingMarginSpan.Standard(0, line.paint.measureText(number).toInt()), 0, length, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE) }
+        line.accessibilityDelegate = describe { it.setCollectionItemInfo(AccessibilityNodeInfo.CollectionItemInfo.obtain(i, 1, 0, 1, false)) }
+        if (i > 0) gap(10)
+        addView(line)
+    }
+}
+
+@Suppress("DEPRECATION") // The constructors that replace obtain need Android 11.
+private fun describe(what: (AccessibilityNodeInfo) -> Unit) = object : View.AccessibilityDelegate() {
+    override fun onInitializeAccessibilityNodeInfo(host: View, info: AccessibilityNodeInfo) {
+        super.onInitializeAccessibilityNodeInfo(host, info)
+        what(info)
     }
 }
 

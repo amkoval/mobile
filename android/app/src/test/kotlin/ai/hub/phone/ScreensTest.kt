@@ -825,7 +825,7 @@ class ScreensTest {
     fun systemWithoutTestHostSaysWhyAndHelpsByHand() {
         val screen = screen(SystemActivity::class.java, "system-start")
         screen.tap("Stop apps")
-        screen.until("AI Hub Test Host is not installed on this phone.")
+        screen.until("Install AI Hub Test Host to stop apps")
         assertTrue("STOP BY HAND" in screen.texts())
         assertFalse(screen.texts().any { Regex("Stop \\d+ apps?").matches(it) })
         checkLabels(screen)
@@ -1019,7 +1019,7 @@ class ScreensTest {
         val asked = mutableListOf<String>()
         withAdmin(asked, { true }, { "This is off. In AI Hub Admin turn on \"See what runs\"." }) {
             val screen = screen(SystemActivity::class.java, "runs-admin-off")
-            screen.until("This is off. In AI Hub Admin turn on")
+            screen.until("Turn on \"See what runs\"")
             assertEquals(listOf("running "), asked.distinct())
             picture(screen, "runs-admin-off")
         }
@@ -1034,7 +1034,7 @@ class ScreensTest {
             assertTrue(runCatching { Admin.ask(app, "stop", listOf("com.openai.chatgpt")) }.isFailure)
             assertEquals("Allow \"Install unknown apps\" for AI Hub first.", Updates.check(app))
             val screen = screen(SystemActivity::class.java, name)
-            screen.until("AI Hub Test Host is not installed on this phone.")
+            screen.until("Install AI Hub Test Host to see what runs")
             assertEquals(certificate.isNotEmpty(), screen.all().filterIsInstance<TextView>().any { it.isShown && it.text.toString() == Admin.NOT_GENUINE })
             picture(screen, name)
         }
@@ -1073,8 +1073,7 @@ class ScreensTest {
 
     @Test
     fun anOldTestHostIsToBeUpdated() {
-        fun said(name: String): List<String> = screen(SystemActivity::class.java, name).run { until("What runs cannot be shown now"); texts() }
-        assertTrue("AI Hub Test Host is not installed on this phone." in said("runs-none"))
+        screen(SystemActivity::class.java, "runs-none").until("Install AI Hub Test Host to see what runs")
         shadowOf(app.packageManager).addOrUpdateProvider(
             android.content.pm.ProviderInfo().apply {
                 packageName = PhoneControl.TEST_HOST
@@ -1082,7 +1081,78 @@ class ScreensTest {
                 authority = "${PhoneControl.TEST_HOST}.cleanup"
             },
         )
-        assertTrue(PhoneControl.TOO_OLD in said("runs-old"))
+        screen(SystemActivity::class.java, "runs-old").until("Update AI Hub Test Host to see what runs")
+    }
+
+    private val reasons = mapOf(
+        "pair" to ("Wireless debugging: pair with wireless debugging in AI Hub Test Host" to "Pair your phone once to stop apps"),
+        "pair-again" to ("Wireless debugging: the phone has forgotten the pairing; pair again in AI Hub Test Host" to "Pair your phone again to stop apps"),
+        "off" to ("Wireless debugging: wireless debugging is off or the phone is not on Wi-Fi; turn it on in the developer options" to "Turn on wireless debugging to stop apps"),
+        "switch" to ("Phone cleanup is off. In AI Hub Test Host turn on \"Let AI Hub stop other apps\"." to "Turn on \"Let AI Hub stop other apps\""),
+        "install" to ("AI Hub Test Host is not installed on this phone." to "Install AI Hub Test Host to stop apps"),
+        "update" to (PhoneControl.TOO_OLD to "Update AI Hub Test Host to stop apps"),
+        "no-answer" to ("Wireless debugging: wireless debugging did not answer" to "Try again to stop apps"),
+        "other" to ("Android did not say which apps run." to "Try again to stop apps"),
+    )
+
+    private fun installTestHost() = shadowOf(app.packageManager).run {
+        val main = android.content.ComponentName(PhoneControl.TEST_HOST, "Main")
+        addActivityIfNotPresent(main)
+        addIntentFilterForActivity(main, android.content.IntentFilter(Intent.ACTION_MAIN).apply { addCategory(Intent.CATEGORY_LAUNCHER) })
+    }
+
+    /** Draws the whole card of each reason, also the part below the edge of the screen. */
+    private fun drawSteps(more: String) {
+        installTestHost()
+        val real = PhoneControl.ask
+        try {
+            for ((name, texts) in reasons) {
+                val (reason, title) = texts
+                PhoneControl.ask = { _, _, _, _ -> error(reason) }
+                val screen = Robolectric.buildActivity(SystemActivity::class.java).setup().get()
+                screen.tap("Stop apps")
+                screen.until(title)
+                checkLabels(screen)
+                picture(screen.all().filterIsInstance<TextView>().first { it.text.toString() == title }.parent as View, "steps-$name$more")
+            }
+        } finally {
+            PhoneControl.ask = real
+        }
+    }
+
+    @Test
+    fun eachReasonHasItsSteps() = drawSteps("")
+
+    @Test
+    @Config(qualifiers = "w320dp-h568dp-xhdpi")
+    fun theStepsFitASmallPhoneWithLargeText() {
+        RuntimeEnvironment.setFontScale(2f)
+        drawSteps("-small-large-text")
+    }
+
+    @Test
+    fun theStepsAreAListAndGoAwayOnceDone() {
+        installTestHost()
+        val real = PhoneControl.ask
+        var paired = false
+        PhoneControl.ask = { _, _, _, _ -> if (paired) """{"apps":[$chatGpt]}""" else error(reasons.getValue("pair").first) }
+        try {
+            val started = Robolectric.buildActivity(SystemActivity::class.java).setup()
+            val screen = started.get()
+            screen.tap("Stop apps")
+            screen.until("Pair your phone once to stop apps")
+            val step = screen.all().filterIsInstance<TextView>().first { it.text.startsWith("2.  ") }
+            assertEquals(1, step.createAccessibilityNodeInfo().collectionItemInfo.rowIndex)
+            assertEquals(5, (step.parent as View).createAccessibilityNodeInfo().collectionInfo.rowCount)
+            screen.tap("Open AI Hub Test Host")
+            assertEquals(PhoneControl.TEST_HOST, shadowOf(app).nextStartedActivity.component!!.packageName)
+            started.pause()
+            paired = true
+            started.resume()
+            screen.until("1 app to stop")
+        } finally {
+            PhoneControl.ask = real
+        }
     }
 
     @Test
