@@ -126,7 +126,7 @@ const objectives = () => ({
 });
 
 async function start(): Promise<void> {
-  const daemon = await new FakeDaemon({ encrypted: "protected" }).start();
+  const daemon = await new FakeDaemon({ encrypted: "protected", echo: true }).start();
   sessions.forEach(([title, labels, status, workspace], i) =>
     daemon.agent(`s${i}`, {
       title,
