@@ -17,7 +17,6 @@ import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.material3.Button
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.RadioButton
@@ -81,9 +80,9 @@ internal fun RequestCard(state: AppState, session: String, request: Request, pai
             val high = Modifier.heightIn(min = Size.target)
             if (!here || !asks) Button({ act("review") }, high, enabled = !busy) { Text("Review") }
             else Button({ act("reply") { putJsonObject("answers") { for ((key, answer) in answers.of(request.questions)) put(key, answer) } } }, high, enabled = !busy && answers.complete(request.questions)) { Text("Reply") }
-            if (here && !refusing) OutlinedButton({ refusing = true }, high, enabled = !busy) { Text("Refuse") }
+            if (here && !refusing) Outlined({ refusing = true }, high, enabled = !busy) { Text("Refuse") }
             if (here && refusing) {
-                OutlinedButton({ act("deny") { if (note.isNotBlank()) put("note", note.trim()) } }, high, enabled = !busy) { Text("Refuse now") }
+                Outlined({ act("deny") { if (note.isNotBlank()) put("note", note.trim()) } }, high, enabled = !busy) { Text("Refuse now") }
                 TextButton({ refusing = false }, high, enabled = !busy) { Text("Cancel") }
             }
         }

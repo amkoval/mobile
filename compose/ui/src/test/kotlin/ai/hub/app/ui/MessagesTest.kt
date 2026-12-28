@@ -158,7 +158,7 @@ class MessagesTest {
                 readable("$name quiet", colours.onSurfaceVariant, back)
                 readable("$name link", colours.primary, back)
                 for (tone in Tone.entries) seen("$name $tone mark", tone.paint(colours).mark, back)
-                seen("$name edge of a field", colours.outline, back)
+                seen("$name edge of a field or a button", colours.outline, back)
                 for (tone in listOf(Tone.YOU, Tone.WRONG, Tone.WAIT)) readable("$name $tone word", tone.paint(colours).text, back)
             }
             readable("$name button", colours.onPrimary, colours.primary)

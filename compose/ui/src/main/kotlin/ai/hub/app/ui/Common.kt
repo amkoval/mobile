@@ -10,6 +10,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -18,11 +19,13 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -124,24 +127,41 @@ internal fun Act(icon: ImageVector, label: String, enabled: Boolean = true, onCl
     IconButton(onClick, enabled = enabled) { Icon(icon, label) }
 }
 
+/** The second choice beside a filled button. Material draws its edge so faint that it is hard to see as a button. */
+@Composable
+fun Outlined(onClick: () -> Unit, modifier: Modifier = Modifier, enabled: Boolean = true, content: @Composable RowScope.() -> Unit) {
+    val colours = MaterialTheme.colorScheme
+    OutlinedButton(
+        onClick, modifier, enabled, colors = ButtonDefaults.outlinedButtonColors(contentColor = colours.onSurface),
+        border = BorderStroke(1.dp, if (enabled) colours.outline else colours.outlineVariant), content = content,
+    )
+}
+
 /**
  * The top of a screen. [onBack] null: there is nothing behind it. [list]: the button that shows the list, when that is closed.
- * [about]: a short line on it, right under the title.
+ * [about]: a short line on it, right under the title. [narrow]: large text gets the whole width, under the buttons.
  */
 @Composable
-internal fun Head(title: String, onBack: (() -> Unit)?, list: (@Composable () -> Unit)? = null, about: AnnotatedString? = null, style: TextStyle = MaterialTheme.typography.titleLarge, below: @Composable ColumnScope.() -> Unit = {}, actions: @Composable RowScope.() -> Unit = {}) {
+internal fun Head(title: String, onBack: (() -> Unit)?, list: (@Composable () -> Unit)? = null, about: AnnotatedString? = null, narrow: Boolean = false, style: TextStyle = MaterialTheme.typography.titleLarge, below: @Composable ColumnScope.() -> Unit = {}, actions: @Composable RowScope.() -> Unit = {}) {
     val bare = onBack == null && list == null
+    val under = narrow && LocalDensity.current.fontScale >= 1.5f
+    val name: @Composable (Modifier) -> Unit = { modifier ->
+        Column(modifier) {
+            Text(title, Modifier.semantics { heading() }, style = style, maxLines = 2, overflow = TextOverflow.Ellipsis)
+            if (about != null) Text(about, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 2, overflow = TextOverflow.Ellipsis)
+        }
+    }
     Column(Modifier.fillMaxWidth().padding(start = if (bare) Space.l else Space.xs, end = Space.xs, top = Space.xs, bottom = Space.xs)) {
         Row(Modifier.heightIn(min = Size.target), verticalAlignment = Alignment.CenterVertically) {
             list?.invoke()
             if (onBack != null) Act(Icons.back, "Back", onClick = onBack)
-            Column(Modifier.weight(1f).padding(end = Space.s)) {
-                Text(title, Modifier.semantics { heading() }, style = style, maxLines = 2, overflow = TextOverflow.Ellipsis)
-                if (about != null) Text(about, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 2, overflow = TextOverflow.Ellipsis)
-            }
+            if (under) Spacer(Modifier.weight(1f)) else name(Modifier.weight(1f).padding(end = Space.s))
             actions()
         }
-        Column(Modifier.padding(start = if (bare) 0.dp else Space.m, end = Space.m), content = below)
+        Column(Modifier.padding(start = if (bare) 0.dp else Space.m, end = Space.m)) {
+            if (under) name(Modifier)
+            below()
+        }
     }
 }
 

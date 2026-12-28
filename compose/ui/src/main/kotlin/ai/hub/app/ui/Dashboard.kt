@@ -15,9 +15,9 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.FilterChip
+import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -155,7 +155,7 @@ private fun FilterMenu(list: ObjectiveList, modifier: Modifier, filter: (who: St
             role = Role.DropdownList
             contentDescription = if (names.isEmpty()) "Filter" else "Filter: " + names.joinToString(", ")
         },
-        trailingIcon = { Icon(Icons.down, null) },
+        trailingIcon = { Icon(Icons.down, null) }, border = edge(names.isNotEmpty()),
     )
     DropdownMenu(open, { open = false }) {
         MenuTitle("Who has to act")
@@ -170,7 +170,10 @@ private const val YOU = "you"
 private fun ObjectiveList.Choice.counted() = "$label ($count)"
 
 @Composable
-private fun Choice(selected: Boolean, text: String, onClick: () -> Unit) = FilterChip(selected, onClick, { Text(text) }, leadingIcon = if (selected) { { Icon(Icons.check, null) } } else null)
+private fun Choice(selected: Boolean, text: String, onClick: () -> Unit) = FilterChip(selected, onClick, { Text(text) }, leadingIcon = if (selected) { { Icon(Icons.check, null) } } else null, border = edge(selected))
+
+@Composable
+private fun edge(selected: Boolean) = FilterChipDefaults.filterChipBorder(enabled = true, selected = selected, borderColor = MaterialTheme.colorScheme.outline)
 
 @Composable
 private fun ObjectiveCard(objective: Objective, back: Color, selected: Boolean?, onClick: () -> Unit) {
@@ -217,7 +220,7 @@ private fun WaitingCard(state: AppState, waiting: Waiting, paint: Paint = Tone.Y
                 answer = if (problem.code == "unavailable") ELSEWHERE else problem.label
             }
         }, high) { Text("Review") }
-        waiting.session?.let { path -> OutlinedButton({ state.go(path) }, high) { Text("Open the session") } }
+        waiting.session?.let { path -> Outlined({ state.go(path) }, high) { Text("Open the session") } }
     }
     answer?.let { Note(it, Tone.WAIT) }
 } }
@@ -248,7 +251,7 @@ internal fun ObjectiveScreen(state: AppState, id: String, onBack: (() -> Unit)?)
         items(objective.outside, { "outside/" + it.id }) {
             Panel {
                 Text(it.reason, style = MaterialTheme.typography.bodyLarge)
-                it.session?.let { path -> OutlinedButton({ state.go(path) }) { Text("Open the session") } }
+                it.session?.let { path -> Outlined({ state.go(path) }) { Text("Open the session") } }
             }
         }
         item("main") {

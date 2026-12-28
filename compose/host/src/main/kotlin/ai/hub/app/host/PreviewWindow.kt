@@ -2,6 +2,7 @@ package ai.hub.app.host
 
 import ai.hub.app.ui.AiHubTheme
 import ai.hub.app.ui.Corner
+import ai.hub.app.ui.Outlined
 import ai.hub.app.ui.Space
 import ai.hub.app.ui.App
 import ai.hub.phone.app.About
@@ -33,7 +34,6 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -191,7 +191,7 @@ private val AWAY = 5.seconds
 @Composable
 private fun ForPhone(preview: PreviewHost) {
     var step by remember { mutableStateOf(CodeStep.CLOSED) }
-    if (step == CodeStep.CLOSED) return OutlinedButton({ step = CodeStep.WARNED }) { Text("Connect your phone") }
+    if (step == CodeStep.CLOSED) return Outlined({ step = CodeStep.WARNED }) { Text("Connect your phone") }
     Heading("Connect your phone")
     Text("The code gives access to AI Hub and to this computer: show it to nobody and let nobody photograph it.")
     if (step != CodeStep.SHOWN) {
@@ -214,7 +214,7 @@ private fun ForPhone(preview: PreviewHost) {
         Picture(code)
     }
     shown?.notes?.forEach { Text(it) }
-    OutlinedButton({ step = CodeStep.HIDDEN }) { Text("Hide the code") }
+    Outlined({ step = CodeStep.HIDDEN }) { Text("Hide the code") }
 }
 
 private enum class CodeStep { CLOSED, WARNED, SHOWN, HIDDEN }
@@ -269,7 +269,7 @@ private fun Offer(preview: PreviewHost, offered: Offered) {
                 if (problem == null) preview.withdraw(offered)
             }
         }, enabled = !busy && replaced != null) { Text("Connect") }
-        OutlinedButton({ preview.withdraw(offered) }, enabled = !busy) { Text("Cancel") }
+        Outlined({ preview.withdraw(offered) }, enabled = !busy) { Text("Cancel") }
     }
 }
 
@@ -280,8 +280,8 @@ private fun ThisApp(preview: PreviewHost, onLicences: () -> Unit) {
     Heading("This app")
     Text("Version ${preview.build.version}")
     FlowRow(horizontalArrangement = Arrangement.spacedBy(Space.s), verticalArrangement = Arrangement.spacedBy(Space.xs)) {
-        if (preview.build.newest != null) OutlinedButton({ scope.launch { problem = if (preview.openNewest()) null else "No browser could be opened." } }) { Text("Get the newest build") }
-        OutlinedButton(onLicences) { Text("Licences") }
+        if (preview.build.newest != null) Outlined({ scope.launch { problem = if (preview.openNewest()) null else "No browser could be opened." } }) { Text("Get the newest build") }
+        Outlined(onLicences) { Text("Licences") }
     }
     problem?.let { Text(it, Modifier.semantics { liveRegion = LiveRegionMode.Polite }) }
 }
@@ -327,7 +327,7 @@ private fun Connect(preview: PreviewHost, link: String, secret: String, save: su
                 busy = false
             }
         }, enabled = !busy && first.isNotBlank()) { Text("Connect") }
-        if (remove != null) OutlinedButton({
+        if (remove != null) Outlined({
             said = null
             remove()
         }, enabled = !busy) { Text("Remove") }
@@ -362,8 +362,8 @@ private fun Decide(preview: PreviewHost, about: About.Session) {
     problem?.let { Text(it, Modifier.semantics { liveRegion = LiveRegionMode.Assertive }, color = MaterialTheme.colorScheme.error) }
     FlowRow(horizontalArrangement = Arrangement.spacedBy(Space.s), verticalArrangement = Arrangement.spacedBy(Space.xs)) {
         val (yes, no) = request.actions.partition { it.allow }
-        if (no.isEmpty()) OutlinedButton({ decide(false, null) }, enabled = !busy) { Text("Refuse") }
-        for (action in no) OutlinedButton({ decide(false, action.id) }, enabled = !busy) { Text(action.label) }
+        if (no.isEmpty()) Outlined({ decide(false, null) }, enabled = !busy) { Text("Refuse") }
+        for (action in no) Outlined({ decide(false, action.id) }, enabled = !busy) { Text(action.label) }
         if (yes.isEmpty()) Button({ decide(true, null) }, enabled = !busy) { Text("Allow") }
         for (action in yes) {
             val danger = ButtonDefaults.buttonColors(MaterialTheme.colorScheme.error, MaterialTheme.colorScheme.onError)

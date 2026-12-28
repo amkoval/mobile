@@ -84,7 +84,7 @@ fun App(state: AppState, look: Look = remember { Look() }, onConnections: () -> 
 
 /** Shrinks before it breaks: with large text a long word is wider than its share of the bar. */
 @Composable
-private fun Name(text: String, waits: Int = 0) = Text(text, if (waits > 0) Modifier.semantics { contentDescription = "$text, ${wait(waits)}" } else Modifier, autoSize = TextAutoSize.StepBased(10.sp, LocalTextStyle.current.fontSize, 0.5.sp), maxLines = 1)
+private fun Name(text: String, waits: Int = 0) = Text(text, Modifier.padding(horizontal = Space.xs).then(if (waits > 0) Modifier.semantics { contentDescription = "$text, ${wait(waits)}" } else Modifier), autoSize = TextAutoSize.StepBased(10.sp, LocalTextStyle.current.fontSize, 0.5.sp), maxLines = 1)
 
 /** The bar reads out only the name beside it, so that one tells the number too. */
 @Composable

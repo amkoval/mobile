@@ -30,7 +30,6 @@ import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -88,12 +87,12 @@ internal fun SessionScreen(state: AppState, look: Look, id: String?, narrow: Boo
     val row = shown?.row
     Column(Modifier.fillMaxSize()) {
         val about = if (row != null && labels != null) about(row, labels, Tone.of(row.state).paint(MaterialTheme.colorScheme).text) else null
-        Head(row?.title ?: if (id == null) "Coordinator" else "Session", onBack, onList?.let { show -> @Composable { ListButton(look, "Show the list", show) } }, about, below = { if (row != null && labels != null) Below(state, row, labels) }) {
+        Head(row?.title ?: if (id == null) "Coordinator" else "Session", onBack, onList?.let { show -> @Composable { ListButton(look, "Show the list", show) } }, about, narrow, below = { if (row != null && labels != null) Below(state, row, labels) }) {
             ChatSize(look)
             if (row?.busy == true) {
                 val stop = { state.act(SESSIONS, "stop") { put("session", row.id) } }
                 if (narrow) Act(Icons.stop, "Stop", onClick = stop)
-                else OutlinedButton(stop, Modifier.padding(end = Space.s)) {
+                else Outlined(stop, Modifier.padding(end = Space.s)) {
                     Icon(Icons.stop, null)
                     Text("Stop")
                 }
@@ -282,7 +281,7 @@ private fun StepsLine(steps: Entry.Steps, open: Boolean, labels: Labels, onClick
 private fun Older(state: AppState) {
     val scope = rememberCoroutineScope()
     var busy by remember { mutableStateOf(false) }
-    OutlinedButton({
+    Outlined({
         busy = true
         scope.launch { state.ask(SESSIONS, "older").problem?.let { state.notice = it.label } }.invokeOnCompletion { busy = false }
     }, enabled = !busy) { Text(if (busy) "Loading" else "Show older messages") }
@@ -384,7 +383,7 @@ private fun Sent(state: AppState, message: Outgoing, labels: Labels) = Mine {
                 "discard" -> "Discard"
                 else -> continue
             }
-            OutlinedButton({ state.act(SESSIONS, can) { put("message", message.id) } }) { Text(text) }
+            Outlined({ state.act(SESSIONS, can) { put("message", message.id) } }) { Text(text) }
         }
     }
 }
