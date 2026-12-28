@@ -3,7 +3,7 @@ import { Command, CONTRACT, type Event, type Outgoing, Problem, type Result, typ
 import { Conversation, toItem } from "./conversation.ts";
 import { buildView, rowOf } from "./grouping.ts";
 import { Outbox } from "./outbox.ts";
-import { PASEO_VERSION, PaseoLink, problemOf } from "./paseo.ts";
+import { type Dictation, PASEO_VERSION, PaseoLink, problemOf } from "./paseo.ts";
 
 type Done = Omit<Extract<Result, { ok: true }>, "type" | "id" | "ok">;
 type Do<N extends Command["do"]> = Extract<Command, { do: N }>;
@@ -72,6 +72,11 @@ export class SessionCore {
   /** The session of the AI Hub coordinator, the one used last when there are several. */
   coordinator(): string | undefined {
     return [...this.sessions.values()].filter((s) => s.coordinator).sort((a, b) => b.activeAt.localeCompare(a.activeAt))[0]?.id;
+  }
+
+  /** Not a command: the sound goes straight through, and is kept nowhere. */
+  dictate(heard: (text: string) => void): Dictation {
+    return this.connected().dictate(heard);
   }
 
   private async run(command: Command): Promise<Done | void> {

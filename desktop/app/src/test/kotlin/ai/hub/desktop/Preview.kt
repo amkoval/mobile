@@ -3,7 +3,10 @@ package ai.hub.desktop
 import ai.hub.app.host.Build
 import ai.hub.app.host.PreviewHost
 import ai.hub.app.host.PreviewWindow
+import ai.hub.phone.app.AskProblem
+import ai.hub.phone.app.Microphone
 import ai.hub.phone.app.Platform
+import ai.hub.phone.app.Unanswered
 import ai.hub.phone.sessions.ClientType
 import ai.hub.phone.sessions.Configured
 import ai.hub.phone.sessions.FileSaved
@@ -43,15 +46,27 @@ import kotlinx.serialization.json.jsonPrimitive
 
 /** The whole preview without its window: the screens, the host, the real core in Node, and the invented computer and hub. */
 @OptIn(ExperimentalTestApi::class)
-class Preview private constructor(private val test: DesktopComposeUiTest, private val folder: File) {
+class Preview private constructor(private val test: DesktopComposeUiTest, private val folder: File, model: Boolean) {
     var dark by mutableStateOf(false)
     var scale by mutableStateOf(1f)
     var focused by mutableStateOf(true)
     val opened = mutableListOf<String>()
 
+    /** Whether it is open. It hears one short sound each time. */
+    @Volatile var listening = false
+        private set
+    @Volatile var hasMicrophone = true
+    private val microphone = Microphone { heard, _ ->
+        if (!hasMicrophone) throw Unanswered(AskProblem.FAILED)
+        listening = true
+        heard(byteArrayOf(1, 0, 2, 0))
+        Microphone.Recording { listening = false }
+    }
+
     private val worker = Executors.newSingleThreadExecutor()
     private val node = checkNotNull(installedNode()) { "This test needs Node 22 or later." }
-    private val computer = ProcessBuilder(node.path, "--disable-warning=ExperimentalWarning", File("../sample/computer.ts").canonicalPath).redirectError(ProcessBuilder.Redirect.INHERIT).start()
+    private val computer = ProcessBuilder(node.path, "--disable-warning=ExperimentalWarning", File("../sample/computer.ts").canonicalPath).redirectError(ProcessBuilder.Redirect.INHERIT)
+        .apply { if (!model) environment()["SAMPLE_NO_DICTATION"] = "1" }.start()
     private val told = Json.parseToJsonElement(computer.inputStream.bufferedReader().readLine()).jsonObject
     val offer = told.getValue("offer").jsonPrimitive.content
     val hub = told.getValue("hub").jsonPrimitive.content
@@ -62,7 +77,7 @@ class Preview private constructor(private val test: DesktopComposeUiTest, privat
     private fun made() = PreviewHost(
         NodeHost(node, File("../../session-core/dist/app-core.cjs")), secrets.first, secrets.second, FileSaved(folder), Platform.WINDOWS, ClientType.BROWSER, CoroutineScope(worker.asCoroutineDispatcher()),
         Build("of the test", newest = null) { File("build/licences/LIBRARIES.txt").readText() + "\n" + File("../../session-core/dist/NOTICES.txt").readText() },
-        ::qrCode,
+        ::qrCode, microphone,
     ) { opened += it; true }
 
     fun connect() = runBlocking {
@@ -115,9 +130,10 @@ class Preview private constructor(private val test: DesktopComposeUiTest, privat
     }
 
     companion object {
-        fun run(width: Int = 1200, height: Int = 800, connect: Boolean = true, block: DesktopComposeUiTest.(Preview) -> Unit) = runDesktopComposeUiTest(width, height) {
+        /** Without a [model] the invented Paseo cannot take dictation. */
+        fun run(width: Int = 1200, height: Int = 800, connect: Boolean = true, model: Boolean = true, block: DesktopComposeUiTest.(Preview) -> Unit) = runDesktopComposeUiTest(width, height) {
             val folder = Files.createTempDirectory("preview").toFile()
-            val preview = Preview(this, folder)
+            val preview = Preview(this, folder, model)
             try {
                 if (connect) preview.connect()
                 preview.show()

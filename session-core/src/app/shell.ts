@@ -278,7 +278,8 @@ export class AppCore {
       failed: (error) => this.failed(id, error),
       ask: async (ask) => {
         if (ask.service !== "permission") need(ask.service);
-        else if (!definition.permissions.includes(ask.permission)) throw new AppProblem("not_declared", `${id} did not declare ${ask.permission}.`);
+        const permission = ask.service === "permission" ? ask.permission : ask.service === "microphone" ? "microphone" : null;
+        if (permission && !definition.permissions.includes(permission)) throw new AppProblem("not_declared", `${id} did not declare ${permission}.`);
         return this.ask(id, ask);
       },
       saved: () => {

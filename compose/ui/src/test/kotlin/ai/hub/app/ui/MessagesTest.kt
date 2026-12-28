@@ -43,6 +43,7 @@ class MessagesTest {
         compare(serializer<SessionList>().descriptor, "SessionsPart", "sessions")
         compare(serializer<SessionShown>().descriptor, "SessionsPart", "session")
         compare(serializer<Said>().descriptor, "SessionsPart", "conversation")
+        compare(serializer<Dictation>().descriptor, "SessionsPart", "dictation")
         compare(serializer<Draft>().descriptor, "SessionsPart", "draft")
         val outbox = shapes(defined("SessionsPart"), "outbox").single().getValue("properties").jsonObject
         fields(serializer<List<Outgoing>>().descriptor, listOf(outbox.getValue("messages").jsonObject), "messages")

@@ -32,9 +32,12 @@ data class Talk(val session: String, val state: Said.State, val items: List<Item
     }
 }
 
-/** What the core shows, and the way to tell it what the user does. For the main thread; [run] has to run while there is a window. */
+/**
+ * What the core shows, and the way to tell it what the user does. For the main thread; [run] has to run while there is a
+ * window. [canDictate]: the host has a microphone for it.
+ */
 @Stable
-class AppState(private val link: AppLink) {
+class AppState(private val link: AppLink, val canDictate: Boolean = false) {
     var shell by mutableStateOf<Shell?>(null)
         private set
     var objectives by mutableStateOf<ObjectiveList?>(null)
@@ -145,6 +148,46 @@ class AppState(private val link: AppLink) {
         })
     }
 
+    /** The one that runs, in whichever session. Null: the microphone is closed, and no text is on its way. */
+    var dictation by mutableStateOf<Dictation?>(null)
+        private set
+
+    /** The name of its session, which is perhaps no longer in the list. */
+    var dictationTitle by mutableStateOf<String?>(null)
+        private set
+
+    /** The [notice] on the last one, which is over with the next. */
+    private var dictationNotice: String? = null
+
+    /** Until [stopDictation] or [dropDictation]. The text goes into the field of this session, and is not sent. */
+    fun dictate(session: String) {
+        if (!canDictate || dictation != null) return
+        if (notice == dictationNotice) notice = null
+        dictation = Dictation(session, "starting", "")
+        dictationTitle = this.session?.takeIf { it.session == session }?.row?.title
+        say("act", { result ->
+            dictation = null
+            result.problem?.let {
+                notice = it.label
+                dictationNotice = it.label
+            }
+            result.text?.let { insert(session, it) }
+        }, inside(SESSIONS, "dictate") { put("session", session) })
+    }
+
+    fun stopDictation() = act(SESSIONS, "dictated")
+    fun dropDictation() = act(SESSIONS, "undictate")
+
+    /** Where the cursor is, or instead of what is selected. */
+    private fun insert(session: String, text: String) {
+        if (text.isBlank()) return
+        val field = field(session)
+        val before = field.text.take(field.selection.min)
+        val after = field.text.drop(field.selection.max)
+        val fresh = before + (if (before.isEmpty() || before.last().isWhitespace()) "" else " ") + text
+        type(session, TextFieldValue(fresh + (if (after.firstOrNull()?.isLetterOrDigit() == true) " " else "") + after, TextRange(fresh.length)))
+    }
+
     private fun atEnd(text: String) = TextFieldValue(text, TextRange(text.length))
 
     private fun inside(module: String, action: String, fields: JsonObjectBuilder.() -> Unit): JsonObjectBuilder.() -> Unit = {
@@ -191,6 +234,8 @@ class AppState(private val link: AppLink) {
             is Draft -> if ((typed[event.session] ?: 0) == 0 && event.session !in sending && event.text != field(event.session).text) {
                 fields[event.session] = atEnd(event.text)
             }
+            // The text comes with the result of `dictate`.
+            is Dictation -> dictation = event.takeIf { it.state != "off" }
             is Messages -> outbox = event.list
             is Trouble -> notice = event.label
             is Result -> asked.remove(event.id)?.invoke(event)
@@ -206,6 +251,7 @@ class AppState(private val link: AppLink) {
         session = null
         talk = null
         outbox = emptyList()
+        dictation = null
     }
 
     private class Messages(val list: List<Outgoing>)
@@ -238,6 +284,7 @@ class AppState(private val link: AppLink) {
             "sessions session" -> part.read<SessionShown>()
             "sessions conversation" -> part.read<Said>()
             "sessions draft" -> part.read<Draft>()
+            "sessions dictation" -> part.read<Dictation>()
             "sessions outbox" -> Messages(part.getValue("messages").read())
             else -> null
         }

@@ -23,12 +23,29 @@ export const PASEO_VERSION = own.dependencies["@getpaseo/client"];
 const READ = ["daemon.read", "workspace.read"] as const;
 const PERMISSIONS = [...READ, "workspace.write"] as const;
 const PAGE = 200;
+/** One channel of 16-bit numbers, the lower byte first. Every piece has to name it as the start did. */
+const SOUND = "audio/pcm;rate=16000;bits=16";
+
+/** Speech that Paseo writes down on the computer. It is over with `finish`, `cancel` or when `failed` is rejected. */
+export interface Dictation {
+  /** Paseo listens. Rejected when it cannot. */
+  ready: Promise<void>;
+  /** Never resolved. */
+  failed: Promise<never>;
+  /** A piece of sound, base64: 16 kHz, 16 bit, one channel. Dropped once it is over. */
+  add(sound: string): void;
+  /** The whole text; empty when nothing was said. */
+  finish(): Promise<string>;
+  cancel(): void;
+}
 
 export class PaseoLink {
   readonly readOnly: boolean;
   private readonly client: DaemonClient;
   private readonly statusListeners = new Set<(status: ConnectionStatus) => void>();
   private refused: ConnectionStatus["problem"];
+  /** Ends the dictation that runs: Paseo drops one whose connection is lost. */
+  private cutDictation: () => void = () => {};
   /** The questions as the provider sent them; an answer returns them with the answers added. */
   private readonly questions = new Map<string, RawPermission[]>();
 
@@ -48,6 +65,7 @@ export class PaseoLink {
     });
     this.client.subscribeConnectionStatus(() => {
       const status = this.status();
+      if (status.state !== "online") this.cutDictation();
       for (const listener of this.statusListeners) listener(status);
     });
   }
@@ -59,6 +77,7 @@ export class PaseoLink {
   }
 
   close(): Promise<void> {
+    this.cutDictation();
     this.statusListeners.clear();
     return this.client.close();
   }
@@ -268,6 +287,69 @@ export class PaseoLink {
 
   async stopTurn(id: string): Promise<void> {
     await this.client.cancelAgent(id).catch(rethrow);
+  }
+
+  /** Starts one; `heard` gets the text so far, now and then. */
+  dictate(heard: (text: string) => void): Dictation {
+    if (!this.online) throw new Problem("not_connected", "The computer cannot be reached.");
+    // The daemon would not even answer.
+    if (this.readOnly) throw new Problem("refused", "This connection may only read.");
+    const id = crypto.randomUUID();
+    let pieces = 0;
+    let over = false;
+    let reject!: (problem: Problem) => void;
+    const failed = new Promise<never>((_, no) => (reject = no));
+    failed.catch(() => {});
+    const end = () => {
+      over = true;
+      listener();
+      this.cutDictation = () => {};
+    };
+    const fail = (problem: Problem) => {
+      end();
+      reject(problem);
+    };
+    const listener = this.client.subscribeRawMessages((message) => {
+      if (message.type === "dictation_stream_partial" && message.payload.dictationId === id) heard(message.payload.text);
+      if (message.type === "dictation_stream_error" && message.payload.dictationId === id) fail(new Problem("refused", problemOf(new Error(message.payload.error)).message));
+    });
+    this.cutDictation = () => fail(new Problem("not_connected", "The computer cannot be reached."));
+    // Not the function of the library for it, which leaves a failure to nobody.
+    const say = (message: Parameters<DaemonClient["sendSessionMessageStrict"]>[0]) => {
+      try {
+        void Promise.resolve(this.client["sendSessionMessageStrict"](message)).catch(() => {});
+      } catch {
+        // Without a connection it is over anyway.
+      }
+    };
+    const ready = Promise.race([this.client.startDictationStream(id, SOUND).catch(rethrow), failed]);
+    ready.catch(() => {});
+    const cancel = () => {
+      if (over) return;
+      end();
+      say({ type: "dictation_stream_cancel", dictationId: id });
+    };
+    return {
+      ready,
+      failed,
+      cancel,
+      add: (sound) => {
+        if (!over) say({ type: "dictation_stream_chunk", dictationId: id, seq: pieces++, audio: sound, format: SOUND });
+      },
+      finish: async () => {
+        // Paseo takes one without any sound for a mistake.
+        if (pieces === 0) {
+          cancel();
+          return "";
+        }
+        const last = pieces - 1;
+        try {
+          return (await Promise.race([this.client.finishDictationStream(id, last).catch(rethrow), failed])).text;
+        } finally {
+          if (!over) end();
+        }
+      },
+    };
   }
 
   async markSeen(id: string): Promise<void> {

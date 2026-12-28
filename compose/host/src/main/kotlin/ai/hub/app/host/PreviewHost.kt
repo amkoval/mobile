@@ -8,6 +8,7 @@ import ai.hub.phone.app.AskProblem
 import ai.hub.phone.app.HubReading
 import ai.hub.phone.app.InterfaceChoice
 import ai.hub.phone.app.InterfaceSetting
+import ai.hub.phone.app.Microphone
 import ai.hub.phone.app.Permission
 import ai.hub.phone.app.PhoneLink
 import ai.hub.phone.app.Platform
@@ -49,7 +50,7 @@ class Build(val version: String, val newest: String?, val licences: () -> String
  *
  * It is not a device of the hub yet: it reads with the phone key, and never registers, makes a key or answers there. So
  * what waits at the hub is answered in the AI Hub app. [openLink] opens an address outside the app; false: it cannot.
- * [draw] makes a QR code of a text; null: this app shows none.
+ * [draw] makes a QR code of a text; null: this app shows none. [microphone]: null when this app cannot dictate.
  */
 class PreviewHost(
     core: CoreHost,
@@ -61,6 +62,7 @@ class PreviewHost(
     scope: CoroutineScope,
     val build: Build,
     private val draw: ((String) -> Code)? = null,
+    private val microphone: Microphone? = null,
     private val openLink: suspend (String) -> Boolean,
 ) {
     val hub = HubAccess(hub)
@@ -83,12 +85,14 @@ class PreviewHost(
         }
 
         override suspend fun permission(permission: Permission): Boolean = throw Unanswered(AskProblem.UNAVAILABLE)
+
+        override val microphone get() = this@PreviewHost.microphone
     }
 
     val app = AppHost(core, computer, saved, services, InterfaceSetting(saved, listOf(InterfaceChoice.Choice("compose", "Compose"))), platform, scope, clientType)
 
     /** The screens get only this, and it gets only the link. */
-    val state = AppState(app)
+    val state = AppState(app, canDictate = microphone != null)
 
     /** One after the other, so that the newest is the one that stays. */
     private val writer = Dispatchers.IO.limitedParallelism(1)

@@ -28,6 +28,7 @@ import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.FilledIconButton
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
@@ -437,6 +438,17 @@ private fun Composer(state: AppState, look: Look, session: String, modes: List<S
                     Inside("Message", state.field(session).text.isEmpty(), MaterialTheme.typography.bodyLarge, Modifier.padding(start = Space.l, top = Space.m, bottom = Space.m), field)
                 },
             ) } }
+            if (state.canDictate) {
+                val now = state.dictation
+                val paint = Tone.WORK.paint(colours)
+                // One button for both, so that it keeps the focus of the keyboard.
+                FilledIconButton(
+                    { if (now == null) state.dictate(session) else state.stopDictation() }, enabled = now == null || now.session == session,
+                    colors = IconButtonDefaults.filledIconButtonColors(
+                        containerColor = if (now == null) Color.Transparent else paint.back, contentColor = if (now == null) colours.onSurfaceVariant else paint.text, disabledContainerColor = Color.Transparent,
+                    ),
+                ) { if (now?.session == session) Icon(Icons.stop, "Stop dictating and write") else Icon(Icons.microphone, "Dictate") }
+            }
             if (modes.size > 1) Box {
                 var open by remember { mutableStateOf(false) }
                 Act(Icons.up, "Other ways to send", ready) { open = true }

@@ -17,6 +17,7 @@ internal object Icons {
     val reload = icon("M19 12a7 7 0 1 1-2-4.9 M19 4v4h-4")
     val send = icon("M12 20V5 M6 11l6-6 6 6")
     val stop = icon("M7 7h10v10H7z")
+    val microphone = icon("M12 4a3 3 0 0 1 3 3v5a3 3 0 0 1-6 0V7a3 3 0 0 1 3-3z M6 11v1a6 6 0 0 0 12 0v-1 M12 18v3")
     val computer = icon("M4 5h16v11H4z M8 20h8 M12 16v4")
     val close = icon("M6 6l12 12 M18 6L6 18")
     val open = icon("M9 6l6 6-6 6", mirror = true)

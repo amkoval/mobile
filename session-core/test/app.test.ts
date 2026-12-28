@@ -57,7 +57,7 @@ describe("app contract", () => {
     expect(words).toContain("note");
     for (const word of ["allow", "decision", "password", "offer", "payload", "signature", "key", "command", "again"]) expect(words).not.toContain(word);
     const services = $defs.Ask.oneOf.map((one: any) => one.properties.service.const);
-    expect(services.sort()).toEqual(["inbox", "interface", "link", "objectives", "permission", "review", "schedules", "workspaces"]);
+    expect(services.sort()).toEqual(["inbox", "interface", "link", "microphone", "objectives", "permission", "review", "schedules", "workspaces"]);
   });
 
   it("does not let an interface speak as the host", async () => {
@@ -189,7 +189,7 @@ describe("modules", () => {
 
   it("get the services they declared, and no other", async () => {
     const host = await open([...MODULES, notes]);
-    for (const s of ["objectives", "inbox", "schedules", "workspaces", "link", "review", "interface", "permission"] as const) host.services[s] = () => ({});
+    for (const s of ["objectives", "inbox", "schedules", "workspaces", "link", "review", "interface", "permission", "microphone"] as const) host.services[s] = () => ({});
     host.asked.length = 0;
     const others: Ask[] = [
       { service: "objectives" },
@@ -200,6 +200,7 @@ describe("modules", () => {
       { service: "link", url: "https://example.org" },
       { service: "review", about: { where: "item", id: "q1" } },
       { service: "permission", permission: "notifications" },
+      { service: "microphone", open: true },
     ];
     const refused = { ok: false, problem: { code: "not_declared" } };
     for (const ask of others) expect(await host.act("notes", { do: "use", ask }), ask.service).toMatchObject(refused);
@@ -423,5 +424,144 @@ describe("sessions", () => {
     } finally {
       await daemon.stop();
     }
+  });
+});
+
+describe("dictation", () => {
+  const SOUND = Buffer.from([1, 0, 2, 0]).toString("base64");
+  const daemons: FakeDaemon[] = [];
+  afterEach(async () => {
+    for (const daemon of daemons.splice(0)) await daemon.stop();
+  });
+
+  async function ready(dictation?: string, readOnly = false) {
+    const daemon = await new FakeDaemon({ ...(dictation === undefined ? {} : { dictation }) }).start();
+    daemons.push(daemon);
+    for (const id of ["a", "b"]) daemon.agent(id);
+    const host = await Host.open();
+    hosts.push(host);
+    host.services.microphone = () => ({});
+    await host.do({ do: "go", path: "sessions/a" });
+    await host.say({ do: "tell", module: "sessions", command: { do: "connect", url: daemon.url, clientId: "test", ...(readOnly ? { readOnly } : {}) } as never });
+    await vi.waitFor(() => expect(host.part("sessions", "session")?.row?.title).toBe("a"));
+    return { daemon, host };
+  }
+  const tell = (host: Host, command: object) => host.say({ do: "tell", module: "sessions", command: command as never });
+  const state = (host: Host) => host.part("sessions", "dictation")?.state;
+  const listening = (host: Host) => vi.waitFor(() => expect(state(host)).toBe("listening"));
+  const microphone = (host: Host) => host.asked.flatMap(({ ask }) => (ask.service === "microphone" ? [ask.open] : []));
+  const start = async (host: Host) => {
+    // In an object: a promise would be waited for.
+    const result = host.act("sessions", { do: "dictate", session: "a" });
+    await listening(host);
+    return { result };
+  };
+
+  it("gives the text to the session where it was started, and sends and answers nothing", async () => {
+    const { daemon, host } = await ready("Yes, allow it.");
+    daemon.agent("a", { pendingPermissions: [{ id: "r1", provider: "claude", name: "Bash", kind: "tool", title: "Run", input: { command: "ls" } }] });
+    const { result } = (await start(host));
+    await tell(host, { do: "sound", audio: SOUND });
+    await tell(host, { do: "sound", audio: SOUND });
+    await vi.waitFor(() => expect(host.part("sessions", "dictation").text).toBe("Yes, allow"));
+    await host.do({ do: "go", path: "sessions/b" });
+    await host.do({ do: "switch", module: "dashboard" });
+    expect(await host.act("sessions", { do: "dictate", session: "b" })).toMatchObject({ problem: { code: "bad_command" } });
+    await host.act("sessions", { do: "dictated" });
+    expect(await result).toMatchObject({ ok: true, text: "Yes, allow it." });
+    expect(host.part("sessions", "dictation")).toEqual({ type: "dictation", session: "a", state: "off", text: "" });
+    expect(microphone(host)).toEqual([true, false]);
+    expect(daemon.asked("dictation_stream_chunk").map((r) => [r.seq, r.audio])).toEqual([[0, SOUND], [1, SOUND]]);
+    expect(daemon.asked("dictation_stream_finish")).toMatchObject([{ finalSeq: 1 }]);
+    expect([...daemon.asked("agent_permission_response"), ...daemon.asked("send_agent_message_request")]).toEqual([]);
+    expect(JSON.stringify([host.saved, host.shown])).not.toContain(SOUND);
+  });
+
+  it("drops what was said, closes the microphone, and can start again", async () => {
+    const { daemon, host } = await ready("hello");
+    const { result } = (await start(host));
+    await tell(host, { do: "sound", audio: SOUND });
+    await host.act("sessions", { do: "undictate" });
+    expect(await result).toMatchObject({ ok: true, text: "" });
+    expect(daemon.asked("dictation_stream_finish")).toEqual([]);
+    await vi.waitFor(() => expect(daemon.asked("dictation_stream_cancel")).toHaveLength(1));
+    const again = (await start(host)).result;
+    await tell(host, { do: "sound", audio: SOUND });
+    await tell(host, { do: "silent" });
+    expect(await again).toMatchObject({ ok: true, text: "hello" });
+    expect(microphone(host)).toEqual([true, false, true, false]);
+  });
+
+  it("does not leave a microphone open that opens after the end", async () => {
+    const { host } = await ready("hello");
+    let open: (() => void) | undefined;
+    const asked = new Promise<void>((resolve) => {
+      host.services.microphone = () => {
+        resolve();
+        return {};
+      };
+    });
+    const handle = host.core.handle.bind(host.core);
+    host.core.handle = (input: any) => {
+      if (input.do !== "answer" || open) return handle(input);
+      return new Promise((resolve) => (open = () => resolve(handle(input))));
+    };
+    const result = host.act("sessions", { do: "dictate", session: "a" });
+    await asked;
+    await settled();
+    await host.act("sessions", { do: "undictate" });
+    expect(await result).toMatchObject({ ok: true, text: "" });
+    expect(microphone(host)).toEqual([true]);
+    open!();
+    await settled();
+    expect(microphone(host)).toEqual([true, false]);
+    expect(state(host)).toBe("off");
+  });
+
+  it("keeps what was understood when the connection is lost", async () => {
+    const { daemon, host } = await ready("hello world");
+    const { result } = (await start(host));
+    await tell(host, { do: "sound", audio: SOUND });
+    await vi.waitFor(() => expect(host.part("sessions", "dictation").text).toBe("hello"));
+    await daemon.stop();
+    expect(await result).toMatchObject({ ok: true, text: "hello" });
+    expect(host.shown.findLast((e) => e.type === "trouble")).toMatchObject({ problem: { code: "not_connected" } });
+    expect(microphone(host)).toEqual([true, false]);
+    expect(await host.act("sessions", { do: "dictate", session: "a" })).toMatchObject({ problem: { code: "not_connected" } });
+  });
+
+  it("says why there is no text", async () => {
+    const dictate = (host: Host) => host.act("sessions", { do: "dictate", session: "a" });
+    const { host } = await ready("   ");
+    let result = dictate(host);
+    await listening(host);
+    await tell(host, { do: "sound", audio: SOUND });
+    await host.act("sessions", { do: "dictated" });
+    expect(await result).toMatchObject({ problem: { code: "no_words" } });
+
+    result = dictate(host);
+    await listening(host);
+    for (let second = 0; second < 3; second++) await tell(host, { do: "sound", audio: Buffer.alloc(32_000).toString("base64") });
+    expect(await result).toMatchObject({ problem: { code: "no_sound" } });
+
+    delete host.services.microphone;
+    expect(await dictate(host)).toMatchObject({ problem: { code: "no_microphone" } });
+
+    for (const { host } of [await ready(), await ready("hello", true)]) {
+      expect(await dictate(host)).toMatchObject({ problem: { code: "no_dictation" } });
+      expect(microphone(host)).toEqual([]);
+      expect(state(host)).toBe("off");
+    }
+  });
+
+  it("ends by itself after five minutes, and is not repeated after a crash", async () => {
+    const { host } = await ready("hello");
+    expect(await host.act("sessions", { do: "dictate", session: "a" }, true)).toMatchObject({ problem: { code: "interrupted" } });
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+    const result = host.act("sessions", { do: "dictate", session: "a" });
+    while (state(host) !== "listening") await settled();
+    await tell(host, { do: "sound", audio: SOUND });
+    await vi.advanceTimersByTimeAsync(5 * 60_000);
+    expect(await result).toMatchObject({ ok: true, text: "hello" });
   });
 });
