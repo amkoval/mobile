@@ -14,6 +14,10 @@ import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsFocused
+import androidx.compose.ui.test.assertIsNotSelected
+import androidx.compose.ui.test.assertIsOff
+import androidx.compose.ui.test.assertIsOn
+import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.click
 import androidx.compose.ui.test.ComposeUiTest
 import androidx.compose.ui.test.ExperimentalTestApi
@@ -393,6 +397,35 @@ class FlowTest {
         waitForIdle()
         onNode(line and hasStateDescription("Folded")).assertIsDisplayed()
         onNodeWithText("npm test").assertDoesNotExist()
+    }
+
+    @Test
+    fun tellsInWordsWhatEachSessionWaitsFor() = runComposeUiTest {
+        openSession()
+        fun row(id: String, state: String, requests: String = "") = """{"id":"$id","title":"Session $id","provider":"claude","state":"$state","busy":false,"modes":[],"waiting":${state == "needs_input"},"labels":["home"],"coordinator":false,"requests":[$requests],"activeAt":"2027-01-04T08:00:00.000Z","children":[],"draft":false}"""
+        fun request(kind: String, questions: String = "") = """{"id":"r","kind":"$kind","title":"Bash","body":"","questions":[$questions],"route":"here"}"""
+        val question = """{"key":"q","text":"Which?","options":[{"label":"One","description":"The first."},{"label":"Two"}],"multiple":false,"freeText":true,"optional":false}"""
+        val rows = listOf(row("a", "needs_input", request("question", question)), row("b", "needs_input", request("tool")), row("c", "failed"))
+        fun hearList(folded: Boolean) = hear(Json.parseToJsonElement(
+            """{"type":"part","module":"sessions","part":{"type":"sessions","current":true,"view":{"options":{},"rows":[${rows.joinToString(",")}],"total":3,"groups":[{"key":"home","kind":"label","title":"home","sessions":["a","b","c"],"waiting":2,"folded":$folded}]}}}""",
+        ).jsonObject)
+        hearList(folded = false)
+        fun session(id: String, about: String) = onNode(hasText("Session $id") and hasText(about, substring = true) and hasClickAction())
+        session("a", "Question").assertIsSelected()
+        session("b", "Permission").assertIsNotSelected()
+        session("c", "Failed").assertIsNotSelected()
+        // Closed, the heading says that some wait.
+        hearList(folded = true)
+        onNode(hasText("home") and hasText("3 sessions") and hasText("2 waiting") and hasStateDescription("Closed")).assertExists()
+
+        hear(Json.parseToJsonElement("""{"type":"part","module":"sessions","part":{"type":"session","session":"a","row":${rows[0]}}}""").jsonObject)
+        val option = hasText("One") and hasText("The first.")
+        onNode(option).assert(SemanticsMatcher.expectValue(SemanticsProperties.Role, Role.RadioButton)).assertIsOff().requestFocus()
+        onNode(option).performKeyInput { pressKey(Key.Spacebar) }
+        waitForIdle()
+        onNode(option).assertIsOn()
+        onNodeWithText("Reply").performClick()
+        assertEquals("One", actions("reply").single().getValue("action").jsonObject.getValue("answers").jsonObject.word("q"))
     }
 
     private val field = hasText("Message") and hasSetTextAction()

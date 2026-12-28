@@ -11,6 +11,7 @@ import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.hasStateDescription
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.isRoot
+import androidx.compose.ui.test.isSelected
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onFirst
 import androidx.compose.ui.test.onLast
@@ -61,7 +62,10 @@ class PreviewTest {
         app.has("Trip to Lviv")
         runOnUiThread { app.host.state.go("sessions/s2") }
         app.has("Night train")
+        // The list tells what it waits for, and which session is open.
+        app.has(hasText("Plan the trip to Lviv") and hasText("Question · ", substring = true) and isSelected())
         onNodeWithText("Night train").performClick()
+        app.picture("wide-question-chosen")
         onNodeWithText("Reply").performClick()
         app.gone("Night train")
 

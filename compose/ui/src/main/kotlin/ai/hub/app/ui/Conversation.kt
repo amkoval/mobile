@@ -1,7 +1,6 @@
 package ai.hub.app.ui
 
 import ai.hub.app.ui.AppState.Companion.SESSIONS
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -64,13 +63,10 @@ import androidx.compose.ui.input.key.type
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
-import androidx.compose.ui.semantics.text
-import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.buildAnnotatedString
@@ -419,14 +415,11 @@ private fun Composer(state: AppState, look: Look, session: String, modes: List<S
     val enter = LocalEnter.current
     var focused by remember { mutableStateOf(false) }
     val colours = MaterialTheme.colorScheme
-    Box(Modifier.fillMaxWidth().padding(horizontal = Space.l, vertical = Space.m), Alignment.Center) { Surface(
-        Modifier.widthIn(max = Size.reading), Corner.field, colours.surface, border = BorderStroke(if (focused) 2.dp else 1.5.dp, if (focused) colours.primary else colours.outline),
-    ) {
+    Box(Modifier.fillMaxWidth().padding(horizontal = Space.l, vertical = Space.m), Alignment.Center) { Framed(focused, Modifier.widthIn(max = Size.reading)) {
         Row(Modifier.fillMaxWidth().padding(Space.xs), Arrangement.spacedBy(Space.xs), Alignment.Bottom) {
             Box(Modifier.weight(1f)) { ChatText(look) { BasicTextField(
                 state.field(session), { state.type(session, it) },
-                // The name stays when the field is no longer empty.
-                Modifier.fillMaxWidth().semantics { text = AnnotatedString("Message") }.onFocusChanged { focused = it.isFocused }.onPreviewKeyEvent {
+                Modifier.fillMaxWidth().named("Message").onFocusChanged { focused = it.isFocused }.onPreviewKeyEvent {
                     if (it.key != Key.Enter && it.key != Key.NumPadEnter || it.isAltPressed || it.isMetaPressed) return@onPreviewKeyEvent false
                     val value = state.field(session)
                     val does = enter(it, value.composition != null)
@@ -442,10 +435,7 @@ private fun Composer(state: AppState, look: Look, session: String, modes: List<S
                 maxLines = (8 / LocalDensity.current.fontScale).toInt().coerceIn(2, 8),
                 textStyle = MaterialTheme.typography.bodyLarge.copy(color = colours.onSurface), cursorBrush = SolidColor(colours.primary),
                 decorationBox = { field ->
-                    Box(Modifier.heightIn(min = Size.target).padding(start = Space.l, top = Space.m, bottom = Space.m), Alignment.CenterStart) {
-                        if (state.field(session).text.isEmpty()) Text("Message", Modifier.clearAndSetSemantics {}, colours.onSurfaceVariant, style = MaterialTheme.typography.bodyLarge)
-                        field()
-                    }
+                    Inside("Message", state.field(session).text.isEmpty(), MaterialTheme.typography.bodyLarge, Modifier.padding(start = Space.l, top = Space.m, bottom = Space.m), field)
                 },
             ) } }
             if (modes.size > 1) Box {
