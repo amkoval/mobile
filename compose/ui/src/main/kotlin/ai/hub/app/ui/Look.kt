@@ -61,7 +61,16 @@ class Look(kept: String? = null, private val save: (String) -> Unit = {}) {
 
     internal fun keep() = save(Wire.encodeToString(Kept.serializer(), now))
 
-    internal fun openList(open: Boolean) = change(now.copy(listOpen = open))
+    /** Whether the button that opens or closes the list has the focus. */
+    internal var onButton = false
+
+    /** The button that takes the place of that one gets its focus: without any, the keyboard reaches nothing. */
+    internal var handOver = false
+
+    internal fun openList(open: Boolean) {
+        handOver = onButton && open != listOpen
+        change(now.copy(listOpen = open))
+    }
 
     internal fun chatText(percent: Int?) = change(now.copy(chatText = percent?.coerceIn(CHAT)))
 

@@ -53,13 +53,13 @@ internal fun Act(icon: ImageVector, label: String, enabled: Boolean = true, onCl
     IconButton(onClick, enabled = enabled) { Icon(icon, label) }
 }
 
-/** The top of a screen. [onBack] null: there is nothing behind it. [onList] null: the list beside it is there, or it has none. */
+/** The top of a screen. [onBack] null: there is nothing behind it. [list]: the button that shows the list, when that is closed. */
 @Composable
-internal fun Head(title: String, onBack: (() -> Unit)?, onList: (() -> Unit)? = null, below: @Composable ColumnScope.() -> Unit = {}, actions: @Composable RowScope.() -> Unit = {}) {
-    val bare = onBack == null && onList == null
+internal fun Head(title: String, onBack: (() -> Unit)?, list: (@Composable () -> Unit)? = null, below: @Composable ColumnScope.() -> Unit = {}, actions: @Composable RowScope.() -> Unit = {}) {
+    val bare = onBack == null && list == null
     Column(Modifier.fillMaxWidth().padding(start = if (bare) 16.dp else 4.dp, end = 4.dp, top = 4.dp, bottom = 4.dp)) {
         Row(Modifier.heightIn(min = 48.dp), verticalAlignment = Alignment.CenterVertically) {
-            if (onList != null) Act(Icons.list, "Show the list", onClick = onList)
+            list?.invoke()
             if (onBack != null) Act(Icons.back, "Back", onClick = onBack)
             Text(
                 title, Modifier.weight(1f).padding(end = 8.dp).semantics { heading() },

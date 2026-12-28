@@ -75,7 +75,7 @@ internal fun SessionScreen(state: AppState, look: Look, id: String?, narrow: Boo
     val labels = state.labels
     val row = shown?.row
     Column(Modifier.fillMaxSize()) {
-        Head(row?.title ?: if (id == null) "Coordinator" else "Session", onBack, onList, below = { if (row != null && labels != null) About(state, row, labels) }) {
+        Head(row?.title ?: if (id == null) "Coordinator" else "Session", onBack, onList?.let { show -> @Composable { ListButton(look, "Show the list", show) } }, below = { if (row != null && labels != null) About(state, row, labels) }) {
             ChatSize(look)
             if (row?.busy == true) {
                 val stop = { state.act(SESSIONS, "stop") { put("session", row.id) } }

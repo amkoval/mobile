@@ -12,6 +12,7 @@ import androidx.compose.ui.input.key.KeyEvent
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.assert
+import androidx.compose.ui.test.assertIsFocused
 import androidx.compose.ui.test.click
 import androidx.compose.ui.test.ComposeUiTest
 import androidx.compose.ui.test.ExperimentalTestApi
@@ -302,6 +303,8 @@ class FlowTest {
         assertTrue(onNode(field).fetchSemanticsNode().size.width > before + 300)
         onNodeWithContentDescription("Show the list").performClick()
         onNodeWithContentDescription("Hide the list").performClick()
+        // The button is gone, but not the place of the keyboard.
+        onNodeWithContentDescription("Show the list").assertIsFocused()
         ctrlB()
         onNodeWithContentDescription("Hide the list").assertExists()
         assertEquals(before, onNode(field).fetchSemanticsNode().size.width)

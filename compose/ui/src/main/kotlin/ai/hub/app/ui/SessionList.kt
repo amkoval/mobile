@@ -45,7 +45,7 @@ internal fun SessionsScreen(state: AppState, look: Look, selected: String?, onCo
     Column(Modifier.fillMaxSize()) {
         Head("Sessions", null, below = { ConnectionLine(state, onConnections) }) {
             if (list != null && labels != null) OptionsMenu(list.view.options, labels, ::view)
-            if (onHide != null) Act(Icons.list, "Hide the list", onClick = onHide)
+            if (onHide != null) ListButton(look, "Hide the list", onHide)
         }
         if (list == null || labels == null) return@Column Empty(if (state.connection?.state == "off") "Connect a computer to see its sessions." else "Loading")
         val options = list.view.options
