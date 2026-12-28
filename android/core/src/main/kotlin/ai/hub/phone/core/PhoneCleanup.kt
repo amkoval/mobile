@@ -104,5 +104,5 @@ object PhoneCleanup {
         AppResult(name, r.string("label") ?: label(name) ?: name, AppOutcome.entries.find { it.wire == r.string("result") } ?: AppOutcome.FAILED, r.string("why"))
     }
 
-    private const val UNREADABLE = "AI Hub Test Host gave an answer this app cannot read. Update both apps."
+    internal const val UNREADABLE = "AI Hub Test Host gave an answer this app cannot read. Update both apps."
 }

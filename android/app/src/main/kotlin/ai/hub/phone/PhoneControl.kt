@@ -20,6 +20,7 @@ import ai.hub.phone.core.PhoneCleanup
 object PhoneControl {
     const val TEST_HOST = "ai.hub.testhost"
     private const val PERMISSION = "$TEST_HOST.permission.CLEANUP"
+    const val TOO_OLD = "Update AI Hub Test Host. The one on this phone is too old for this."
     private const val PART_OF_ANDROID = "Part of Android"
 
     /** Asks Test Host for a method, with its app or its list of apps; a test puts its own here. */
@@ -28,9 +29,10 @@ object PhoneControl {
 
     private fun askTestHost(context: Context, method: String, arg: String?, packages: List<String>): String {
         val manager = context.packageManager
-        check(manager.resolveContentProvider("$TEST_HOST.cleanup", 0) != null) {
-            if (manager.getLaunchIntentForPackage(TEST_HOST) == null) "AI Hub Test Host is not installed on this phone." else "AI Hub Test Host is too old for this. Update it."
-        }
+        val provider = manager.resolveContentProvider("$TEST_HOST.cleanup", PackageManager.GET_META_DATA)
+        check(provider != null) { if (manager.getLaunchIntentForPackage(TEST_HOST) == null) "AI Hub Test Host is not installed on this phone." else TOO_OLD }
+        // An older one would answer with its switch for stopping apps, which does not help here.
+        check(method != "running" || provider.metaData?.containsKey(method) == true) { TOO_OLD }
         check(context.checkSelfPermission(PERMISSION) == PackageManager.PERMISSION_GRANTED) { "Android does not let AI Hub use AI Hub Test Host. Install AI Hub again over this one." }
         val extras = Bundle().apply { putStringArrayList("packages", ArrayList(packages)) }
         val answer = context.contentResolver.call(Uri.parse("content://$TEST_HOST.cleanup"), method, arg, extras)

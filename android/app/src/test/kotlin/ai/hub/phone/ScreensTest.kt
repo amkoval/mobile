@@ -507,7 +507,7 @@ class ScreensTest {
     private fun withTestHost(asked: MutableList<String>, vararg apps: String, stopped: String = "[]", test: () -> Unit) {
         val real = PhoneControl.ask
         PhoneControl.ask = { _, method, arg, packages ->
-            if (method != "state") asked += listOfNotNull(method, arg, packages.joinToString().ifEmpty { null }).joinToString(" ")
+            if (method != "state" && method != "running") asked += listOfNotNull(method, arg, packages.joinToString().ifEmpty { null }).joinToString(" ")
             if (method == "stop") """{"results":$stopped}""" else """{"apps":[${apps.joinToString()}]}"""
         }
         try {
@@ -535,6 +535,7 @@ class ScreensTest {
         val stopped = """[{"package":"com.openai.chatgpt","result":"stopped"},{"package":"com.google.android.googlequicksearchbox","result":"restarted","why":"Android started it again."}]"""
         withTestHost(asked, chatGpt, google, music, keyboard, stopped = stopped) {
             val screen = screen(SystemActivity::class.java, "system-loading")
+            screen.tap("Stop apps")
             screen.until("2 apps to stop")
             checkLabels(screen)
             picture(screen, "system")
@@ -554,6 +555,7 @@ class ScreensTest {
         Settings(app).cleanupExplained = true
         withTestHost(asked, chatGpt, whatsApp) {
             val screen = screen(SystemActivity::class.java, "system-messenger")
+            screen.tap("Stop apps")
             screen.until("2 apps to stop")
             screen.tap("Stop 2 apps")
             answerDialog(AlertDialog.BUTTON_POSITIVE)
@@ -568,6 +570,7 @@ class ScreensTest {
         val asked = mutableListOf<String>()
         withTestHost(asked, chatGpt, google) {
             val screen = screen(SystemActivity::class.java, "system-ai")
+            screen.tap("Stop apps")
             screen.until("2 apps to stop")
             fun change(name: String) = screen.all().first { it.contentDescription == "Never let $name run in the background" }.performClick()
             change("ChatGPT")
@@ -584,6 +587,7 @@ class ScreensTest {
     @Config(qualifiers = "w320dp-h568dp-xhdpi")
     fun systemOnASmallPhone() = withTestHost(mutableListOf(), chatGpt, google, music, keyboard) {
         val screen = screen(SystemActivity::class.java, "system-small-start")
+        screen.tap("Stop apps")
         screen.until("3 apps to stop")
         checkLabels(screen)
         picture(screen, "system-small")
@@ -592,11 +596,124 @@ class ScreensTest {
     @Test
     fun systemWithoutTestHostSaysWhyAndHelpsByHand() {
         val screen = screen(SystemActivity::class.java, "system-start")
+        screen.tap("Stop apps")
         screen.until("AI Hub Test Host is not installed on this phone.")
         assertTrue("STOP BY HAND" in screen.texts())
-        assertFalse(screen.texts().any { it.startsWith("Stop ") && it.endsWith("apps") })
+        assertFalse(screen.texts().any { Regex("Stop \\d+ apps?").matches(it) })
         checkLabels(screen)
         picture(screen, "system-by-hand")
+    }
+
+    private fun running(name: String, label: String, activity: String, more: String = "", vararg processes: String) =
+        """{"package":"$name","label":"$label","activity":"$activity"$more,"processes":[${processes.joinToString()}]}"""
+
+    private fun process(name: String, activity: String, vararg ongoing: String) =
+        """{"name":"$name","pid":1,"activity":"$activity"${if (ongoing.isEmpty()) "" else ongoing.joinToString(prefix = ""","ongoing":[""", postfix = "]") { "\"$it\"" }}}"""
+
+    private val whatRuns = listOf(
+        running("com.example.caller", "Caller", "service", "", process("com.example.caller", "idle"), process("com.example.caller:voice", "service", "Phone call", "Microphone in use")),
+        running("com.example.music", "Music", "service", "", process("com.example.music:voice", "service", "Plays media")),
+        running("com.android.chrome", "Chrome", "active", "", process("com.android.chrome", "active"), process("com.android.chrome:sandboxed_process0:org.chromium.content.app.SandboxedProcessService0:0", "active")),
+        running("com.example.keys", "Gboard", "active", ""","needed":"Keyboard"""", process("com.example.keys", "active")),
+        running("com.example.notes", "Notes", "idle", ""","other_profile":true""", process("com.example.notes", "idle")),
+        running("com.android.systemui", "System UI", "active", ""","system":true,"needed":"Part of Android"""", process("com.android.systemui", "active")),
+    )
+
+    private fun look(apps: List<String> = whatRuns, gaps: String = "") =
+        """{"apps":[${apps.joinToString()}],"system":[${process("android.hardware.sensors-service.multihal", "unknown")},${process("init", "unknown")}],"kernel_threads":160,"gaps":[$gaps]}"""
+
+    /** Test Host with only the switch for seeing what runs; [answer] gives each look. */
+    private fun whileWatching(answer: () -> String, test: (asked: List<String>) -> Unit) {
+        val real = PhoneControl.ask
+        val asked = java.util.Collections.synchronizedList(mutableListOf<String>())
+        PhoneControl.ask = { _, method, _, _ ->
+            asked += method
+            if (method == "running") answer() else error("Phone cleanup is off.")
+        }
+        try {
+            test(asked)
+        } finally {
+            PhoneControl.ask = real
+        }
+    }
+
+    @Test
+    fun whatRunsNamesEveryAppAndWhatItDoes() = whileWatching({ look() }) { asked ->
+        val screen = screen(SystemActivity::class.java, "runs-loading")
+        screen.until("6 apps")
+        assertTrue(screen.texts().containsAll(listOf("2 with ongoing work · 10 processes in all", "ONGOING WORK · 2", "Phone call · Microphone in use\n2 processes", "Plays media\n1 process", "Works in the background\n1 process · never stopped: keyboard", "Idle, kept in memory\n1 process · other profile")))
+        assertTrue(screen.texts().any { "Who started an app" in it && "between two looks" in it })
+        assertFalse("Android's own stay in their closed group", "System UI" in screen.texts())
+        checkLabels(screen)
+        picture(screen, "runs")
+        screen.all().first { it.isClickable && it is ViewGroup && views(it).any { v -> (v as? TextView)?.text == "Caller" } }.performClick()
+        screen.tap("Show 1 part and 2 processes")
+        shadowOf(Looper.getMainLooper()).idle()
+        assertTrue(screen.texts().any { "Main process: Idle, kept in memory\nvoice: Phone call · Microphone in use" in it })
+        assertTrue("System UI" in screen.texts() && screen.texts().any { "160 threads" in it })
+        assertEquals("looking asks for nothing else", setOf("running"), asked.toSet())
+        checkLabels(screen)
+        picture(screen, "runs-open")
+        screen.tap("Stop apps")
+        screen.until("Phone cleanup is off.")
+        screen.tap("What runs")
+        screen.until("6 apps")
+    }
+
+    @Test
+    fun whatRunsLooksAgainOnlyWhileItIsOpen() {
+        var answer = { look() }
+        whileWatching({ answer() }) { asked ->
+            val started = Robolectric.buildActivity(SystemActivity::class.java).setup()
+            val screen = started.get()
+            screen.until("6 apps")
+            fun later() {
+                shadowOf(Looper.getMainLooper()).idleFor(java.time.Duration.ofMillis(WhatRunsPart.AGAIN_MS))
+                Thread.sleep(200)
+                shadowOf(Looper.getMainLooper()).idle()
+            }
+            answer = { look(whatRuns.drop(1), "\"Android did not list its own system processes.\"") }
+            later()
+            screen.until("5 apps")
+            screen.until("Android did not list its own system processes.")
+            answer = { error("Wireless debugging: off") }
+            later()
+            screen.until("This list is old. Wireless debugging: off")
+            assertTrue("5 apps" in screen.texts())
+            answer = { look() }
+            screen.tap("Look again")
+            screen.until("6 apps")
+            started.pause()
+            val before = asked.size
+            repeat(3) { later() }
+            assertEquals(before, asked.size)
+        }
+    }
+
+    @Test
+    fun anOldTestHostIsToBeUpdated() {
+        fun said(name: String): List<String> = screen(SystemActivity::class.java, name).run { until("What runs cannot be shown now"); texts() }
+        assertTrue("AI Hub Test Host is not installed on this phone." in said("runs-none"))
+        shadowOf(app.packageManager).addOrUpdateProvider(
+            android.content.pm.ProviderInfo().apply {
+                packageName = PhoneControl.TEST_HOST
+                name = "CleanupProvider"
+                authority = "${PhoneControl.TEST_HOST}.cleanup"
+            },
+        )
+        assertTrue(PhoneControl.TOO_OLD in said("runs-old"))
+    }
+
+    @Test
+    @Config(qualifiers = "w320dp-h568dp-xhdpi")
+    fun whatRunsOnASmallPhoneWithLargeText() = whileWatching({ look(gaps = "\"Android did not say what the apps do right now, so this is estimated from their priority.\"") }) {
+        RuntimeEnvironment.setFontScale(2f)
+        val screen = Robolectric.buildActivity(SystemActivity::class.java).setup().get()
+        screen.until("6 apps")
+        screen.tap("Show 1 part and 2 processes")
+        shadowOf(Looper.getMainLooper()).idle()
+        checkLabels(screen)
+        picture(screen, "runs-small-large-text")
     }
 
     @Test

@@ -7,6 +7,7 @@ import android.content.Intent
 import android.net.Uri
 import android.os.Bundle
 import android.text.format.DateUtils
+import android.view.View
 import android.view.ViewGroup.LayoutParams.MATCH_PARENT
 import android.view.ViewGroup.LayoutParams.WRAP_CONTENT
 import android.widget.LinearLayout
@@ -19,13 +20,18 @@ import ai.hub.phone.core.PhoneApp
 import ai.hub.phone.core.PhoneApps
 
 /**
- * The phone's running apps: stops all but those the phone needs and those the user keeps, and says what stopped,
+ * What runs on the phone, in two parts: [WhatRunsPart] only looks; "Stop apps" stops all but those the phone needs and those the user keeps, and says what stopped,
  * stayed or could not be controlled. AI apps can also be held out of the background for good. Without AI Hub Test
  * Host it lists the apps to stop by hand.
  */
 class SystemActivity : Activity() {
     private lateinit var content: LinearLayout
     private lateinit var said: TextView
+    private lateinit var parts: LinearLayout
+    private lateinit var whatRuns: WhatRunsPart
+
+    /** The part on the screen: stopping, or only looking. */
+    private var stopping = false
     private var found: List<PhoneApp>? = null
 
     /** Why the phone's apps cannot be listed or stopped from here. */
@@ -39,17 +45,54 @@ class SystemActivity : Activity() {
         val column = column()
         column.addView(titleBar("System"))
         column.gap(12)
+        stopping = savedInstanceState?.getBoolean(STOPPING) == true
+        parts = LinearLayout(this)
+        column.addView(parts)
+        column.gap(12)
         said = banner(selectable = true)
         column.addView(said, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply { bottomMargin = dp(12) })
         content = column()
         column.addView(content)
+        whatRuns = WhatRunsPart(this, content)
         show(column)
+    }
+
+    override fun onSaveInstanceState(state: Bundle) {
+        super.onSaveInstanceState(state)
+        state.putBoolean(STOPPING, stopping)
     }
 
     override fun onResume() {
         super.onResume()
-        draw()
-        load()
+        open()
+    }
+
+    override fun onPause() {
+        whatRuns.stop()
+        super.onPause()
+    }
+
+    private fun open() {
+        parts.removeAllViews()
+        for ((i, part) in listOf("What runs" to false, "Stop apps" to true).withIndex()) {
+            val (label, stops) = part
+            val button = action(label, stops == stopping) {
+                if (stopping != stops) {
+                    stopping = stops
+                    said.visibility = View.GONE
+                    open()
+                }
+            }
+            button.isSelected = stops == stopping
+            parts.addView(button, LinearLayout.LayoutParams(0, MATCH_PARENT, 1f).apply { if (i > 0) marginStart = dp(10) })
+        }
+        if (stopping) {
+            whatRuns.stop()
+            draw()
+            load()
+        } else {
+            whatRuns.start()
+        }
     }
 
     private fun load() {
@@ -136,6 +179,7 @@ class SystemActivity : Activity() {
     }
 
     private fun draw() {
+        if (!stopping) return
         content.removeAllViews()
         val apps = found
         val why = problem
@@ -146,7 +190,7 @@ class SystemActivity : Activity() {
         }
     }
 
-    private fun muted(value: String, size: Float = 15f) = text(value, size, Palette.muted).apply { setPadding(dp(4), 0, dp(4), 0) }
+    fun muted(value: String, size: Float = 15f) = text(value, size, Palette.muted).apply { setPadding(dp(4), 0, dp(4), 0) }
 
     private fun small(value: String) = text(value, 13f, Palette.muted)
 
@@ -249,20 +293,23 @@ class SystemActivity : Activity() {
         content.addView(card)
     }
 
-    private fun byHand(why: String) {
-        val card = box()
-        card.addView(text("Apps cannot be stopped from here now", 18f, bold = true))
-        card.gap(6)
-        card.addView(warning(why))
-        card.gap(6)
-        card.addView(text("Android lets no ordinary app stop others. AI Hub Test Host can do it with wireless debugging, once you allow it there.", 14f, Palette.muted))
-        card.gap(12)
+    /** Why Test Host gives nothing now, and the ways on. */
+    fun refused(title: String, why: String, explanation: String, again: () -> Unit): LinearLayout = box().apply {
+        addView(text(title, 18f, bold = true))
+        gap(6)
+        addView(warning(why))
+        gap(6)
+        addView(text(explanation, 14f, Palette.muted))
+        gap(12)
         packageManager.getLaunchIntentForPackage(PhoneControl.TEST_HOST)?.let { testHost ->
-            card.addView(action("Open AI Hub Test Host") { startActivity(testHost) })
-            card.gap(10)
+            addView(action("Open AI Hub Test Host") { startActivity(testHost) })
+            gap(10)
         }
-        card.addView(action("Try again", false) { load() })
-        content.addView(card)
+        addView(action("Try again", false, again))
+    }
+
+    private fun byHand(why: String) {
+        content.addView(refused("Apps cannot be stopped from here now", why, "Android lets no ordinary app stop others. AI Hub Test Host can do it with wireless debugging, once you allow it there.", ::load))
 
         content.addView(section("STOP BY HAND"))
         content.addView(muted("Open an app here and tap \"Force stop\". To keep it out of the background, open its battery usage there and choose \"Restricted\"."))
@@ -282,4 +329,8 @@ class SystemActivity : Activity() {
         row(app.label, small(if (app.activity == AppActivity.SERVICE) "Has a lasting notification" else "AI app"), text("Open", 14f, Palette.accent, bold = true)) {
             startActivity(Intent(android.provider.Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.fromParts("package", app.packageName, null)))
         }
+
+    private companion object {
+        const val STOPPING = "stopping"
+    }
 }

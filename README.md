@@ -43,9 +43,19 @@ cd android
 - The 20-character number under **Key for commands** is compared once when the admin service is installed on the home computer.
 - **Hands-free mode** reads notices and requests aloud and hears "yes", "no" and "later", with speech recognition on the phone only. It asks at most 5 times in 10 minutes and never during a call. A yes counts only for what the hub marks as small; the rest waits for **I'm parked**. **Try the voice** asks a question that does nothing; what was said and heard is under Logs.
 
-### System: stop running apps
+### System: what runs, and stopping it
 
-**System** shows what runs on the phone and stops it, except what the phone needs and what you keep.
+**System** has two parts. **What runs** only looks. **Stop apps** stops what runs, except what the phone needs and what you keep.
+
+**What runs** lists every app and process without a filter:
+
+- **Ongoing work** comes first: what an app declares to Android, such as a phone call, the microphone or media. A tap on an app shows its processes and which one does the work.
+- Then come the other running apps, those idle in memory, and Android's own parts in a closed group.
+- It looks again every 5 seconds while it is open. It changes and records nothing, and does not look in the background. With TalkBack it looks only when you tap **Look again**.
+- It says what Android does not show, so the list does not pass for complete.
+- It needs AI Hub Test Host with wireless debugging and the switch **Let AI Hub see what runs**, or the one for stopping.
+
+**Stop apps:**
 
 - **Stop N apps** stops exactly the apps on the shown list. The first time, and whenever messengers are among them, it asks. AI Hub's own listening and hands-free mode are one entry of the list.
 - **Keep** (or **Choose apps to keep**) is your list of apps that are never stopped. Home screen, calls, messages, keyboard, alarm clock and the like are always kept; the screen names them.
