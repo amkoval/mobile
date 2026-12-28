@@ -80,7 +80,7 @@ class FlowTest {
             return AutoCloseable { this@FlowTest.ear = null }
         }
     }
-    private val state = AppState(link)
+    private val state = AppState(link, canDictate = true)
 
     @Test
     fun followsTheFlowOfTheContract() = runComposeUiTest {
@@ -320,6 +320,60 @@ class FlowTest {
         // What the core says on opening it can be older than the last key.
         hearDraft("")
         assertEquals("For a", written())
+    }
+
+    @Test
+    fun writesWhatWasSaidIntoTheFieldWhereItWasStarted() = runComposeUiTest {
+        openSession()
+        val messages = Json.parseToJsonElement(File("../../session-core/contract/app/flow.json").readText()).jsonArray.map { it.jsonObject.getValue("message").jsonObject }
+        val here = messages.last { it.word("type") == "shell" && it.word("path") == "sessions/a" }
+        val away = messages.last { it.word("type") == "shell" && it.word("path") == "dashboard" }
+        fun part(what: String, text: String = "") =
+            hear(Json.parseToJsonElement("""{"type":"part","module":"sessions","part":{"type":"dictation","session":"a","state":"$what","text":"$text"}}""").jsonObject)
+        fun result(fields: String) = hear(Json.parseToJsonElement("""{"type":"result","id":"${actions("dictate").last().word("id")}",$fields}""").jsonObject)
+        onNode(field).performTextInput("Look at links.")
+        onNode(field).performTextInputSelection(TextRange(8))
+
+        onNodeWithContentDescription("Dictate").performClick()
+        waitForIdle()
+        onNodeWithText("Do not speak yet", substring = true).assertExists()
+        part("listening", "the old")
+        onNodeWithText("The microphone is on.", substring = true).assertExists()
+        onNodeWithContentDescription("Stop dictating and write").assertExists()
+        hear(away)
+        // It is seen everywhere, and typing goes on.
+        onNodeWithText("the old").assertExists()
+        onNodeWithText("Stop and write").performClick()
+        waitForIdle()
+        assertEquals(1, actions("dictated").size)
+        part("writing", "the old")
+        onNodeWithText("The microphone is off.", substring = true).assertExists()
+        part("off")
+        result(""""ok":true,"text":"the old"""")
+        onNodeWithText("The microphone is", substring = true).assertDoesNotExist()
+        hear(here)
+        assertEquals("Look at the old links.", written())
+        assertEquals("Look at the old links.", actions("draft").last().getValue("action").jsonObject.word("text"))
+
+        onNodeWithContentDescription("Dictate").performClick()
+        part("listening")
+        onNodeWithText("Discard").performClick()
+        waitForIdle()
+        assertEquals(1, actions("undictate").size)
+        result(""""ok":true,"text":""""")
+        assertEquals("Look at the old links.", written())
+
+        onNodeWithContentDescription("Dictate").performClick()
+        result(""""ok":false,"problem":{"code":"no_sound","label":"The microphone gives no sound."}""")
+        onNodeWithText("The microphone gives no sound.").assertExists()
+        // The next one starts without the old problem.
+        onNodeWithContentDescription("Dictate").performClick()
+        waitForIdle()
+        onNodeWithText("The microphone gives no sound.").assertDoesNotExist()
+        result(""""ok":true,"text":""""")
+        onNodeWithContentDescription("Dictate").assertExists()
+        assertEquals(emptyList(), sent())
+        assertEquals(emptyList(), actions("reply") + actions("deny") + actions("review"))
     }
 
     @Test

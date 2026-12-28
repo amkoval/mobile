@@ -73,7 +73,7 @@ fun main(arguments: Array<String>) {
         NodeHost(node, File(files, "app-core.cjs")), DpapiVault(places.computer), DpapiVault(places.hub), saved,
         Platform.WINDOWS, ClientType.BROWSER, CoroutineScope(SupervisorJob() + worker.asCoroutineDispatcher()),
         Build(System.getProperty("ai.hub.version") ?: "unknown", newest = null) { listOf("LIBRARIES.txt", "NOTICES.txt").joinToString("\n") { File(files, it).readText() } },
-        ::qrCode,
+        ::qrCode, LineMicrophone(),
     ) { link -> withContext(Dispatchers.IO) { runCatching { Desktop.getDesktop().browse(URI(link)) }.isSuccess } }
     val systemText = systemTextScale()
 

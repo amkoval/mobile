@@ -34,6 +34,10 @@ const PROBLEMS = {
   not_known: "AI Hub does not know this yet.",
   objectives_unknown: "The home computer has not sent the objectives yet.",
   bad_answer: "AI Hub sent something this version cannot read.",
+  no_microphone: "No microphone can be used. Look whether one is connected, and whether the system lets apps use it.",
+  no_sound: "The microphone gives no sound. It may be muted, or the system does not let apps use it.",
+  no_dictation: "Paseo cannot take dictation now. Look in Paseo on the computer, under Settings, Voice.",
+  no_words: "No words were heard.",
   interrupted: "It may not have been done. Look before you try again.",
   failed: "Something went wrong.",
 } satisfies Record<ProblemCode, string> & Record<string, string>;
@@ -44,7 +48,7 @@ export const AppProblemCode = named(
   z.enum(Object.keys(PROBLEMS) as [AppProblemCode, ...AppProblemCode[]]),
   "What went wrong: the codes of the session contract, and those of the app. not_declared: the module did not declare the service. " +
     "unavailable: this host does not have it. no_hub: the user has not connected this app to the hub. not_known: the hub was reached, but has not been told yet. " +
-    "interrupted: the core ended before it was done; it was not tried again.",
+    "no_microphone, no_sound, no_dictation, no_words: why a dictation gave no text. interrupted: the core ended before it was done; it was not tried again.",
 );
 
 /** A code with its text. */
@@ -65,7 +69,7 @@ export class AppProblem extends Error {
 /** What a module can declare. The shell refuses everything else. */
 export const Service = named(
   "Service",
-  z.enum(["paseo", "save", "objectives", "inbox", "schedules", "workspaces", "link", "review", "interface"]),
+  z.enum(["paseo", "save", "objectives", "inbox", "schedules", "workspaces", "link", "review", "interface", "microphone"]),
   "paseo: the sessions of the computer, within the core. save: keep texts. The others are asked of the host, see Ask.",
 );
 export type Service = z.infer<typeof Service>;
@@ -97,6 +101,8 @@ export const Ask = named(
     }),
     ask("permission", "Asks the platform for a permission. The value is {granted}. Only for a module that declared this permission.", { permission: Permission }),
     ask("interface", "Reads which interface draws the app, and with `next` chooses the one for the next window. The value is an `InterfaceChoice`.", { next: z.string().optional() }),
+    ask("microphone", "Opens the microphone, after asking the platform for it if necessary, or closes it. While it is open, the host gives the sound to the module `sessions` with `tell`. " +
+      "Only for a module that declared the permission `microphone`. The host shows no window for it: the interface says that it is open.", { open: z.boolean() }),
   ]),
   "What a module asks of the host. Not in the list, and never to be added: allowing a request, a key, a command to run.",
 );

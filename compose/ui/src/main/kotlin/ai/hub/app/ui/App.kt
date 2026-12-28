@@ -2,11 +2,14 @@ package ai.hub.app.ui
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawingPadding
@@ -14,6 +17,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.text.TextAutoSize
 import androidx.compose.material3.Badge
 import androidx.compose.material3.BadgedBox
+import androidx.compose.material3.Button
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LocalTextStyle
 import androidx.compose.material3.MaterialTheme
@@ -23,6 +27,7 @@ import androidx.compose.material3.NavigationRail
 import androidx.compose.material3.NavigationRailItem
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
@@ -32,11 +37,14 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.draw.clip
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
@@ -58,6 +66,7 @@ fun App(state: AppState, look: Look = remember { Look() }, onConnections: () -> 
             val room = window / LocalDensity.current.fontScale
             if (room < 600.dp) Column {
                 Notice(state)
+                Listening(state)
                 Column(Modifier.weight(1f)) { Screen(state, shell, look, window, false, onConnections) }
                 // Not under what was opened, which needs the height, and has Back.
                 if (shell.route == shell.module) NavigationBar {
@@ -76,6 +85,7 @@ fun App(state: AppState, look: Look = remember { Look() }, onConnections: () -> 
                 }
                 Column(Modifier.weight(1f)) {
                     Notice(state)
+                    Listening(state)
                     Screen(state, shell, look, window, beside, onConnections)
                 }
             }
@@ -106,6 +116,33 @@ private fun choose(state: AppState, shell: Shell, module: Shell.Entry) = if (mod
 private fun Notice(state: AppState) {
     val notice = state.notice ?: return
     Column(Modifier.padding(Space.s)) { Note(notice, Tone.WRONG, "Close") { state.notice = null } }
+}
+
+/** On every screen while a dictation runs, so that nobody forgets an open microphone. */
+@Composable
+private fun Listening(state: AppState) {
+    val now = state.dictation ?: return
+    val open = now.state == "listening"
+    val paint = (if (open) Tone.WORK else Tone.QUIET).paint(MaterialTheme.colorScheme)
+    Surface(Modifier.fillMaxWidth().padding(Space.s), Corner.row, paint.back, paint.text) {
+        Column(Modifier.padding(start = Space.m, end = Space.m, top = Space.s, bottom = Space.xs)) {
+            Row(horizontalArrangement = Arrangement.spacedBy(Space.s), verticalAlignment = Alignment.CenterVertically) {
+                Icon(Icons.microphone, null)
+                val where = state.dictationTitle?.let { " for “$it”" }.orEmpty()
+                Text(when (now.state) {
+                    "listening" -> "The microphone is on. Listening$where."
+                    "writing" -> "The microphone is off. Writing the text$where."
+                    else -> "Starting to listen$where. Do not speak yet."
+                }, Modifier.weight(1f).semantics { liveRegion = LiveRegionMode.Polite }, style = MaterialTheme.typography.titleMedium)
+            }
+            // The end of it, which is what was just said.
+            if (now.text.isNotEmpty()) Text(if (now.text.length > SAID) "…" + now.text.takeLast(SAID) else now.text, style = MaterialTheme.typography.bodyMedium)
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(Space.s)) {
+                if (open) Button(state::stopDictation) { Text("Stop and write") }
+                TextButton(state::dropDictation) { Text("Discard", color = paint.text) }
+            }
+        }
+    }
 }
 
 /** The sessions are a drawer: beside a conversation until it is closed, or over it in a narrow window. */
@@ -152,6 +189,7 @@ private fun Modifier.pane(start: Dp) = fillMaxHeight().padding(start = start, to
     .clip(Corner.card).background(MaterialTheme.colorScheme.surface).border(1.dp, MaterialTheme.colorScheme.outlineVariant, Corner.card)
 
 private val RAIL = 80.dp
+private const val SAID = 120
 
 @Composable
 private fun First(state: AppState, shell: Shell, look: Look, onConnections: () -> Unit, onHide: (() -> Unit)? = null, whole: Boolean = false, onChosen: () -> Unit = {}) = when (shell.module) {

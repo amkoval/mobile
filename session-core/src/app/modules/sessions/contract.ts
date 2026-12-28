@@ -27,6 +27,12 @@ const own = [
   z.strictObject({ do: z.literal("deny"), session, request, note: z.string().optional().describe("The reason; the agent reads it.") }).describe("Refuses a request."),
   z.strictObject({ do: z.literal("review"), session, request }).describe("Opens the host's own window for a request. Only there it can be allowed."),
   z.strictObject({ do: z.literal("link"), url: z.string() }).describe("Opens a link of a text."),
+  z.strictObject({ do: z.literal("dictate"), session }).describe(
+    "Opens the microphone and has the speech written down by Paseo on the computer. The result comes when it is over: `text` belongs into the message field of this session, wherever the user is by then. " +
+      "Nothing is sent, and a spoken word answers no request. One at a time. The sound is kept nowhere.",
+  ),
+  z.strictObject({ do: z.literal("dictated") }).describe("Ends the dictation: what was said becomes its text."),
+  z.strictObject({ do: z.literal("undictate") }).describe("Drops the dictation. Its result has an empty `text`."),
 ];
 
 export const Action = named("SessionsAction", z.union([...own, ...shared]), "Actions of the module sessions. Those of the session contract mean the same as there.");
@@ -72,6 +78,12 @@ export const Part = named(
       problems: z.record(ProblemCode, z.string()),
     }).describe("The texts for the codes of the session contract. Comes before the others."),
     ...parts,
+    z.object({
+      type: z.literal("dictation"),
+      session: z.string().describe("Where it was started."),
+      state: z.enum(["starting", "listening", "writing", "off"]).describe("listening: the microphone is open, which has to be visible on every screen. writing: it is closed, the text comes."),
+      text: z.string().describe("What was understood so far, to show only. The text itself comes as the result of `dictate`."),
+    }).describe("The dictation that runs. Never comes before the first one."),
   ]),
   "Parts of the module sessions: events of the session contract. `conversation` adds to the one before, as described there; the others replace it.",
 );
@@ -79,6 +91,7 @@ export type Part = z.infer<typeof Part>;
 
 const HOST = ["connect", "disconnect", "forget", "answer"] as const;
 type HostOnly = Extract<Command, { do: (typeof HOST)[number] }>;
+type Sound = { do: "sound"; audio: string } | { do: "silent" };
 type NoId<C> = C extends { id: string } ? Omit<C, "id"> : never;
 export const Told = named(
   "SessionsTold",
@@ -88,8 +101,12 @@ export const Told = named(
       .map((o) => {
         const { id: _, ...shape } = o.shape as z.ZodRawShape;
         return z.strictObject(shape).describe(o.description ?? "");
-      }) as unknown as z.ZodType<NoId<HostOnly>>[],
+      })
+      .concat([
+        z.strictObject({ do: z.literal("sound"), audio: z.base64().describe("16 kHz, 16 bit, lower byte first, one channel.") }).describe("A piece from the open microphone, in order. Never saved."),
+        z.strictObject({ do: z.literal("silent") }).describe("The host closed the microphone by itself, such as when the window left or the device was unplugged. What was said becomes the text."),
+      ] as never) as unknown as z.ZodType<NoId<HostOnly> | Sound>[],
   ),
-  "From the host only, as in the session contract. `connect` carries the secrets; `answer` carries what the requester decided in the host's own window.",
+  "From the host only, as in the session contract. `connect` carries the secrets; `answer` carries what the requester decided in the host's own window. `sound` and `silent` belong to the service `microphone`.",
 );
 export type Told = z.infer<typeof Told>;

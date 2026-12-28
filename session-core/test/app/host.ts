@@ -1,6 +1,6 @@
 // The native host and the interface in a test: keeps what the core sends, answers what it asks, and checks each message.
 import { isDeepStrictEqual } from "node:util";
-import type { Event } from "../../src/contract.ts";
+import { type Event, Problem } from "../../src/contract.ts";
 import { APP_CONTRACT, type Ask, type HostMessage, type Message, messages, type Platform, type ToHost, type ToInterface } from "../../src/app/contract.ts";
 import type { Paseo } from "../../src/app/module.ts";
 import { AppCore, type Options } from "../../src/app/shell.ts";
@@ -132,6 +132,9 @@ export class FakePaseo implements Paseo {
   }
 
   session = (id: string) => this.rows.find((r) => r.id === id);
+  dictate = (): never => {
+    throw new Problem("not_connected", "No computer here.");
+  };
   coordinator = () => this.rows.find((r) => r.coordinator).id;
 
   async handle(command: any): Promise<void> {

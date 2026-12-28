@@ -356,6 +356,53 @@
           "properties": {
             "do": {
               "type": "string",
+              "const": "dictate"
+            },
+            "session": {
+              "type": "string",
+              "description": "Session id."
+            }
+          },
+          "required": [
+            "do",
+            "session"
+          ],
+          "additionalProperties": false,
+          "description": "Opens the microphone and has the speech written down by Paseo on the computer. The result comes when it is over: `text` belongs into the message field of this session, wherever the user is by then. Nothing is sent, and a spoken word answers no request. One at a time. The sound is kept nowhere."
+        },
+        {
+          "type": "object",
+          "properties": {
+            "do": {
+              "type": "string",
+              "const": "dictated"
+            }
+          },
+          "required": [
+            "do"
+          ],
+          "additionalProperties": false,
+          "description": "Ends the dictation: what was said becomes its text."
+        },
+        {
+          "type": "object",
+          "properties": {
+            "do": {
+              "type": "string",
+              "const": "undictate"
+            }
+          },
+          "required": [
+            "do"
+          ],
+          "additionalProperties": false,
+          "description": "Drops the dictation. Its result has an empty `text`."
+        },
+        {
+          "type": "object",
+          "properties": {
+            "do": {
+              "type": "string",
               "const": "view"
             },
             "view": {
@@ -1183,10 +1230,14 @@
         "not_known",
         "objectives_unknown",
         "bad_answer",
+        "no_microphone",
+        "no_sound",
+        "no_dictation",
+        "no_words",
         "interrupted",
         "failed"
       ],
-      "description": "What went wrong: the codes of the session contract, and those of the app. not_declared: the module did not declare the service. unavailable: this host does not have it. no_hub: the user has not connected this app to the hub. not_known: the hub was reached, but has not been told yet. interrupted: the core ended before it was done; it was not tried again."
+      "description": "What went wrong: the codes of the session contract, and those of the app. not_declared: the module did not declare the service. unavailable: this host does not have it. no_hub: the user has not connected this app to the hub. not_known: the hub was reached, but has not been told yet. no_microphone, no_sound, no_dictation, no_words: why a dictation gave no text. interrupted: the core ended before it was done; it was not tried again."
     },
     "Objective": {
       "type": "object",
@@ -1902,6 +1953,40 @@
             "messages"
           ],
           "description": "All messages on their way. Show those of a session after its last item."
+        },
+        {
+          "type": "object",
+          "properties": {
+            "type": {
+              "type": "string",
+              "const": "dictation"
+            },
+            "session": {
+              "type": "string",
+              "description": "Where it was started."
+            },
+            "state": {
+              "type": "string",
+              "enum": [
+                "starting",
+                "listening",
+                "writing",
+                "off"
+              ],
+              "description": "listening: the microphone is open, which has to be visible on every screen. writing: it is closed, the text comes."
+            },
+            "text": {
+              "type": "string",
+              "description": "What was understood so far, to show only. The text itself comes as the result of `dictate`."
+            }
+          },
+          "required": [
+            "type",
+            "session",
+            "state",
+            "text"
+          ],
+          "description": "The dictation that runs. Never comes before the first one."
         }
       ],
       "description": "Parts of the module sessions: events of the session contract. `conversation` adds to the one before, as described there; the others replace it."
@@ -2248,9 +2333,45 @@
           ],
           "additionalProperties": false,
           "description": "Answers a request. Fails with `use_hub` when its route is hub."
+        },
+        {
+          "type": "object",
+          "properties": {
+            "do": {
+              "type": "string",
+              "const": "sound"
+            },
+            "audio": {
+              "type": "string",
+              "format": "base64",
+              "contentEncoding": "base64",
+              "pattern": "^$|^(?:[0-9a-zA-Z+/]{4})*(?:(?:[0-9a-zA-Z+/]{2}==)|(?:[0-9a-zA-Z+/]{3}=))?$",
+              "description": "16 kHz, 16 bit, lower byte first, one channel."
+            }
+          },
+          "required": [
+            "do",
+            "audio"
+          ],
+          "additionalProperties": false,
+          "description": "A piece from the open microphone, in order. Never saved."
+        },
+        {
+          "type": "object",
+          "properties": {
+            "do": {
+              "type": "string",
+              "const": "silent"
+            }
+          },
+          "required": [
+            "do"
+          ],
+          "additionalProperties": false,
+          "description": "The host closed the microphone by itself, such as when the window left or the device was unplugged. What was said becomes the text."
         }
       ],
-      "description": "From the host only, as in the session contract. `connect` carries the secrets; `answer` carries what the requester decided in the host's own window."
+      "description": "From the host only, as in the session contract. `connect` carries the secrets; `answer` carries what the requester decided in the host's own window. `sound` and `silent` belong to the service `microphone`."
     },
     "HostEvent": {
       "anyOf": [
@@ -2654,6 +2775,24 @@
           ],
           "additionalProperties": false,
           "description": "Reads which interface draws the app, and with `next` chooses the one for the next window. The value is an `InterfaceChoice`."
+        },
+        {
+          "type": "object",
+          "properties": {
+            "service": {
+              "type": "string",
+              "const": "microphone"
+            },
+            "open": {
+              "type": "boolean"
+            }
+          },
+          "required": [
+            "service",
+            "open"
+          ],
+          "additionalProperties": false,
+          "description": "Opens the microphone, after asking the platform for it if necessary, or closes it. While it is open, the host gives the sound to the module `sessions` with `tell`. Only for a module that declared the permission `microphone`. The host shows no window for it: the interface says that it is open."
         }
       ],
       "description": "What a module asks of the host. Not in the list, and never to be added: allowing a request, a key, a command to run."
@@ -2677,7 +2816,8 @@
         "workspaces",
         "link",
         "review",
-        "interface"
+        "interface",
+        "microphone"
       ],
       "description": "paseo: the sessions of the computer, within the core. save: keep texts. The others are asked of the host, see Ask."
     },

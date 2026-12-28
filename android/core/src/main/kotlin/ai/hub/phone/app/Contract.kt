@@ -110,6 +110,10 @@ internal sealed interface Ask {
     @SerialName("interface")
     data class Interface(val next: String? = null) : Ask
 
+    @Serializable
+    @SerialName("microphone")
+    data class Sound(val open: Boolean) : Ask
+
     /** A service of a newer core. */
     @Serializable
     data object Unknown : Ask

@@ -20,6 +20,7 @@ import kotlin.test.assertFailsWith
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
 import kotlin.time.Duration.Companion.minutes
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -76,7 +77,32 @@ class AppHostTest {
         }
 
         override suspend fun permission(permission: Permission) = throw IllegalStateException("private text")
+        override var microphone: FakeMicrophone? = null
     }
+
+    /** Its last piece comes while it closes. */
+    private class FakeMicrophone(private val opens: CompletableDeferred<Unit> = CompletableDeferred(Unit)) : Microphone {
+        var heard: (ByteArray) -> Unit = {}
+        var ended: () -> Unit = {}
+        var open = 0
+
+        override suspend fun open(heard: (ByteArray) -> Unit, ended: () -> Unit): Microphone.Recording {
+            opens.await()
+            this.heard = heard
+            this.ended = ended
+            open++
+            var closed = false
+            return Microphone.Recording {
+                if (closed) return@Recording
+                closed = true
+                heard(byteArrayOf(9))
+                open--
+            }
+        }
+    }
+
+    /** What the sessions were told of the microphone. */
+    private fun sounds() = core.got.filter { it.text("do") == "tell" }.map { it.getValue("command").jsonObject }.map { it.text("audio") ?: it.text("do") }
 
     private val folder: File = Files.createTempDirectory("app").toFile()
     private val saved = FileSaved(folder)
@@ -236,6 +262,59 @@ class AppHostTest {
     }
 
     @Test
+    fun givesTheSoundOfTheMicrophoneOnlyWhileItIsOpen() = runTest {
+        val app = running()
+        assertEquals("unavailable", ask(OPEN).text("problem"))
+        val microphone = FakeMicrophone().also { services.microphone = it }
+        assertEquals("true", ask(OPEN).text("ok"))
+        microphone.heard(byteArrayOf(1, 2))
+        runCurrent()
+        assertEquals("refused", ask(OPEN).text("problem"))
+        ask(CLOSE)
+        // The last piece comes before the answer.
+        assertEquals(listOf("tell", "answer"), core.got.takeLast(2).map { it.text("do") })
+        microphone.heard(byteArrayOf(3))
+        runCurrent()
+        assertEquals(listOf<String?>("AQI=", "CQ=="), sounds())
+        assertEquals(0, microphone.open)
+        assertTrue(saved.all().isEmpty())
+
+        ask(OPEN)
+        microphone.ended()
+        runCurrent()
+        assertEquals("silent", sounds().last())
+
+        ask(OPEN)
+        app.window(false)
+        runCurrent()
+        assertEquals(listOf<String?>("silent", "CQ==", "silent"), sounds().takeLast(3))
+        // Without a window it stays closed.
+        assertEquals("refused", ask(OPEN).text("problem"))
+    }
+
+    @Test
+    fun closesTheMicrophoneWithTheCoreAndTheWindow() = runTest {
+        val app = running()
+        val microphone = FakeMicrophone().also { services.microphone = it }
+        ask(OPEN)
+        core.die()
+        runCurrent()
+        assertEquals(0, microphone.open)
+
+        greet()
+        val opens = CompletableDeferred<Unit>()
+        val slow = FakeMicrophone(opens).also { services.microphone = it }
+        core.say("""{"type":"ask","id":"ask2","module":"m","ask":$OPEN}""")
+        runCurrent()
+        app.window(false)
+        runCurrent()
+        opens.complete(Unit)
+        runCurrent()
+        assertEquals(0, slow.open)
+        assertEquals("refused", core.got.last { it.text("do") == "answer" }.text("problem"))
+    }
+
+    @Test
     fun aChosenInterfaceWaitsForTheNextWindow() = runTest {
         running()
         assertEquals("one", ask("""{"service":"interface"}""").getValue("value").jsonObject.text("next"))
@@ -316,6 +395,9 @@ class AppHostTest {
     }
 
     private companion object {
+        const val OPEN = """{"service":"microphone","open":true}"""
+        const val CLOSE = """{"service":"microphone","open":false}"""
+
         fun JsonObject.text(name: String) = (get(name) as? JsonPrimitive)?.content
     }
 }

@@ -28,6 +28,24 @@ interface Services {
 
     /** Asks for it if necessary; whether it is granted. */
     suspend fun permission(permission: Permission): Boolean
+
+    /** Null: this app does not use one. */
+    val microphone: Microphone? get() = null
+}
+
+/** The microphone of the device. What it hears is kept nowhere. */
+fun interface Microphone {
+    /**
+     * Opens it, after asking for the permission if necessary. [heard] gets the sound in order: 16 kHz, 16 bit, the lower
+     * byte first, one channel. [ended] is called when it closes by itself. Both may be called from any thread. Throws
+     * [Unanswered] when there is none to use.
+     */
+    suspend fun open(heard: (ByteArray) -> Unit, ended: () -> Unit): Recording
+
+    fun interface Recording {
+        /** Returns when the last piece was given and the microphone is closed. May be called again. */
+        suspend fun close()
+    }
 }
 
 /** Reads of the hub, each as the JSON the hub gave. [client] is null while the app is not paired with a hub. */

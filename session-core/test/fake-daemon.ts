@@ -25,11 +25,14 @@ export interface Options {
   receipts?: boolean;
   /** A message that arrives is shown in the conversation, as Paseo does. */
   echo?: boolean;
+  /** What it understands of any speech. Not set: it cannot take dictation. */
+  dictation?: string;
   /** Sessions per page of the list. */
   page?: number;
 }
 
 const WRITES = ["send_agent_message_request", "agent_permission_response", "cancel_agent_request", "clear_agent_attention"];
+const NO_DICTATION = "Dictation is unavailable: speech-to-text service is not ready.";
 const AT = "2026-01-01T10:00:00.000Z";
 const project = (name: string) => ({
   projectKey: name,
@@ -231,6 +234,8 @@ export class FakeDaemon {
 
   private answer(peer: Peer, r: Json): void {
     const reply = (type: string, payload: Json) => peer.send({ type, payload: { requestId: r.requestId, ...payload } });
+    // As the real one: it does not say that it is not allowed.
+    if (r.type.startsWith("dictation_") && peer.permissions && !peer.permissions.includes("workspace.write")) return;
     if (WRITES.includes(r.type) && peer.permissions && !peer.permissions.includes("workspace.write")) {
       return reply("rpc_error", { requestType: r.type, error: `Session is not authorized for ${r.type}`, code: "access_denied" });
     }
@@ -292,6 +297,22 @@ export class FakeDaemon {
       case "clear_agent_attention":
         this.agent(r.agentId, { requiresAttention: false });
         return reply("clear_agent_attention_response", { agentId: r.agentId, agents: [] });
+      case "dictation_stream_start":
+      case "dictation_stream_chunk":
+      case "dictation_stream_finish": {
+        const tell = (type: string, payload: Json) => peer.send({ type, payload: { dictationId: r.dictationId, ...payload } });
+        const text = this.options.dictation;
+        if (text === undefined) return tell("dictation_stream_error", { error: NO_DICTATION, retryable: true });
+        if (r.type === "dictation_stream_start") return tell("dictation_stream_ack", { ackSeq: -1 });
+        if (r.type === "dictation_stream_chunk") {
+          tell("dictation_stream_ack", { ackSeq: r.seq });
+          return tell("dictation_stream_partial", { text: text.slice(0, 5 * (r.seq + 1)) });
+        }
+        tell("dictation_stream_finish_accepted", { timeoutMs: 5_000 });
+        return tell("dictation_stream_final", { text });
+      }
+      case "dictation_stream_cancel":
+        return;
       default:
         return reply("rpc_error", { requestType: r.type, error: `the test daemon does not know ${r.type}` });
     }

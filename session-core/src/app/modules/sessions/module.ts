@@ -4,6 +4,7 @@ import { CONTRACT, ProblemCode as Codes } from "../../../contract.ts";
 import { AppProblem, trouble } from "../../contract.ts";
 import { type Context, defineModule, type Done, type Module, type Place } from "../../module.ts";
 import { Action, LABELS, Part, Told } from "./contract.ts";
+import { Dictating } from "./dictation.ts";
 
 type Talk = Extract<Event, { type: "conversation" }>;
 
@@ -15,8 +16,8 @@ export const sessions = defineModule({
   platforms: ["android", "windows"],
   // `sessions/coordinator` is the session of the AI Hub coordinator, whichever it is now.
   routes: ["sessions", "sessions/coordinator", "sessions/:session"],
-  services: ["paseo", "save", "link", "review"],
-  permissions: [],
+  services: ["paseo", "save", "link", "review", "microphone"],
+  permissions: ["microphone"],
   repeat: ["view", "draft", "send"],
   action: Action,
   part: Part,
@@ -37,10 +38,12 @@ class Sessions implements Module<Action, Told> {
   private wanted: string | null = null;
   private opened: string | null = null;
   private inFront = false;
+  private readonly dictating: Dictating;
 
   constructor(context: Context<Part>) {
     this.context = context;
     this.core = context.paseo((event) => this.take(event));
+    this.dictating = new Dictating(context, this.core, (part) => this.keep(part));
     const problems = Object.fromEntries(Codes.options.map((code) => [code, trouble(code).label])) as Record<ProblemCode, string>;
     this.keep({ type: "labels", ...LABELS, problems });
     void this.run({ do: "start", contract: CONTRACT, saved: context.saved() }).catch(context.failed);
@@ -59,6 +62,7 @@ class Sessions implements Module<Action, Told> {
   }
 
   stop(): void {
+    this.dictating.drop();
     void this.run({ do: "disconnect" }).catch(() => {});
   }
 
@@ -94,6 +98,12 @@ class Sessions implements Module<Action, Told> {
         if (draft?.session === action.session) this.parts.set("draft", { ...draft, text: action.text });
         return this.run(action);
       }
+      case "dictate":
+        return this.dictating.run(action.session);
+      case "dictated":
+        return this.dictating.write();
+      case "undictate":
+        return this.dictating.drop();
       case "send":
         return this.run({ ...action, ...(again ? { again } : {}) });
       default:
@@ -102,6 +112,8 @@ class Sessions implements Module<Action, Told> {
   }
 
   async tell(command: Told): Promise<void> {
+    if (command.do === "sound") return this.dictating.add(command.audio);
+    if (command.do === "silent") return this.dictating.write();
     if (command.do === "forget") this.opened = null;
     await this.run(command);
     this.follow();

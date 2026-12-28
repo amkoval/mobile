@@ -12,6 +12,7 @@ import ai.hub.phone.sessions.Target
 import ai.hub.phone.sessions.Vault
 import ai.hub.phone.sessions.Wire
 import java.io.IOException
+import java.util.Base64
 import java.util.UUID
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.minutes
@@ -27,9 +28,11 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeoutOrNull
+import kotlinx.coroutines.yield
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonObjectBuilder
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.contentOrNull
@@ -97,6 +100,14 @@ class AppHost(
     private var attach: JsonObject? = null
     private var place: String? = null
     private val open = LinkedHashMap<String, Open>()
+
+    /** The open microphone, or the one that is being opened. */
+    private var recording: Recorded? = null
+
+    private class Recorded {
+        var line: Microphone.Recording? = null
+    }
+
     private val calls = HashMap<String, CompletableDeferred<HostEvent.Result?>>()
 
     init {
@@ -149,7 +160,10 @@ class AppHost(
             crashes = 0
             begin()
         }
-        if (!shown) endLater()
+        if (shown) return@act
+        // Nobody sees any more that it is open.
+        scope.launch { if (closeMicrophone()) tellSilent() }
+        endLater()
     }
 
     /** Opens a place of the app, such as `sessions/<id>` from a notification. */
@@ -397,9 +411,49 @@ class AppHost(
             if (ask.next != null && !setting.choose(ask.next)) throw Unanswered(AskProblem.REFUSED)
             AppWire.encodeToJsonElement(InterfaceChoice.serializer(), setting.state())
         }
+        is Ask.Sound -> {
+            if (ask.open) openMicrophone() else closeMicrophone()
+            null
+        }
         // The hub has routes for them; their modules come later.
         Ask.Inbox, Ask.Schedules, Ask.Workspaces, Ask.Unknown -> throw Unanswered(AskProblem.UNAVAILABLE)
     }
+
+    private suspend fun openMicrophone() {
+        val microphone = services.microphone ?: throw Unanswered(AskProblem.UNAVAILABLE)
+        if (!shown || recording != null) throw Unanswered(AskProblem.REFUSED)
+        val mine = Recorded().also { recording = it }
+        fun current(work: () -> Unit) = act { if (recording === mine) work() }
+        val line = try {
+            microphone.open(
+                { piece -> current { tellSessions { put("do", "sound"); put("audio", Base64.getEncoder().encodeToString(piece)) } } },
+                { current { recording = null; tellSilent() } },
+            )
+        } catch (error: Exception) {
+            if (recording === mine) recording = null
+            throw error
+        }
+        mine.line = line
+        if (recording === mine) return
+        // The window or the core went away meanwhile.
+        line.close()
+        throw Unanswered(AskProblem.REFUSED)
+    }
+
+    /** Whether it was open. */
+    private suspend fun closeMicrophone(): Boolean {
+        val mine = recording ?: return false
+        mine.line?.close()
+        // The last pieces wait for this thread, and have to come before what follows here.
+        yield()
+        if (recording === mine) recording = null
+        return true
+    }
+
+    private fun tellSilent() = tellSessions { put("do", "silent") }
+
+    /** What is no command of the session contract. */
+    private fun tellSessions(fields: JsonObjectBuilder.() -> Unit) = post(HostCommand.Tell(id(), SESSIONS, buildJsonObject(fields)))
 
     private fun answered(result: HostEvent.Result) {
         when (result.id) {
@@ -487,6 +541,8 @@ class AppHost(
         core?.end()
         core = null
         phaseState.value = phase
+        recording?.line?.let { scope.launch { it.close() } }
+        recording = null
         calls.values.forEach { it.complete(null) }
         calls.clear()
     }

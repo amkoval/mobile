@@ -29,6 +29,8 @@ A status is always `{code, label}`: draw the label, choose the colour by the cod
 
 **An interface cannot allow a request.** `reply` answers a question, `deny` refuses, and `review` asks the host to open its own window, where the requester decides. The result of `review` says only that the window opened. `unavailable` means: it is answered in AI Hub. For `review` send the `id` of what waits as it is; it also says where the thing is kept, so two with the same number at the hub stay apart.
 
+**Dictation:** offer `dictate` only when the host has a microphone, which it tells the interface at its start. The result comes when it is over, and its `text` belongs into the message field of the session where it was started. Never send it. While the part `dictation` says `listening`, show on every screen that the microphone is on, with a way to end it (`dictated`) and to drop it (`undictate`).
+
 **Send:** choose a UUID as the `message` of a `send`. When a result is `interrupted`, the core ended during the action and it may not have been done.
 
 ### Navigation
@@ -50,6 +52,7 @@ A status is always `{code, label}`: draw the label, choose the colour by the cod
 - **After a crash** start again, `attach` again, and give the interface messages without a `result` once more with `again: true`. The core repeats only what is harmless and reports the others as `interrupted`.
 - **Decide** what the requester allows in a window of the host, and send it with `tell`. No service and no event does that.
 - **Review:** `about` says only where the thing is and which one: `inbox` with `id` and `requestId`, an entry of `GET /phone/inbox`; `item` with `id`, a recorded item that is not in that inbox; or `session`, what a provider asks within a session. The host reads from the hub what its window shows and the `check` an answer needs. It takes neither from the core.
+- **Microphone:** give each piece of sound with `tell` and `sound`, in order, and the last one before the answer to `open: false`. Close it when the window leaves, the device is gone or the core ends, and `tell` `silent` if the core did not ask for that. Never save or log the sound.
 - **`tell`** carries the pairing link and the password. Never log it, and never show it to the interface.
 
 ### Services
@@ -64,6 +67,7 @@ A status is always `{code, label}`: draw the label, choose the colour by the cod
 | `review` | Opens the approval window | dashboard, sessions |
 | `interface` | Which interfaces there are, which one runs, and which comes with the next window | |
 | `permission` | Asks for a permission of the system: `microphone`, `notifications`. The module declares each one | |
+| `microphone` | Opens or closes the microphone; needs the permission `microphone` too. `unavailable` on Android | sessions |
 
 A module gets only what it declared; anything else fails with `not_declared` before the host hears of it. There is no service that allows a request, gives a key or runs a command, and there must not be one. Changing a reminder is not a plain service either: it is a signed `POST /phone/schedules`, which the host makes after the requester has confirmed it in the host's window.
 

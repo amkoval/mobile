@@ -161,6 +161,10 @@ data class Span(val text: String, val style: List<String>? = null, val link: Str
 @Serializable
 data class Draft(val session: String, val text: String)
 
+/** [state] starting, listening, writing or off. [text]: what was understood so far. */
+@Serializable
+data class Dictation(val session: String, val state: String, val text: String)
+
 @Serializable
 data class Outgoing(val id: String, val session: String, val text: String, val state: String, val reason: String? = null, val can: List<String>, val problem: String? = null)
 

@@ -1,6 +1,7 @@
 // What a module is. A module is part of our own code: a folder in modules/ and one entry in registry.ts.
 import type * as z from "zod";
 import type { Event, Result, Session } from "../contract.ts";
+import type { Dictation } from "../paseo.ts";
 import type { Ask, Permission, Platform, Service } from "./contract.ts";
 
 /** What an action gives back, beside that it was done. */
@@ -19,6 +20,7 @@ export interface Paseo {
   handle(command: unknown): Promise<void>;
   session(id: string): Session | undefined;
   coordinator(): string | undefined;
+  dictate(heard: (text: string) => void): Dictation;
 }
 
 /** All a module can reach. What it did not declare is refused with `not_declared`. */

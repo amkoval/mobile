@@ -2,6 +2,7 @@ package ai.hub.desktop
 
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.click
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.hasClickAction
@@ -127,6 +128,73 @@ class PreviewTest {
         app.restart()
         empty()
         app.until("sent once") { app.host.state.talk?.items?.count { it.text == "For the other" } == 1 }
+    }
+
+    @Test
+    fun dictatesIntoTheSessionWhereItWasStarted() = Preview.run(412, 860) { app ->
+        val field = hasText("Message") and hasSetTextAction()
+        app.has("Trip to Lviv")
+        runOnUiThread { app.host.state.go("sessions/s2") }
+        app.has("Night train")
+        bothWays(app, "narrow-dictation-rest")
+        onNodeWithContentDescription("Dictate").performClick()
+        app.has("The microphone is on. Listening for “Plan the trip to Lviv”.")
+        assertEquals(true, app.listening)
+        // What was understood so far.
+        app.has("Pleas")
+        bothWays(app, "narrow-dictation-listening")
+        app.scale = 2f
+        bothWays(app, "narrow-dictation-listening-large")
+        app.scale = 1f
+        runOnUiThread { app.host.state.go("sessions/s1") }
+        app.has("Nothing was said here yet.")
+        onNodeWithText("Stop and write").performClick()
+        app.until("it is over") { app.host.state.dictation == null }
+        assertEquals(false, app.listening)
+        onNode(field and hasText("Please look")).assertDoesNotExist()
+        runOnUiThread { app.host.state.go("sessions/s2") }
+        app.has(field and hasText("Please look at the day train too."))
+        // Not sent, and the open question is as it was.
+        app.has("Night train")
+        assertEquals(0, app.host.state.talk?.items?.count { it.text == "Please look at the day train too." })
+
+        onNodeWithContentDescription("Dictate").performClick()
+        app.has("The microphone is on.")
+        app.host.app.window(false)
+        app.until("the microphone is closed") { !app.listening && app.host.state.dictation == null }
+        assertEquals(null, app.host.state.notice)
+    }
+
+    @Test
+    fun saysWhyItCannotDictate() {
+        for ((form, size) in mapOf("narrow" to (412 to 860), "wide" to (1200 to 800))) for (model in listOf(true, false)) Preview.run(size.first, size.second, model = model) { app ->
+            app.hasMicrophone = false
+            app.has("Trip to Lviv")
+            runOnUiThread { app.host.state.go("sessions/s2") }
+            app.has("Night train")
+            onNodeWithContentDescription("Dictate").performClick()
+            app.has(if (model) "No microphone can be used." else "Paseo cannot take dictation now.")
+            app.until("it is over") { app.host.state.dictation == null }
+            onNodeWithContentDescription("Dictate").assertIsEnabled()
+            bothWays(app, "$form-dictation-" + if (model) "no-microphone" else "no-model")
+            if (form == "narrow" || !model) return@run
+            onNodeWithText("Close").performClick()
+            app.hasMicrophone = true
+            onNodeWithContentDescription("Dictate").performClick()
+            app.has("The microphone is on.")
+            app.has("Pleas")
+            bothWays(app, "wide-dictation-listening")
+            onNodeWithText("Discard").performClick()
+            app.until("it is dropped") { app.host.state.dictation == null }
+            assertEquals("", app.host.state.field("s2").text)
+        }
+    }
+
+    private fun bothWays(app: Preview, name: String) {
+        app.picture(name)
+        app.dark = true
+        app.picture("$name-dark")
+        app.dark = false
     }
 
     @Test
