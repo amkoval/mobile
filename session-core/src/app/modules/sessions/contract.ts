@@ -42,7 +42,7 @@ const texts = <T extends string>(codes: readonly T[], label: Record<T, string>) 
   schema: z.record(z.enum(codes as [T, ...T[]]), z.string()),
   label,
 });
-const states = texts(SessionState.options, { needs_input: "Needs you", failed: "Failed", running: "Working", attention: "Finished, not seen yet", done: "Done" });
+const states = texts(SessionState.options, { needs_input: "Waiting for you", failed: "Failed", running: "Working", attention: "Finished, not seen yet", done: "Done" });
 const connection = texts(ConnectionStatus.shape.state.options, {
   off: "Not connected", connecting: "Connecting", online: "Connected", offline: "The computer cannot be reached", refused: "The computer refused the connection",
 });
