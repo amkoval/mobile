@@ -12,6 +12,7 @@ import androidx.compose.ui.input.key.KeyEvent
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.assert
+import androidx.compose.ui.test.assertIsFocused
 import androidx.compose.ui.test.click
 import androidx.compose.ui.test.ComposeUiTest
 import androidx.compose.ui.test.ExperimentalTestApi
@@ -40,6 +41,7 @@ import androidx.compose.ui.text.input.TextFieldValue
 import java.io.File
 import java.util.concurrent.CopyOnWriteArrayList
 import kotlin.test.assertEquals
+import kotlin.test.assertTrue
 import kotlin.test.Test
 import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.Json
@@ -287,13 +289,86 @@ class FlowTest {
         assertEquals("For a", written())
     }
 
+    @Test
+    fun opensAndClosesTheListWithTheKeyboard() = runComposeUiTest {
+        val look = Look()
+        openSession(look)
+        val before = onNode(field).fetchSemanticsNode().size.width
+        fun ctrlB() = onNode(field).performKeyInput { withKeyDown(Key.CtrlLeft) { pressKey(Key.B) } }
+        onNode(field).requestFocus()
+        ctrlB()
+        onNodeWithContentDescription("Hide the list").assertDoesNotExist()
+        assertEquals(false, look.listOpen)
+        // The conversation takes the room.
+        assertTrue(onNode(field).fetchSemanticsNode().size.width > before + 300)
+        onNodeWithContentDescription("Show the list").performClick()
+        onNodeWithContentDescription("Hide the list").performClick()
+        // The button is gone, but not the place of the keyboard.
+        onNodeWithContentDescription("Show the list").assertIsFocused()
+        ctrlB()
+        onNodeWithContentDescription("Hide the list").assertExists()
+        assertEquals(before, onNode(field).fetchSemanticsNode().size.width)
+    }
+
+    @Test
+    fun changesTheWidthOfTheListWithTheKeyboardAndByDragging() = runComposeUiTest {
+        var saved = 0
+        val look = Look { saved++ }
+        openSession(look)
+        val edge = onNodeWithContentDescription("Width of the list")
+        edge.requestFocus()
+        edge.performKeyInput { pressKey(Key.DirectionLeft) }
+        assertEquals(360 to 1, look.listWidth to saved)
+        edge.performKeyInput { pressKey(Key.MoveHome) }
+        assertEquals(260, look.listWidth)
+        edge.performKeyInput { pressKey(Key.DirectionLeft); pressKey(Key.DirectionRight) }
+        assertEquals(280, look.listWidth)
+        saved = 0
+        edge.performMouseInput {
+            moveTo(center)
+            press()
+            repeat(10) { moveBy(Offset(10f, 0f)) }
+        }
+        waitForIdle()
+        assertTrue(look.listWidth in 360..380, "${look.listWidth}")
+        assertEquals(0, saved)
+        edge.performMouseInput { release() }
+        waitForIdle()
+        assertEquals(1, saved)
+        // The conversation keeps its room.
+        edge.performKeyInput { pressKey(Key.MoveEnd) }
+        assertEquals(504, look.listWidth)
+    }
+
+    @Test
+    fun changesOnlyTheTextOfTheChat() = runComposeUiTest {
+        val look = Look()
+        openSession(look)
+        fun height(of: SemanticsMatcher) = onNode(of).fetchSemanticsNode().size.height
+        val title = hasText("Sessions") and SemanticsMatcher.keyIsDefined(SemanticsProperties.Heading)
+        val before = height(field) to height(title)
+        onNodeWithContentDescription("Chat text size").performClick()
+        repeat(5) { onNodeWithContentDescription("Larger chat text").performClick() }
+        onNodeWithText("150 %").assertExists()
+        assertTrue(height(field) > before.first)
+        assertEquals(before.second, height(title))
+        onNodeWithText("Same as the app").performClick()
+        onNodeWithText("100 %").assertExists()
+        assertEquals(before.first, height(field))
+        onAllNodes(isRoot()).onFirst().performMouseInput { click(Offset(1f, 1f)) }
+        onNode(field).requestFocus()
+        onNode(field).performKeyInput { withKeyDown(Key.CtrlLeft) { withKeyDown(Key.ShiftLeft) { pressKey(Key.Period); pressKey(Key.Period); pressKey(Key.Comma) } } }
+        assertEquals(110, look.chatText)
+        assertEquals("", written())
+    }
+
     private val field = hasText("Message") and hasSetTextAction()
 
     private fun ComposeUiTest.written() = onNode(field).fetchSemanticsNode().config[SemanticsProperties.EditableText].text
 
     /** The session "a" of the flow, whose saved draft is empty. */
-    private fun ComposeUiTest.openSession(around: @Composable (@Composable () -> Unit) -> Unit = { it() }) {
-        setContent { AiHubTheme(dark = false) { around { App(state) {} } } }
+    private fun ComposeUiTest.openSession(look: Look = Look(), around: @Composable (@Composable () -> Unit) -> Unit = { it() }) {
+        setContent { AiHubTheme(dark = false) { around { App(state, look) {} } } }
         for (step in Json.parseToJsonElement(File("../../session-core/contract/app/flow.json").readText()).jsonArray.map { it.jsonObject }) {
             val message = step.getValue("message").jsonObject
             if (step.getValue("from").jsonPrimitive.content == "core") hear(message)

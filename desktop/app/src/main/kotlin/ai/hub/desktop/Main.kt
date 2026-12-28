@@ -14,6 +14,7 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.input.key.isAltPressed
@@ -101,6 +102,8 @@ fun main(arguments: Array<String>) {
         // Only what no field or window inside took for itself.
         fun pressed(event: KeyEvent): Boolean {
             if (event.type != KeyEventType.KeyDown) return false
+            // Here too, for when nothing in the window has the focus.
+            if (preview.look.pressed(event)) return true
             when {
                 event.isCtrlPressed && event.key in listOf(Key.Equals, Key.Plus, Key.NumPadAdd) -> textSize(percent + 10)
                 event.isCtrlPressed && event.key in listOf(Key.Minus, Key.NumPadSubtract) -> textSize(percent - 10)
@@ -114,6 +117,7 @@ fun main(arguments: Array<String>) {
         Window(onCloseRequest = ::close, state = window, title = if (sample) "$TITLE (sample data)" else TITLE, onKeyEvent = ::pressed) {
             // Not the parameter icon, which makes one small picture and enlarges it.
             LaunchedEffect(Unit) { this@Window.window.iconImages = icons }
+            SideEffect { preview.look.appText = percent / 100f }
             LaunchedEffect(window.isMinimized) { preview.app.window(!window.isMinimized) }
             LaunchedEffect(Unit) {
                 if (sample) connectSample(preview, node, files)

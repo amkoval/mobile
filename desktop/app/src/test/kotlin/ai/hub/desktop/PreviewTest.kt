@@ -21,6 +21,7 @@ import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.performTextReplacement
 import androidx.compose.ui.test.pressKey
+import androidx.compose.ui.test.requestFocus
 import kotlin.test.assertEquals
 import kotlin.test.Test
 import kotlinx.serialization.json.JsonPrimitive
@@ -121,6 +122,51 @@ class PreviewTest {
     }
 
     @Test
+    fun theListSlidesOverTheConversationInANarrowWindow() = Preview.run(412, 860) { app ->
+        app.has("Trip to Lviv")
+        runOnUiThread { app.host.state.go("sessions/s5") }
+        app.has("works on both screens")
+        onNodeWithContentDescription("Show the list").performClick()
+        app.has("Search sessions")
+        app.picture("narrow-drawer", whole = true)
+        onNodeWithContentDescription("Hide the list").performClick()
+        app.gone("Search sessions")
+        onNodeWithContentDescription("Show the list").performClick()
+        app.has("Search sessions")
+        onAllNodesWithText("Plan the trip to Lviv").onFirst().performClick()
+        app.gone("Search sessions")
+        app.has("Night train")
+        assertEquals("sessions/s2", app.host.state.shell?.path)
+        // It is not what the wide window remembers.
+        assertEquals(false, "listOpen" in app.saved())
+    }
+
+    @Test
+    fun remembersTheListAndTheChatTextOnThisDevice() = Preview.run { app ->
+        app.has("Trip to Lviv")
+        runOnUiThread { app.host.state.go("sessions/s5") }
+        app.has("works on both screens")
+        onNodeWithContentDescription("Width of the list").requestFocus()
+        onNodeWithContentDescription("Width of the list").performKeyInput { pressKey(Key.MoveHome) }
+        app.picture("wide-list-narrow")
+        onNodeWithContentDescription("Chat text size").performClick()
+        repeat(3) { onNodeWithContentDescription("Larger chat text").performClick() }
+        app.picture("wide-chat-text", whole = true)
+        onAllNodes(isRoot()).onFirst().performMouseInput { click(Offset(1f, 1f)) }
+        app.gone("Same as the app")
+        onNodeWithContentDescription("Hide the list").performClick()
+        app.gone("Search sessions")
+        app.picture("wide-list-closed")
+        app.until("it is saved") { app.saved().let { "\"listWidth\":260" in it && "\"listOpen\":false" in it && "\"chatText\":130" in it } }
+        app.restart()
+        app.has("works on both screens")
+        onNodeWithContentDescription("Show the list").performClick()
+        app.has("Search sessions")
+        onNodeWithContentDescription("Chat text size").performClick()
+        app.has("130 %")
+    }
+
+    @Test
     fun opensALinkThroughTheHost() = Preview.run { app ->
         app.has("Trip to Lviv")
         runOnUiThread { app.host.state.act("sessions", "link") { put("url", JsonPrimitive("https://example.org/")) } }
@@ -206,6 +252,10 @@ class PreviewTest {
             app.dark = false
             go("sessions/s5", "works on both screens")
             app.picture("$form-session-large")
+            if (form == "wide") return@run
+            onNodeWithContentDescription("Show the list").performClick()
+            app.has("Search sessions")
+            app.picture("$form-drawer-large", whole = true)
         }
     }
 }

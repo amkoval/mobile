@@ -53,8 +53,11 @@ import androidx.compose.ui.input.key.isShiftPressed
 import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.type
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.font.FontFamily
@@ -65,23 +68,45 @@ import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.launch
 import kotlinx.serialization.json.put
 
-/** One session. [id] is null for the coordinator's, whichever that is now. */
+/** One session. [id] is null for the coordinator's, whichever that is now. [narrow]: there is little room beside the title. */
 @Composable
-internal fun SessionScreen(state: AppState, id: String?, onBack: (() -> Unit)?) {
+internal fun SessionScreen(state: AppState, look: Look, id: String?, narrow: Boolean, onBack: (() -> Unit)?, onList: (() -> Unit)?) {
     val shown = state.session?.takeIf { if (id == null) it.row?.coordinator == true else it.session == id }
     val labels = state.labels
     val row = shown?.row
     Column(Modifier.fillMaxSize()) {
-        Head(row?.title ?: if (id == null) "Coordinator" else "Session", onBack, below = { if (row != null && labels != null) About(state, row, labels) }) {
-            if (row?.busy == true) OutlinedButton({ state.act(SESSIONS, "stop") { put("session", row.id) } }, Modifier.padding(end = 8.dp)) {
-                Icon(Icons.stop, null)
-                Text("Stop")
+        Head(row?.title ?: if (id == null) "Coordinator" else "Session", onBack, onList?.let { show -> @Composable { ListButton(look, "Show the list", show) } }, below = { if (row != null && labels != null) About(state, row, labels) }) {
+            ChatSize(look)
+            if (row?.busy == true) {
+                val stop = { state.act(SESSIONS, "stop") { put("session", row.id) } }
+                if (narrow) Act(Icons.stop, "Stop", onClick = stop)
+                else OutlinedButton(stop, Modifier.padding(end = 8.dp)) {
+                    Icon(Icons.stop, null)
+                    Text("Stop")
+                }
             }
         }
         val talk = state.talk?.takeIf { it.session == shown?.session }
         if (shown == null || labels == null || row == null && talk == null) return@Column Empty(nothing(state, id))
-        Talking(state, shown.session, row, talk, labels, Modifier.weight(1f))
-        if (talk?.state?.sync != "gone") Composer(state, shown.session, row?.modes.orEmpty(), labels)
+        Box(Modifier.weight(1f)) { ChatText(look) { Talking(state, shown.session, row, talk, labels, Modifier) } }
+        if (talk?.state?.sync != "gone") Composer(state, look, shown.session, row?.modes.orEmpty(), labels)
+    }
+}
+
+/** The conversation behind it changes at once. */
+@Composable
+private fun ChatSize(look: Look) = Box {
+    var open by remember { mutableStateOf(false) }
+    Act(Icons.text, "Chat text size") { open = true }
+    DropdownMenu(open, { open = false }) {
+        MenuTitle("Chat text size")
+        ChatText(look) { Text("Messages look like this.", Modifier.padding(horizontal = 12.dp, vertical = 8.dp), style = MaterialTheme.typography.bodyLarge) }
+        Row(Modifier.padding(horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+            Act(Icons.less, "Smaller chat text", look.chatText > Look.CHAT.first) { look.chatText(look.chatText - Look.STEP) }
+            Text("${look.chatText} %", Modifier.semantics { liveRegion = LiveRegionMode.Polite })
+            Act(Icons.more, "Larger chat text", look.chatText < Look.CHAT.last) { look.chatText(look.chatText + Look.STEP) }
+        }
+        TextButton({ look.chatText(null) }, enabled = look.ownChatText) { Text("Same as the app") }
     }
 }
 
@@ -294,16 +319,16 @@ enum class Enter {
 val LocalEnter = staticCompositionLocalOf<(KeyEvent, Boolean) -> Enter> { { _, composing -> if (composing) Enter.NOTHING else Enter.SEND } }
 
 @Composable
-private fun Composer(state: AppState, session: String, modes: List<String>, labels: Labels) {
+private fun Composer(state: AppState, look: Look, session: String, modes: List<String>, labels: Labels) {
     val sending = session in state.sending
     val ready = state.canSend(session)
     val usual = modes.firstOrNull() ?: "now"
     val enter = LocalEnter.current
     Surface(color = MaterialTheme.colorScheme.surfaceContainer) {
         Row(Modifier.fillMaxWidth().padding(8.dp), Arrangement.spacedBy(4.dp), Alignment.Bottom) {
-            OutlinedTextField(
+            Box(Modifier.weight(1f)) { ChatText(look) { OutlinedTextField(
                 state.field(session), { state.type(session, it) },
-                Modifier.weight(1f).onPreviewKeyEvent {
+                Modifier.fillMaxWidth().onPreviewKeyEvent {
                     if (it.key != Key.Enter && it.key != Key.NumPadEnter || it.isAltPressed || it.isMetaPressed) return@onPreviewKeyEvent false
                     val value = state.field(session)
                     val does = enter(it, value.composition != null)
@@ -315,8 +340,9 @@ private fun Composer(state: AppState, session: String, modes: List<String>, labe
                     }
                     true
                 },
-                label = { Text("Message") }, maxLines = 8,
-            )
+                // As high as eight lines of the usual size: with large text the conversation needs the room.
+                label = { Text("Message") }, maxLines = (8 / LocalDensity.current.fontScale).toInt().coerceIn(2, 8),
+            ) } }
             if (modes.size > 1) Box {
                 var open by remember { mutableStateOf(false) }
                 Act(Icons.up, "Other ways to send", ready) { open = true }
