@@ -56,7 +56,7 @@ class WhatRunsPart(private val activity: SystemActivity, private val content: Li
         when {
             now != null -> list(now, why)
             why != null -> content.addView(
-                activity.refused("What runs cannot be shown now", why, "Android shows no ordinary app what else runs. AI Hub Test Host can look with wireless debugging, once you allow it there. It changes nothing.") { again() },
+                activity.refused("What runs cannot be shown now", why, "Android shows no ordinary app what else runs. ${PhoneControl.helper(activity).second} can look with wireless debugging, once you allow it there. It changes nothing.") { again() },
             )
             else -> content.addView(activity.muted("Looking at what runs…"))
         }

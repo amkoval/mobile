@@ -5,6 +5,11 @@ plugins {
 }
 
 val firebase = Properties().apply { rootProject.file("firebase.properties").inputStream().use(::load) }
+val adminCertificate: String = Properties().apply { rootProject.file("admin.properties").inputStream().use(::load) }.getProperty("certificateSha256").orEmpty()
+fun certificate(value: String): String {
+    require(value.isEmpty() || Regex("[0-9a-fA-F]{64}").matches(value)) { "The certificate of AI Hub Admin is a SHA-256 of 64 hex digits." }
+    return "\"${value.lowercase()}\""
+}
 fun quoted(key: String) = "\"" + (firebase.getProperty(key) ?: "") + "\""
 
 android {
@@ -56,7 +61,11 @@ android {
         }
     }
     buildTypes {
+        debug {
+            buildConfigField("String", "ADMIN_CERTIFICATE", certificate(System.getenv("ADMIN_TEST_CERTIFICATE")?.takeIf { it.isNotEmpty() } ?: adminCertificate))
+        }
         release {
+            buildConfigField("String", "ADMIN_CERTIFICATE", certificate(adminCertificate))
             isMinifyEnabled = false
             signingConfig = signingConfigs.getByName("debug")
         }

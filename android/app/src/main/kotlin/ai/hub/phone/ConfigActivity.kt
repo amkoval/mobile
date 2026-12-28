@@ -64,7 +64,7 @@ class ConfigActivity : Activity() {
             row("Check for an update", version, null) {
                 version.text = "Checking…"
                 thread {
-                    val result = Updates.check(applicationContext)
+                    val result = Updates.check(applicationContext) { runOnUiThread { version.text = Updates.WITH_ADMIN } }
                     runOnUiThread { version.text = result }
                 }
             },

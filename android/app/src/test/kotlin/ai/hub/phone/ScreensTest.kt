@@ -25,6 +25,7 @@ import org.junit.After
 import org.junit.Before
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -688,6 +689,159 @@ class ScreensTest {
             repeat(3) { later() }
             assertEquals(before, asked.size)
         }
+    }
+
+    private val adminKey = android.content.pm.Signature(byteArrayOf(1, 2, 3))
+    private val adminCertificate = java.security.MessageDigest.getInstance("SHA-256").digest(adminKey.toByteArray()).joinToString("") { "%02x".format(it) }
+
+    /** AI Hub Admin as this app meets it: it asks the user, and [allow] is what the user says. */
+    private fun withAdmin(asked: MutableList<String>, allow: () -> Boolean, refuse: () -> String? = { null }, certificate: String = adminCertificate, test: () -> Unit) {
+        val real = Admin.call
+        val built = Admin.certificate
+        Admin.certificate = certificate
+        val signing = org.robolectric.shadow.api.Shadow.newInstanceOf(android.content.pm.SigningInfo::class.java)
+        shadowOf(signing).setSignatures(arrayOf(adminKey))
+        shadowOf(app.packageManager).installPackage(
+            android.content.pm.PackageInfo().apply {
+                packageName = Admin.PACKAGE
+                signingInfo = signing
+                applicationInfo = android.content.pm.ApplicationInfo().apply { packageName = Admin.PACKAGE }
+            },
+        )
+        shadowOf(app.packageManager).addOrUpdateProvider(
+            android.content.pm.ProviderInfo().apply {
+                packageName = Admin.PACKAGE
+                name = "AdminProvider"
+                authority = "${Admin.PACKAGE}.hub"
+            },
+        )
+        Admin.call = { _, method, extras ->
+            assertEquals(1, extras.getInt("contract"))
+            val request = extras.getString("request")
+            if (method != "state") asked += listOfNotNull(method, request, extras.getStringArrayList("packages")?.joinToString()).joinToString(" ")
+            android.os.Bundle().apply {
+                val no = refuse()
+                when {
+                    no != null -> putString("error", no)
+                    method == "state" -> putString("json", """{"apps":[$chatGpt,$music]}""")
+                    method == "version" -> putString("json", """{"contract":1,"switches":{"update":true}}""")
+                    method == "running" -> putString("json", look())
+                    method == "update_ai_hub" -> putString("json", """{"updated":false,"version":null}""")
+                    request == null -> {
+                        putString("request", "id1")
+                        putParcelable("confirm", android.app.PendingIntent.getActivity(app, 0, Intent("question"), android.app.PendingIntent.FLAG_IMMUTABLE))
+                    }
+                    allow() -> putString("json", """{"results":[{"package":"com.openai.chatgpt","result":"${if (method == "stop") "stopped" else "restricted"}"}]}""")
+                    else -> putString("error", "Not confirmed in AI Hub Admin, or too late. Nothing was changed.")
+                }
+            }
+        }
+        try {
+            test()
+        } finally {
+            Admin.call = real
+            Admin.certificate = built
+        }
+    }
+
+    /** Waits for Admin's question on the screen and closes it, as Android does after the user's answer. */
+    private fun SystemActivity.closeQuestion() {
+        val until = System.currentTimeMillis() + 5_000
+        while (shadowOf(this).lastIntentSenderRequest == null && System.currentTimeMillis() < until) {
+            Thread.sleep(20)
+            shadowOf(Looper.getMainLooper()).idle()
+        }
+        val request = shadowOf(this).lastIntentSenderRequest!!
+        Admin.closed(request.requestCode)
+    }
+
+    @Test
+    fun adminAsksTheUserBeforeAnythingStops() {
+        val asked = mutableListOf<String>()
+        var allow = false
+        Settings(app).cleanupExplained = true
+        Settings(app).keptApps = setOf("com.example.music")
+        withAdmin(asked, { allow }) {
+            val screen = screen(SystemActivity::class.java, "system-admin")
+            screen.tap("Stop apps")
+            screen.until("1 app to stop")
+            screen.tap("Stop 1 app")
+            screen.closeQuestion()
+            screen.until("Not done: Not confirmed in AI Hub Admin")
+            assertNull(Settings(app).lastCleanup)
+            assertEquals(listOf("stop com.openai.chatgpt", "stop id1"), asked.filter { it.startsWith("stop") })
+        }
+    }
+
+    @Test
+    fun adminStopsAfterTheUsersYes() {
+        Settings(app).cleanupExplained = true
+        Settings(app).keptApps = setOf("com.example.music")
+        withAdmin(mutableListOf(), { true }) {
+            val screen = screen(SystemActivity::class.java, "system-admin-yes")
+            screen.tap("Stop apps")
+            screen.until("1 app to stop")
+            screen.tap("Stop 1 app")
+            screen.closeQuestion()
+            screen.until("Stopped 1 app.")
+        }
+    }
+
+    @Test
+    fun adminsRefusalIsShownAndNotGoneAround() {
+        val asked = mutableListOf<String>()
+        withAdmin(asked, { true }, { "This is off. In AI Hub Admin turn on \"See what runs\"." }) {
+            val screen = screen(SystemActivity::class.java, "runs-admin-off")
+            screen.until("This is off. In AI Hub Admin turn on")
+            assertEquals(listOf("running "), asked.distinct())
+            picture(screen, "runs-admin-off")
+        }
+    }
+
+    @Test
+    fun anAppThatOnlyHasAdminsNameIsNotUsed() {
+        val asked = mutableListOf<String>()
+        for ((name, certificate) in listOf("runs-admin-wrong" to "f".repeat(64), "runs-admin-unset" to "")) withAdmin(asked, { true }, certificate = certificate) {
+            assertFalse(Admin.installed(app))
+            assertEquals(PhoneControl.TEST_HOST, PhoneControl.helper(app).first)
+            assertTrue(runCatching { Admin.ask(app, "stop", listOf("com.openai.chatgpt")) }.isFailure)
+            assertEquals("Allow \"Install unknown apps\" for AI Hub first.", Updates.check(app))
+            val screen = screen(SystemActivity::class.java, name)
+            screen.until("AI Hub Test Host is not installed on this phone.")
+            assertEquals(certificate.isNotEmpty(), screen.all().filterIsInstance<TextView>().any { it.isShown && it.text.toString() == Admin.NOT_GENUINE })
+            picture(screen, name)
+        }
+        assertEquals(emptyList<String>(), asked)
+    }
+
+    @Test
+    fun anotherAppInAdminsPlaceGetsNoAnswerAndItsQuestionStaysClosed() {
+        val asked = mutableListOf<String>()
+        withAdmin(asked, { true }, { Admin.certificate = "f".repeat(64); null }) {
+            val screen = screen(SystemActivity::class.java, "system-admin-replaced")
+            asked.clear()
+            Admin.certificate = adminCertificate
+            assertTrue(runCatching { Admin.ask(app, "stop", listOf("com.openai.chatgpt")) }.isFailure)
+            assertEquals(listOf("stop com.openai.chatgpt"), asked)
+            assertNull(shadowOf(screen).lastIntentSenderRequest)
+        }
+    }
+
+    @Test
+    fun aQuestionForARequestThatChangesNothingIsNotShown() {
+        val asked = mutableListOf<String>()
+        withAdmin(asked, { true }) { assertTrue(runCatching { Admin.ask(app, "unrestrict", listOf("com.openai.chatgpt")) }.isFailure) }
+        assertEquals(listOf("unrestrict com.openai.chatgpt"), asked)
+    }
+
+    @Test
+    fun adminUpdatesTheAppWhenSwitchedOnThere() {
+        val asked = mutableListOf<String>()
+        var told = 0
+        withAdmin(asked, { true }) { assertEquals("This is the newest version.", Updates.check(app) { told++ }) }
+        assertEquals(listOf("version ", "update_ai_hub "), asked)
+        withAdmin(asked, { true }, { "Not now." }) { assertEquals("Allow \"Install unknown apps\" for AI Hub first.", Updates.check(app) { told++ }) }
+        assertEquals(1, told)
     }
 
     @Test

@@ -47,13 +47,15 @@ cd android
 
 **System** has two parts. **What runs** only looks. **Stop apps** stops what runs, except what the phone needs and what you keep.
 
+The rights for this are in a second app. **AI Hub Admin** ([how](https://github.com/amkoval/akm/blob/main/src/ai-hub/docs/admin.md)) is used whenever it is installed and has the certificate that `android/admin.properties` names; it shows its own question before each stop or restriction. Otherwise AI Hub uses **AI Hub Test Host**. That setting is still empty, so for now it always does.
+
 **What runs** lists every app and process without a filter:
 
 - **Ongoing work** comes first: what an app declares to Android, such as a phone call, the microphone or media. A tap on an app shows its processes and which one does the work.
 - Then come the other running apps, those idle in memory, and Android's own parts in a closed group.
 - It looks again every 5 seconds while it is open. It changes and records nothing, and does not look in the background. With TalkBack it looks only when you tap **Look again**.
 - It says what Android does not show, so the list does not pass for complete.
-- It needs AI Hub Test Host with wireless debugging and the switch **Let AI Hub see what runs**, or the one for stopping.
+- It needs wireless debugging and, in AI Hub Admin, the switch **See what runs**; in Test Host **Let AI Hub see what runs**, or the one for stopping.
 
 **Stop apps:**
 
@@ -61,12 +63,12 @@ cd android
 - **Keep** (or **Choose apps to keep**) is your list of apps that are never stopped. Home screen, calls, messages, keyboard, alarm clock and the like are always kept; the screen names them.
 - **Last cleanup** says what stopped, what was kept and why, and what could not be controlled, such as an app that came back.
 - **AI apps, never in the background** switches on Android's "Battery usage: Restricted" for ChatGPT, Gemini, Claude and others. Android then ends their work about a minute after you leave them, also a voice chat you started yourself, and also after a restart. It does not hold the phone's assistant: **Change the phone's assistant** opens the setting for that.
-- It needs **AI Hub Test Host** with wireless debugging and its switch **Let AI Hub stop other apps** ([how and limits](https://github.com/amkoval/akm/blob/main/src/ai-hub/docs/test-host.md#phone-cleanup)). Without it, the screen opens each app's page so that you can stop it by hand.
+- It needs wireless debugging and, in AI Hub Admin, the switch **Stop and restrict apps**; in Test Host **Let AI Hub stop other apps** ([how and limits](https://github.com/amkoval/akm/blob/main/src/ai-hub/docs/test-host.md#phone-cleanup)). Without it, the screen opens each app's page so that you can stop it by hand.
 - A stopped app shows no messages, reminders or alarms until you open it again. Android does not say who started an app, so AI Hub cannot block only the starts you did not make.
 
 ### Updates
 
-With **Update by itself** (Configuration, off at first) the app installs new builds over Wi-Fi. It reads `ai-hub-phone.apk.json` from the release, checks the SHA-256, and Android accepts only the same signing key.
+With **Update by itself** (Configuration, off at first) the app installs new builds over Wi-Fi. It reads `ai-hub-phone.apk.json` from the release, checks the SHA-256, and Android accepts only the same signing key. When AI Hub Admin is installed and its switch for updating AI Hub is on, Admin does this instead.
 
 CI (`.github/workflows/android.yml`) runs both and publishes the APK as the `android-latest` release on `main`. Builds are signed with a shared test key (password `android`) so each one installs over the last. The key is not in the repository: CI takes it from the secret `ANDROID_TEST_KEYSTORE_BASE64`, a local build from `~/.android/akm-test.keystore`; without it the SDK's own debug key signs and the APK does not install over the published ones. Firebase client values are in `android/firebase.properties`.
 

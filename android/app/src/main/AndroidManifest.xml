@@ -28,6 +28,7 @@
 
     <queries>
         <package android:name="ai.hub.testhost" />
+        <package android:name="ai.hub.admin" />
         <!-- The apps the System screen lists to stop by hand. -->
         <intent>
             <action android:name="android.intent.action.MAIN" />

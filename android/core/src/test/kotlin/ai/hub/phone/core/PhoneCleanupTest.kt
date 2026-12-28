@@ -37,6 +37,14 @@ class PhoneCleanupTest {
     }
 
     @Test
+    fun readsWhatAdminSaysAboutAChangeAndAnUpdate() {
+        assertEquals("Keyboard.", PhoneCleanup.failure("""{"results":[{"package":"com.example.keys","result":"failed","why":"Keyboard."}]}"""))
+        assertNull(PhoneCleanup.failure("""{"results":[{"package":"com.example.notes","result":"restricted"}]}"""))
+        assertNull(PhoneCleanup.failure("""{"package":"com.example.notes","restricted":true}"""), "Test Host's answer")
+        assertEquals(listOf(true, false, false), listOf("""{"switches":{"update":true}}""", """{"switches":{"update":false}}""", "{}").map(PhoneCleanup::mayUpdate))
+    }
+
+    @Test
     fun saysWhenAnAnswerCannotBeRead() {
         assertFailsWith<IllegalArgumentException> { PhoneCleanup.apps("no") }
         assertNull(CleanupReport.parse("{}"))

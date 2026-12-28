@@ -72,7 +72,7 @@ data class CleanupReport(val at: Long, val results: List<AppResult>) {
     }
 }
 
-/** Reads what AI Hub Test Host answers, and knows which apps are AI apps and messengers. */
+/** Reads what AI Hub Admin or AI Hub Test Host answers, and knows which apps are AI apps and messengers. */
 object PhoneCleanup {
     val AI_APPS = setOf(
         "com.openai.chatgpt", "com.google.android.apps.bard", "com.google.android.googlequicksearchbox", "com.google.android.apps.googleassistant", "com.anthropic.claude",
@@ -104,5 +104,15 @@ object PhoneCleanup {
         AppResult(name, r.string("label") ?: label(name) ?: name, AppOutcome.entries.find { it.wire == r.string("result") } ?: AppOutcome.FAILED, r.string("why"))
     }
 
-    internal const val UNREADABLE = "AI Hub Test Host gave an answer this app cannot read. Update both apps."
+    /** Why a change to one app did not happen, or null when it did. */
+    fun failure(json: String): String? =
+        jsonObject(json, UNREADABLE).objects("results").firstOrNull { it.string("result") == "failed" }?.let { it.string("why") ?: "It could not be changed." }
+
+    /** From Admin's version answer. */
+    fun mayUpdate(json: String): Boolean = (jsonObject(json, UNREADABLE)["switches"] as? JsonObject)?.flag("update") == true
+
+    /** When Admin has installed a new version, Android ends this app, so this is mostly read when there was none. */
+    fun updated(json: String): String = if (jsonObject(json, UNREADABLE).flag("updated") == true) "Installed a new version." else "This is the newest version."
+
+    internal const val UNREADABLE = "The other AI Hub app gave an answer this app cannot read. Update both apps."
 }

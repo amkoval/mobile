@@ -37,6 +37,7 @@ class SystemActivity : Activity() {
     /** Why the phone's apps cannot be listed or stopped from here. */
     private var problem: String? = null
     private var showNeeded = false
+    private lateinit var pretended: View
     private val jobs = OneAtATime(this)
     private val settings by lazy { Settings(this) }
 
@@ -48,6 +49,8 @@ class SystemActivity : Activity() {
         stopping = savedInstanceState?.getBoolean(STOPPING) == true
         parts = LinearLayout(this)
         column.addView(parts)
+        pretended = warning(Admin.NOT_GENUINE)
+        column.addView(pretended)
         column.gap(12)
         said = banner(selectable = true)
         column.addView(said, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply { bottomMargin = dp(12) })
@@ -64,7 +67,15 @@ class SystemActivity : Activity() {
 
     override fun onResume() {
         super.onResume()
+        Admin.shownOn(this)
         open()
+    }
+
+    @Deprecated("Deprecated in Java")
+    override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
+        @Suppress("DEPRECATION")
+        super.onActivityResult(requestCode, resultCode, data)
+        Admin.closed(requestCode)
     }
 
     override fun onPause() {
@@ -73,6 +84,7 @@ class SystemActivity : Activity() {
     }
 
     private fun open() {
+        pretended.visibility = if (Admin.pretended(this)) View.VISIBLE else View.GONE
         parts.removeAllViews()
         for ((i, part) in listOf("What runs" to false, "Stop apps" to true).withIndex()) {
             val (label, stops) = part
@@ -293,7 +305,7 @@ class SystemActivity : Activity() {
         content.addView(card)
     }
 
-    /** Why Test Host gives nothing now, and the ways on. */
+    /** Why the app with the rights gives nothing now, and the ways on. */
     fun refused(title: String, why: String, explanation: String, again: () -> Unit): LinearLayout = box().apply {
         addView(text(title, 18f, bold = true))
         gap(6)
@@ -301,15 +313,16 @@ class SystemActivity : Activity() {
         gap(6)
         addView(text(explanation, 14f, Palette.muted))
         gap(12)
-        packageManager.getLaunchIntentForPackage(PhoneControl.TEST_HOST)?.let { testHost ->
-            addView(action("Open AI Hub Test Host") { startActivity(testHost) })
+        val (helper, name) = PhoneControl.helper(context)
+        packageManager.getLaunchIntentForPackage(helper)?.let { open ->
+            addView(action("Open $name") { startActivity(open) })
             gap(10)
         }
         addView(action("Try again", false, again))
     }
 
     private fun byHand(why: String) {
-        content.addView(refused("Apps cannot be stopped from here now", why, "Android lets no ordinary app stop others. AI Hub Test Host can do it with wireless debugging, once you allow it there.", ::load))
+        content.addView(refused("Apps cannot be stopped from here now", why, "Android lets no ordinary app stop others. ${PhoneControl.helper(this).second} can do it with wireless debugging, once you allow it there.", ::load))
 
         content.addView(section("STOP BY HAND"))
         content.addView(muted("Open an app here and tap \"Force stop\". To keep it out of the background, open its battery usage there and choose \"Restricted\"."))
@@ -322,7 +335,7 @@ class SystemActivity : Activity() {
             content.gap(12)
             content.addView(muted("With notification access (under Permissions) this list also names other apps that work in the background."))
         }
-        limits("Without AI Hub Test Host, AI Hub cannot see all running apps.")
+        limits("Without ${PhoneControl.helper(this).second}, AI Hub cannot see all running apps.")
     }
 
     private fun infoRow(app: PhoneApp) =

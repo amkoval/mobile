@@ -14,8 +14,9 @@ import ai.hub.phone.core.PhoneApps
 import ai.hub.phone.core.PhoneCleanup
 
 /**
- * Lists, stops and restricts the phone's apps through AI Hub Test Host, which holds the rights for it (wireless
- * debugging, set up by the user). Without it Android gives an app no way to do this. All calls block.
+ * Lists, stops and restricts the phone's apps through AI Hub Admin, or without it through AI Hub Test Host. They hold
+ * the rights for it (wireless debugging, set up by the user); Android gives an ordinary app no way to do this. All
+ * calls block.
  */
 object PhoneControl {
     const val TEST_HOST = "ai.hub.testhost"
@@ -23,9 +24,15 @@ object PhoneControl {
     const val TOO_OLD = "Update AI Hub Test Host. The one on this phone is too old for this."
     private const val PART_OF_ANDROID = "Part of Android"
 
-    /** Asks Test Host for a method, with its app or its list of apps; a test puts its own here. */
+    /** Asks the app with the rights for a method, with its app or its list of apps; a test puts its own here. */
     @Volatile
-    var ask: (Context, String, String?, List<String>) -> String = ::askTestHost
+    var ask: (Context, String, String?, List<String>) -> String = { context, method, arg, packages ->
+        // The genuine Admin's refusal is not a reason to go around it.
+        if (Admin.installed(context)) Admin.ask(context, method, listOfNotNull(arg) + packages) else askTestHost(context, method, arg, packages)
+    }
+
+    /** The app to open, by its package, and its name. */
+    fun helper(context: Context) = if (Admin.installed(context)) Admin.PACKAGE to "AI Hub Admin" else TEST_HOST to "AI Hub Test Host"
 
     private fun askTestHost(context: Context, method: String, arg: String?, packages: List<String>): String {
         val manager = context.packageManager
@@ -55,8 +62,9 @@ object PhoneControl {
         val apps = PhoneApps(apps(context), settings.keptApps)
         val (own, others) = apps.toStop.filter { it.packageName in wanted }.partition { it.packageName == context.packageName }
         val results = mutableListOf<AppResult>()
-        own.forEach { results += AppResult(it.packageName, it.label, AppOutcome.STOPPED, stopOwn(context)) }
+        // The others first: when the user declines or it fails, nothing at all is stopped.
         if (others.isNotEmpty()) results += PhoneCleanup.results(ask(context, "stop", null, others.map { it.packageName }), others)
+        own.forEach { results += AppResult(it.packageName, it.label, AppOutcome.STOPPED, stopOwn(context)) }
         results += apps.kept.filter { it.running }.map { AppResult(it.packageName, it.label, AppOutcome.KEPT, "On your list") }
         results += apps.needed.filter { it.needed != PART_OF_ANDROID }.map { AppResult(it.packageName, it.label, AppOutcome.KEPT, it.needed) }
         return CleanupReport(System.currentTimeMillis(), results).also { settings.lastCleanup = it }
@@ -68,10 +76,10 @@ object PhoneControl {
     }
 
     fun restrict(context: Context, packageName: String, on: Boolean) {
-        ask(context, if (on) "restrict" else "unrestrict", packageName, emptyList())
+        PhoneCleanup.failure(ask(context, if (on) "restrict" else "unrestrict", packageName, emptyList()))?.let { error(it) }
     }
 
-    /** Without Test Host: apps with a lasting notification, then the AI apps on this phone. */
+    /** Without the rights: apps with a lasting notification, then the AI apps on this phone. */
     fun byHand(context: Context): List<PhoneApp> {
         val packages = context.packageManager
         val lasting = MediaListener.lasting().orEmpty()

@@ -13,12 +13,16 @@ import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageInstaller
 import android.os.Build
+import ai.hub.phone.core.PhoneCleanup
 import ai.hub.phone.core.SelfUpdate
 import java.io.File
 import java.net.URI
 import kotlin.concurrent.thread
 
-/** Installs a newer version of this app from its public release: twice a day when switched on, and on request. */
+/**
+ * Installs a newer version of this app from its public release: twice a day when switched on, and on request. AI Hub
+ * Admin does it when the user has switched that on there.
+ */
 object Updates {
     private const val JOB = 1
     private const val EVERY_MS = 12 * 3600_000L
@@ -31,10 +35,18 @@ object Updates {
         jobs.schedule(JobInfo.Builder(JOB, ComponentName(context, UpdateJob::class.java)).setPeriodic(EVERY_MS).setRequiredNetworkType(JobInfo.NETWORK_TYPE_UNMETERED).build())
     }
 
-    /** Blocks; returns what there is to say. Android ends the app when it replaces it. */
+    const val WITH_ADMIN = "Checking… If AI Hub Admin sends a notification, tap it to install."
+
+    /** Blocks; returns what there is to say, and calls [withAdmin] before Admin takes over. Android ends the app when it replaces it. */
     @Synchronized
-    fun check(context: Context): String {
+    fun check(context: Context, withAdmin: () -> Unit = {}): String {
         if (DrivingService.running || WakeState.now.listening) return "Not while the app is listening."
+        if (Admin.updates(context)) {
+            withAdmin()
+            // One updater at a time: an installation of this app's own may still wait for the user.
+            context.packageManager.packageInstaller.run { mySessions.forEach { runCatching { abandonSession(it.sessionId) } } }
+            return runCatching { Admin.ask(context, "update_ai_hub", emptyList()) }.fold(PhoneCleanup::updated) { it.message ?: it.javaClass.simpleName }
+        }
         if (!context.packageManager.canRequestPackageInstalls()) return "Allow \"Install unknown apps\" for AI Hub first."
         val apk = File(context.cacheDir, "update.apk")
         return try {
