@@ -84,7 +84,7 @@ internal fun Modifier.named(name: String) = semantics { text = AnnotatedString(n
 
 /** The inside of a field, with its [name] in it as long as it is [empty]. */
 @Composable
-internal fun Inside(name: String, empty: Boolean, style: TextStyle, modifier: Modifier, field: @Composable () -> Unit) = Box(modifier.heightIn(min = Size.target), Alignment.CenterStart) {
+internal fun Inside(name: String, empty: Boolean, style: TextStyle, modifier: Modifier, field: @Composable () -> Unit) = Box(Modifier.heightIn(min = Size.target).then(modifier), Alignment.CenterStart) {
     if (empty) Text(name, Modifier.clearAndSetSemantics {}, MaterialTheme.colorScheme.onSurfaceVariant, style = style)
     field()
 }
