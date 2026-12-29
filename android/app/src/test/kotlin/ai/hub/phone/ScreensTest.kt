@@ -758,14 +758,16 @@ class ScreensTest {
 
     private fun Activity.all() = views(window.decorView)
 
-    /** Every label is fully visible: none is cut off or broken inside a word. */
+    /** Every label is fully visible: none is cut off or broken inside a word. A hash is longer than a line, so it has to break. */
     private fun checkLabels(activity: Activity) = checkLabels(activity.all())
 
     private fun checkLabels(views: List<View>) = views.filterIsInstance<TextView>().filter { it.isShown && it.layout != null && it.text.isNotEmpty() }.forEach { view ->
         val layout = view.layout
+        val hashes = Regex("\\b[0-9a-f]{64}\\b").findAll(view.text).map { it.range }.toList()
         assertTrue("\"${view.text}\" does not fit its height", layout.height <= view.height - view.paddingTop - view.paddingBottom)
         for (line in 0 until layout.lineCount - 1) {
             val end = layout.getLineEnd(line)
+            if (hashes.any { end - 1 in it && end in it }) continue
             assertTrue("\"${view.text}\" breaks inside a word", !(view.text[end - 1].isLetter() && view.text[end].isLetter()))
         }
     }
