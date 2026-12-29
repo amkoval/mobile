@@ -58,7 +58,8 @@ jobs:
       - run: .\gradlew.bat -p ..\desktop --continue :core:test :ui:test :host:test :app:test
         working-directory: android
       # The tests run in the whole JDK. The app gets a smaller runtime, where a module can be missing.
-      - run: |
+      - if: ${{ !cancelled() }}
+        run: |
           .\gradlew.bat -p ..\desktop :app:runtime :app:startFiles
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
           ..\desktop\app\build\dist\runtime\bin\java.exe '@..\desktop\app\build\dist\start.args' ai.hub.desktop.MainKt --memory
