@@ -7,7 +7,7 @@ import org.gradle.maven.MavenPomArtifact
 // POM or the parent of that names, and the texts an app has to show. It fails on what nobody has looked at yet: another licence than Apache
 // 2.0, an MIT one without its text in mit-<library>.txt, or another Skiko than the one skia.txt was written for.
 val of = extra["licencesOf"] as String
-val texts = rootDir.resolve("../compose/licences")
+val texts = if (extra.has("licenceTexts")) extra["licenceTexts"] as File else rootDir.resolve("../compose/licences")
 val made = layout.buildDirectory.file("licences/LIBRARIES.txt")
 val query = dependencies
 val chosen = configurations

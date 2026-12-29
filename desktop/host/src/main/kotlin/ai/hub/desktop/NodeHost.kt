@@ -3,8 +3,6 @@ package ai.hub.desktop
 import ai.hub.phone.sessions.CoreHost
 import java.io.File
 import java.io.IOException
-import java.util.concurrent.LinkedBlockingQueue
-import kotlin.concurrent.thread
 
 /** Runs the session core, [program], in [node] beside the app. */
 class NodeHost(private val node: File, private val program: File) : CoreHost {
@@ -25,48 +23,15 @@ class NodeHost(private val node: File, private val program: File) : CoreHost {
         override fun end() {}
     }
 
-    private class Running(private val process: Process, private val listener: CoreHost.Listener) : CoreHost.Core {
-        /** Written on a thread of its own: a program that hangs and stops reading must not hold up the app. */
-        private val out = LinkedBlockingQueue<String>()
-
-        @Volatile
-        private var over = false
+    private class Running(process: Process, private val listener: CoreHost.Listener) : CoreHost.Core {
+        private val lines = Lines(process, "core")
 
         init {
-            val writer = thread(isDaemon = true, name = "core-in") {
-                try {
-                    process.outputStream.bufferedWriter().use {
-                        while (true) {
-                            it.write(out.take())
-                            it.write("\n")
-                            it.flush()
-                        }
-                    }
-                } catch (_: IOException) {
-                    // The program is gone; the other thread tells of it.
-                } catch (_: InterruptedException) {
-                }
-            }
-            thread(isDaemon = true, name = "core-out") {
-                try {
-                    process.inputStream.bufferedReader().forEachLine { if (!over) listener.said(it) }
-                } catch (_: IOException) {
-                    // The same as its end.
-                }
-                process.destroyForcibly()
-                writer.interrupt()
-                if (!over) listener.ended(CoreHost.End.DIED)
-            }
+            lines.read(listener::said) { listener.ended(CoreHost.End.DIED) }
         }
 
-        override fun post(text: String) {
-            out.add(text)
-        }
-
-        override fun end() {
-            over = true
-            process.destroyForcibly()
-        }
+        override fun post(text: String) = lines.post(text)
+        override fun end() = lines.end()
     }
 }
 

@@ -1,8 +1,11 @@
 package ai.hub.desktop
 
 import ai.hub.app.host.Build
+import ai.hub.app.host.hostHasToShow
+import ai.hub.app.host.HostWindow
 import ai.hub.app.host.PreviewHost
 import ai.hub.app.host.PreviewWindow
+import ai.hub.phone.app.InterfaceChoice
 import ai.hub.phone.app.Platform
 import ai.hub.phone.sessions.ClientType
 import ai.hub.phone.sessions.FileSaved
@@ -11,6 +14,7 @@ import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
@@ -71,11 +75,13 @@ fun main(arguments: Array<String>) {
     val node = installedNode() ?: File("node.exe")
     val worker = Executors.newSingleThreadExecutor { thread(start = false, isDaemon = true, name = "app", block = it::run) }
     val saved = FileSaved(places.saved)
+    // Only in a build that was given it. The sample is there to try the app, and to make the class archive.
+    val bezier = System.getProperty("ai.hub.bezier")?.let { OutsideWindow.command(File(it)) }
     val preview = PreviewHost(
         NodeHost(node, File(files, "app-core.cjs")), DpapiVault(places.computer), DpapiVault(places.hub), saved,
         Platform.WINDOWS, ClientType.BROWSER, CoroutineScope(SupervisorJob() + worker.asCoroutineDispatcher()),
         Build(System.getProperty("ai.hub.version") ?: "unknown", newest = null) { listOf("LIBRARIES.txt", "NOTICES.txt").joinToString("\n") { File(files, it).readText() } },
-        ::qrCode, LineMicrophone(),
+        ::qrCode, LineMicrophone(), listOfNotNull(PreviewHost.COMPOSE, BEZIER.takeIf { bezier != null }),
     ) { link -> withContext(Dispatchers.IO) { runCatching { Desktop.getDesktop().browse(URI(link)) }.isSuccess } }
     val systemText = systemTextScale()
 
@@ -116,13 +122,52 @@ fun main(arguments: Array<String>) {
             return true
         }
 
+        // Asked once for each window that opens.
+        var drawn by remember { mutableStateOf(if (once) PreviewHost.COMPOSE.id else preview.setting.opening()) }
+        var note by remember { mutableStateOf<String?>(null) }
+        val textScale = systemText * percent / 100
+        LaunchedEffect(Unit) { if (sample) connectSample(preview, node, files) }
+
+        fun reopen() {
+            note = null
+            drawn = preview.setting.opening()
+        }
+
+        if (drawn == BEZIER.id && bezier != null) {
+            var connecting by remember { mutableStateOf(false) }
+            LaunchedEffect(Unit) {
+                preview.app.window(true)
+                when (OutsideWindow(bezier + listOf("--zoom", textScale.toString()), preview.app) { connecting = true }.run()) {
+                    OutsideWindow.End.CLOSED -> close()
+                    OutsideWindow.End.FAILED -> {
+                        note = "The Bézier interface did not open. Windows can block it. This is Compose."
+                        drawn = PreviewHost.COMPOSE.id
+                    }
+                }
+            }
+            if (connecting || hostHasToShow(preview)) {
+                fun closed() {
+                    // Without the core the other window is of no use.
+                    if (preview.app.phase.value is Phase.Failed) return close()
+                    connecting = false
+                    preview.reviewed()
+                    preview.withdraw(preview.offered.value)
+                }
+                // In front: the other program has the focus, and Windows does not let this one take it.
+                Window(onCloseRequest = ::closed, state = rememberWindowState(size = DpSize(720.dp, 780.dp)), title = TITLE, alwaysOnTop = true) {
+                    LaunchedEffect(Unit) { this@Window.window.iconImages = icons }
+                    HostWindow(preview, isSystemInDarkTheme(), textScale, connecting, { connecting = false }, ::reopen)
+                }
+            }
+            return@application
+        }
+
         Window(onCloseRequest = ::close, state = window, title = if (sample) "$TITLE (sample data)" else TITLE, onKeyEvent = ::pressed) {
             // Not the parameter icon, which makes one small picture and enlarges it.
             LaunchedEffect(Unit) { this@Window.window.iconImages = icons }
             SideEffect { preview.look.appText = percent / 100f }
             LaunchedEffect(window.isMinimized) { preview.app.window(!window.isMinimized) }
             LaunchedEffect(Unit) {
-                if (sample) connectSample(preview, node, files)
                 if (!once) return@LaunchedEffect
                 snapshotFlow { preview.state.objectives?.current == true && preview.state.sessions?.current == true }.first { it }
                 repeat(2) { withFrameNanos {} }
@@ -131,7 +176,7 @@ fun main(arguments: Array<String>) {
             }
             // Escape. An open menu or window comes after this one, so it is closed first.
             NavigationBackHandler(rememberNavigationEventState(NavigationEventInfo.None), isBackEnabled = preview.state.canBack) { preview.state.back() }
-            PreviewWindow(preview, isSystemInDarkTheme(), systemText * percent / 100)
+            PreviewWindow(preview, isSystemInDarkTheme(), textScale, ::reopen, note)
         }
     }
 }
@@ -151,6 +196,8 @@ private suspend fun connectSample(preview: PreviewHost, node: File, files: File)
 }
 
 private const val TITLE = "AI Hub Preview"
+
+private val BEZIER = InterfaceChoice.Choice("bezier", "Bézier")
 
 /** The entry in the Start menu has the same one, see install.ps1. */
 private const val APP_ID = "ai.hub.preview"

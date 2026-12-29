@@ -7,16 +7,21 @@ Needs Node 22 or later, pnpm and JDK 21, and no administrator rights. The pairin
 program folder, so an update keeps them. When something fails, the installed version stays as it is.
 .PARAMETER To
 The program folder.
+.PARAMETER Bezier
+The program of the Bezier interface, its .dll. Without it the app has only Compose.
 .PARAMETER StartMenu
 The folder for the entry "AI Hub Preview".
 #>
 param(
     [string]$To = (Join-Path $env:LOCALAPPDATA 'Programs\AI Hub Preview'),
+    [string]$Bezier,
     [string]$StartMenu = [Environment]::GetFolderPath('Programs')
 )
 $ErrorActionPreference = 'Stop'
 $root = Split-Path $PSScriptRoot
+if ($Bezier) { $Bezier = (Resolve-Path $Bezier).ProviderPath }
 $To = $ExecutionContext.SessionState.Path.GetUnresolvedProviderPathFromPSPath($To).TrimEnd('\')
+$interface = @(if ($Bezier) { "-Pbezier=$Bezier" })
 $current = Join-Path $To 'current'
 # The app cannot be moved after its build, so each version is built into a folder of its own, and "current" leads to it.
 $new = Join-Path $To ('app-' + (Get-Date -Format 'yyyyMMdd-HHmmss'))
@@ -90,7 +95,7 @@ try {
         Invoke-Step 'Getting the packages' "$root\session-core" { pnpm install --frozen-lockfile }
         Invoke-Step 'Building the app core' "$root\session-core" { pnpm run bundle }
         # Its last step starts the app once with sample data, so a version that does not start is not installed.
-        Invoke-Step 'Building the app' "$root\android" { .\gradlew.bat -p ..\desktop --no-daemon --console=plain :app:dist "-Pto=$new" }
+        Invoke-Step 'Building the app' "$root\android" { .\gradlew.bat -p ..\desktop --no-daemon --console=plain :app:dist "-Pto=$new" @interface }
         Remove-Item "$new\start-sample.cmd", "$new\core\sample-computer.cjs"
         Assert-Closed
 

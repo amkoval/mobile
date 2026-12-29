@@ -3,6 +3,7 @@ package ai.hub.app.host
 import ai.hub.app.ui.AiHubTheme
 import ai.hub.app.ui.Corner
 import ai.hub.app.ui.Outlined
+import ai.hub.app.ui.Size as Sizes
 import ai.hub.app.ui.Space
 import ai.hub.app.ui.App
 import ai.hub.phone.app.About
@@ -20,6 +21,7 @@ import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.Row
@@ -28,6 +30,8 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.foundation.verticalScroll
@@ -35,6 +39,7 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -59,6 +64,7 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.input.KeyboardType
@@ -77,21 +83,48 @@ import kotlinx.coroutines.withContext
 
 /**
  * All of the window: the screens, and above them what only the host may do, which is to connect and to allow a request.
- * [guard] is run within each window of the host, to protect it in the way of the system.
+ * [guard] is run within each window of the host, to protect it in the way of the system. [reopen] opens the window again,
+ * with the interface that was chosen; null: only the next start of the app does. [note]: what the user has to know first.
  */
 @Composable
-fun PreviewWindow(preview: PreviewHost, dark: Boolean, textScale: Float = 1f, guard: @Composable () -> Unit = {}) = AiHubTheme(dark, textScale) {
+fun PreviewWindow(preview: PreviewHost, dark: Boolean, textScale: Float = 1f, reopen: (() -> Unit)? = null, note: String? = null, guard: @Composable () -> Unit = {}) = AiHubTheme(dark, textScale) {
     val phase by preview.app.phase.collectAsState()
-    val review by preview.review.collectAsState()
     var connecting by rememberSaveable { mutableStateOf(false) }
+    var noted by remember(note) { mutableStateOf(note) }
     Column {
         (phase as? Phase.Failed)?.let { Failed(it.why, preview) }
+        noted?.let { Strip(it, "Close") { noted = null } }
         App(preview.state, preview.look) { connecting = true }
     }
+    HostWindows(preview, connecting, { connecting = false }, reopen, guard)
+}
+
+/** Whether the host has something to show by itself, when the screens are in the window of another program. */
+@Composable
+fun hostHasToShow(preview: PreviewHost): Boolean {
+    val phase by preview.app.phase.collectAsState()
+    val review by preview.review.collectAsState()
+    val offered by preview.offered.collectAsState()
+    return phase is Phase.Failed || review != null || offered != null
+}
+
+/** What only the host may show, without the screens: the content of a window beside the one that shows them. [guard]: as for [PreviewWindow]. */
+@Composable
+fun HostWindow(preview: PreviewHost, dark: Boolean, textScale: Float, connecting: Boolean, onConnected: () -> Unit, reopen: () -> Unit, guard: @Composable () -> Unit = {}) = AiHubTheme(dark, textScale) {
+    val phase by preview.app.phase.collectAsState()
+    Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
+        Column { (phase as? Phase.Failed)?.let { Failed(it.why, preview) } }
+    }
+    HostWindows(preview, connecting, onConnected, reopen, guard)
+}
+
+@Composable
+private fun HostWindows(preview: PreviewHost, connecting: Boolean, onConnected: () -> Unit, reopen: (() -> Unit)?, guard: @Composable () -> Unit) {
+    val review by preview.review.collectAsState()
     var licences by rememberSaveable { mutableStateOf(false) }
-    if (connecting) HostWindow("Connections", { connecting = false }, guard) {
+    if (connecting) HostWindow("Connections", onConnected, guard) {
         Connections(preview)
-        ThisApp(preview) { licences = true }
+        ThisApp(preview, reopen) { licences = true }
     }
     if (licences) HostWindow("Licences", { licences = false }, guard, scrolls = false) { Licences(preview.build) }
     review?.let { about -> HostWindow("Allow this?", preview::reviewed, guard) { Decide(preview, about) } }
@@ -100,17 +133,22 @@ fun PreviewWindow(preview: PreviewHost, dark: Boolean, textScale: Float = 1f, gu
 }
 
 @Composable
-private fun Failed(why: Phase.Why, preview: PreviewHost) = Surface(Modifier.fillMaxWidth(), color = MaterialTheme.colorScheme.errorContainer) {
+private fun Failed(why: Phase.Why, preview: PreviewHost) = Strip(
+    when (why) {
+        Phase.Why.UNSUPPORTED -> if (preview.platform == Platform.WINDOWS) "The app needs Node.js 22 or later on this computer." else "The app needs a newer Android System WebView. Update it in the Play Store."
+        Phase.Why.STORAGE -> "The app cannot save its data. Is there free space?"
+        Phase.Why.WRONG_CONTRACT -> "The parts of the app do not fit together. Install it again."
+        Phase.Why.CREDENTIAL_LOST -> "The saved pairing link can no longer be read. Pair the computer again."
+        Phase.Why.CRASHED -> "The app stopped working several times."
+    },
+    "Try again", preview.app::retry,
+)
+
+@Composable
+private fun Strip(text: String, button: String, onButton: () -> Unit) = Surface(Modifier.fillMaxWidth(), color = MaterialTheme.colorScheme.errorContainer) {
     Row(Modifier.safeDrawingPadding().padding(start = Space.l, end = Space.xs), verticalAlignment = Alignment.CenterVertically) {
-        val text = when (why) {
-            Phase.Why.UNSUPPORTED -> if (preview.platform == Platform.WINDOWS) "The app needs Node.js 22 or later on this computer." else "The app needs a newer Android System WebView. Update it in the Play Store."
-            Phase.Why.STORAGE -> "The app cannot save its data. Is there free space?"
-            Phase.Why.WRONG_CONTRACT -> "The parts of the app do not fit together. Install it again."
-            Phase.Why.CREDENTIAL_LOST -> "The saved pairing link can no longer be read. Pair the computer again."
-            Phase.Why.CRASHED -> "The app stopped working several times."
-        }
         Text(text, Modifier.weight(1f).padding(vertical = Space.s).semantics { liveRegion = LiveRegionMode.Polite })
-        TextButton(preview.app::retry) { Text("Try again") }
+        TextButton(onButton) { Text(button) }
     }
 }
 
@@ -274,7 +312,7 @@ private fun Offer(preview: PreviewHost, offered: Offered) {
 }
 
 @Composable
-private fun ThisApp(preview: PreviewHost, onLicences: () -> Unit) {
+private fun ThisApp(preview: PreviewHost, reopen: (() -> Unit)?, onLicences: () -> Unit) {
     val scope = rememberCoroutineScope()
     var problem by remember { mutableStateOf<String?>(null) }
     Heading("This app")
@@ -284,6 +322,30 @@ private fun ThisApp(preview: PreviewHost, onLicences: () -> Unit) {
         Outlined(onLicences) { Text("Licences") }
     }
     problem?.let { Text(it, Modifier.semantics { liveRegion = LiveRegionMode.Polite }) }
+    Interfaces(preview, reopen)
+}
+
+/** Nothing where this build has only one. */
+@Composable
+private fun Interfaces(preview: PreviewHost, reopen: (() -> Unit)?) {
+    val scope = rememberCoroutineScope()
+    var state by remember { mutableStateOf(preview.setting.state()) }
+    if (state.choices.size < 2) return
+    Heading("Interface")
+    Quiet("It draws the same app in another way. Your connections and drafts stay.")
+    Column(Modifier.selectableGroup()) {
+        for (choice in state.choices) {
+            fun choose() {
+                scope.launch { state = withContext(Dispatchers.IO) { runCatching { preview.setting.choose(choice.id) }; preview.setting.state() } }
+            }
+            Row(Modifier.fillMaxWidth().heightIn(min = Sizes.target).selectable(choice.id == state.next, role = Role.RadioButton, onClick = ::choose), Arrangement.spacedBy(Space.s), Alignment.CenterVertically) {
+                RadioButton(choice.id == state.next, onClick = null)
+                Text(choice.title)
+            }
+        }
+    }
+    if (state.next == state.now) return
+    if (reopen == null) Text("The next start of the app uses it.") else Button(reopen) { Text("Open it now") }
 }
 
 /** In paragraphs, since it is too long to be laid out at once. A title stands between two lines of "=". */

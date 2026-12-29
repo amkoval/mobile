@@ -1,10 +1,12 @@
 package ai.hub.desktop
 
 import ai.hub.app.host.Build
+import ai.hub.app.host.HostWindow
 import ai.hub.app.host.PreviewHost
 import ai.hub.app.host.PreviewWindow
 import ai.hub.phone.app.AskProblem
 import ai.hub.phone.app.Microphone
+import ai.hub.phone.app.InterfaceChoice
 import ai.hub.phone.app.Platform
 import ai.hub.phone.app.Unanswered
 import ai.hub.phone.sessions.ClientType
@@ -51,6 +53,12 @@ class Preview private constructor(private val test: DesktopComposeUiTest, privat
     var scale by mutableStateOf(1f)
     var focused by mutableStateOf(true)
     val opened = mutableListOf<String>()
+    var note by mutableStateOf<String?>(null)
+    var reopened = 0
+
+    /** Only the host's own window, as beside an interface that is a program of its own. */
+    var outside by mutableStateOf(false)
+    var connecting by mutableStateOf(false)
 
     /** Whether it is open. It hears one short sound each time. */
     @Volatile var listening = false
@@ -77,7 +85,7 @@ class Preview private constructor(private val test: DesktopComposeUiTest, privat
     private fun made() = PreviewHost(
         NodeHost(node, File("../../session-core/dist/app-core.cjs")), secrets.first, secrets.second, FileSaved(folder), Platform.WINDOWS, ClientType.BROWSER, CoroutineScope(worker.asCoroutineDispatcher()),
         Build("of the test", newest = null) { File("build/licences/LIBRARIES.txt").readText() + "\n" + File("../../session-core/dist/NOTICES.txt").readText() },
-        ::qrCode, microphone,
+        ::qrCode, microphone, listOf(PreviewHost.COMPOSE, InterfaceChoice.Choice("other", "Another one")),
     ) { opened += it; true }
 
     fun connect() = runBlocking {
@@ -97,7 +105,9 @@ class Preview private constructor(private val test: DesktopComposeUiTest, privat
         val window = object : WindowInfo {
             override val isWindowFocused get() = focused
         }
-        CompositionLocalProvider(LocalWindowInfo provides window) { key(host) { PreviewWindow(host, dark, scale) } }
+        CompositionLocalProvider(LocalWindowInfo provides window) {
+            key(host) { if (outside) HostWindow(host, dark, scale, connecting, { connecting = false }) { reopened++ } else PreviewWindow(host, dark, scale, { reopened++ }, note) }
+        }
     }
 
     /** All that is saved in files, which must never have a secret in it. */

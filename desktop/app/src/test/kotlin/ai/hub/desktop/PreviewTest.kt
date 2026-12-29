@@ -288,6 +288,48 @@ class PreviewTest {
     }
 
     @Test
+    fun choosesTheInterface() = Preview.run(720, 780) { app ->
+        app.has("Trip to Lviv")
+        app.note = "The other one did not open."
+        app.has("The other one did not open.")
+        app.picture("interface-note")
+        onNodeWithText("Close").performClick()
+        app.gone("The other one did not open.")
+
+        app.outside = true
+        app.gone("Trip to Lviv")
+        app.connecting = true
+        app.has("Another one")
+        app.gone("Open it now")
+        onNodeWithText("Another one").performScrollTo().performClick()
+        app.has("Open it now")
+        onNodeWithText("Open it now").performScrollTo()
+        app.picture("interface-choice")
+        assertEquals("compose", app.host.setting.state().now)
+        onNodeWithText("Open it now").performClick()
+        assertEquals(1, app.reopened)
+        assertEquals("other", app.host.setting.opening())
+    }
+
+    @Test
+    fun allowsWithoutTheScreens() = Preview.run(720, 780) { app ->
+        app.has("Papers and taxes")
+        runOnUiThread { app.host.state.go("sessions/s0") }
+        app.has("Asks for permission")
+        onNodeWithText("Review").performClick()
+        app.has("Allow this?")
+        app.outside = true
+        app.gone("Asks for permission")
+        app.has("Allow this?")
+        app.picture("interface-allow")
+        onNodeWithText("Allow").performClick()
+        app.gone("Allow this?")
+        app.outside = false
+        app.has("I have to read the letter")
+        app.gone("Asks for permission")
+    }
+
+    @Test
     fun looksRight() {
         for ((form, size) in mapOf("narrow" to (412 to 860), "wide" to (1200 to 800))) Preview.run(size.first, size.second) { app ->
             fun go(path: String, shows: String) {

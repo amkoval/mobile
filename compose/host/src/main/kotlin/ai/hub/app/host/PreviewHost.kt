@@ -50,7 +50,8 @@ class Build(val version: String, val newest: String?, val licences: () -> String
  *
  * It is not a device of the hub yet: it reads with the phone key, and never registers, makes a key or answers there. So
  * what waits at the hub is answered in the AI Hub app. [openLink] opens an address outside the app; false: it cannot.
- * [draw] makes a QR code of a text; null: this app shows none. [microphone]: null when this app cannot dictate.
+ * [draw] makes a QR code of a text; null: this app shows none. [interfaces]: those that can draw it here, the standard one first.
+ * [microphone]: null when this app cannot dictate.
  */
 class PreviewHost(
     core: CoreHost,
@@ -63,6 +64,7 @@ class PreviewHost(
     val build: Build,
     private val draw: ((String) -> Code)? = null,
     private val microphone: Microphone? = null,
+    interfaces: List<InterfaceChoice.Choice> = listOf(COMPOSE),
     private val openLink: suspend (String) -> Boolean,
 ) {
     val hub = HubAccess(hub)
@@ -89,7 +91,10 @@ class PreviewHost(
         override val microphone get() = this@PreviewHost.microphone
     }
 
-    val app = AppHost(core, computer, saved, services, InterfaceSetting(saved, listOf(InterfaceChoice.Choice("compose", "Compose"))), platform, scope, clientType)
+    /** Which interface draws the window. */
+    val setting = InterfaceSetting(saved, interfaces)
+
+    val app = AppHost(core, computer, saved, services, setting, platform, scope, clientType)
 
     /** The screens get only this, and it gets only the link. */
     val state = AppState(app, canDictate = microphone != null)
@@ -152,7 +157,8 @@ class PreviewHost(
         reviewed.value = null
     }
 
-    private companion object {
-        const val LOOK = "host:look"
+    companion object {
+        val COMPOSE = InterfaceChoice.Choice("compose", "Compose")
+        private const val LOOK = "host:look"
     }
 }

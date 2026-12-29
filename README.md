@@ -168,6 +168,8 @@ It runs the app core in Node beside it, through the same Kotlin host as on Andro
 
 - `desktop/host`: starts the core and starts it again after a crash. Node belongs to a Windows job object, so it ends with the app however the app ends. The pairing link and password are in one file protected by Windows for this user (DPAPI). They reach Node only over its standard input, never on a command line or in an environment variable.
 - `desktop/app`: the window, and the folder it is started from.
+- **A second interface, Bézier,** is a .NET program built elsewhere, with a window of its own. This repository has only its host, `OutsideWindow`: it gives the program the app's messages in lines, as an interface gets them, and nothing else. Connections and "Allow this?" stay windows of the app, which open in front of it. Give the build the program with `-Pbezier=<its .dll>`, or `install.ps1 -Bezier <its .dll>`; without it, or without .NET in Program Files, the app has only Compose. The program's own licences are not in the list under **Licences** yet.
+- **Choosing it:** **Connections**, **Interface**, then **Open it now**. The core, the connections and the drafts stay. When the program does not start, ends with an error or says nothing for 30 seconds, Compose opens and says so: Smart App Control can block the unsigned program. The choice stays, so the next start tries it again.
 - Saved values are in `%LOCALAPPDATA%\AI Hub`. Drafts and unsent messages there are plain text, which other users of the computer cannot read but every program of this user can. DPAPI does not keep the pairing from such a program either.
 
 **Install or update** it for this user from a checkout; it needs Node 22 or later, pnpm and JDK 21, and no administrator rights:

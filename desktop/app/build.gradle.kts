@@ -129,6 +129,17 @@ val shortcutIcon by tasks.registering(Copy::class) {
     into(target)
 }
 
+// -Pbezier=<program>: the Bézier interface, a .NET program built elsewhere, given as its .dll with all it needs beside
+// it. Without it the app has only Compose.
+val bezier = providers.gradleProperty("bezier").orNull?.let(::file)
+
+val outside by tasks.registering(Copy::class) {
+    onlyIf { bezier != null }
+    if (bezier != null) from(bezier.parentFile)
+    into(target.resolve("bezier"))
+    doFirst { check(bezier!!.isFile) { "$bezier is missing." } }
+}
+
 val sample by tasks.registering(Exec::class) {
     val source = rootDir.resolve("sample/computer.ts")
     val made = target.resolve("core/sample-computer.cjs")
@@ -165,6 +176,7 @@ val startFiles by tasks.registering {
             --enable-preview --enable-native-access=ALL-UNNAMED
             -Dai.hub.files=${quoted(target.resolve("core"))}
             "-Dai.hub.version=$version"
+            ${if (bezier == null) "# no other interface" else "-Dai.hub.bezier=${quoted(target.resolve("bezier/${bezier.name}"))}"}
             -Dskiko.data.path=${quoted(target.resolve("skiko"))}
             -cp "$jars"
             """.trimIndent() + "\n",
@@ -175,7 +187,7 @@ val startFiles by tasks.registering {
 
 /** The classes one start needs, ready to be loaded: makes the start about twice as fast. */
 val classArchive by tasks.registering(Exec::class) {
-    dependsOn(libraries, core, sample, runtime, startFiles, shortcutIcon)
+    dependsOn(libraries, core, outside, sample, runtime, startFiles, shortcutIcon)
     val made = target.resolve("app.jsa")
     val home = temporaryDir.resolve("home")
     inputs.dir(target.resolve("lib"))
