@@ -27,6 +27,7 @@ import ai.hub.phone.core.DrivingTalk
 import ai.hub.phone.core.Inbox
 import ai.hub.phone.core.InboxItem
 import ai.hub.phone.core.ItemKind
+import ai.hub.phone.core.RecentCommands
 import ai.hub.phone.core.SignInCode
 import ai.hub.phone.core.Spoken
 import ai.hub.phone.core.Via
@@ -46,6 +47,14 @@ class InboxActivity : Activity() {
     /** What the hub said when it refused an answer, by item, shown on the item's own card. */
     private val refusals = mutableMapOf<String, String>()
     private var shown: List<Any?>? = null
+    private var pastOpen = false
+    /** Ended commands leave the screen by their age, so it is drawn again now and then, though nothing else changed. */
+    private val tick = object : Runnable {
+        override fun run() {
+            draw()
+            content.postDelayed(this, 30_000)
+        }
+    }
     private val jobs = OneAtATime(this)
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -72,10 +81,12 @@ class InboxActivity : Activity() {
         super.onResume()
         Hub.listener = ::draw
         draw()
+        content.postDelayed(tick, 30_000)
         thread { Hub.refresh(applicationContext) }
     }
 
     override fun onPause() {
+        content.removeCallbacks(tick)
         Hub.listener = null
         super.onPause()
     }
@@ -118,7 +129,8 @@ class InboxActivity : Activity() {
         codes.keys.retainAll(inbox?.waiting.orEmpty().map { it.key }.toSet())
         age.text = inbox?.let { "As of ${DateFormat.getTimeFormat(this).format(Date(it.atMs))}" }.orEmpty()
         // Drawn again only when something changed, so that it does not close the keyboard under the user's fingers.
-        val now = listOf(inbox?.copy(atMs = 0), refusals.toMap(), settings.inboxError, settings.keyApproved, settings.keyCode, settings.commandsApproved, settings.commandNumber, DrivingService.running, settings.pairing)
+        val commands = RecentCommands.split(inbox?.commands.orEmpty(), System.currentTimeMillis())
+        val now = listOf(inbox?.copy(atMs = 0), commands, pastOpen, refusals.toMap(), settings.inboxError, settings.keyApproved, settings.keyCode, settings.commandsApproved, settings.commandNumber, DrivingService.running, settings.pairing)
         if (now == shown) return
         shown = now
         content.removeAllViews()
@@ -133,9 +145,9 @@ class InboxActivity : Activity() {
         if (!settings.keyApproved) key()
         if (inbox.waiting.isEmpty()) content.addView(text("Nothing waits for you.", 16f).apply { setPadding(dp(4), dp(16), dp(4), 0) })
         inbox.waiting.forEach(::item)
-        if (inbox.commands.isNotEmpty()) {
+        if (commands.recent.isNotEmpty()) {
             content.addView(section("COMMANDS ON THE HOME COMPUTER"))
-            inbox.commands.forEach(::ran)
+            commands.recent.forEach(::ran)
         }
         driving(inbox)
         if (inbox.running.isNotEmpty()) {
@@ -146,6 +158,17 @@ class InboxActivity : Activity() {
         }
         cleanup()
         if (inbox.confirmKey != null) commandKey()
+        pastCommands(commands.past)
+    }
+
+    /** The older commands stay out of the way: one quiet row, which unfolds them in place. */
+    private fun pastCommands(past: List<CommandRun>) {
+        if (past.isEmpty()) return
+        content.addView(text("${if (pastOpen) "Hide past" else "Past"} commands (${past.size})", 14f, Palette.muted).apply {
+            setPadding(dp(4), dp(20), dp(4), dp(8))
+            asButton { pastOpen = !pastOpen; draw() }
+        })
+        if (pastOpen) past.forEach(::ran)
     }
 
     /** The way to the Cleanup screen, as sessions the hub started pile up, and to who holds the agent limits. */
