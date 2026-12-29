@@ -58,6 +58,9 @@ export class Dictating {
     this.show(now);
     let limit: ReturnType<typeof setTimeout> | undefined;
     try {
+      // Before Paseo hears of it, which loads its speech model at once.
+      await Promise.race([this.allowed(), over]);
+      if (now.ended) return { text: "" };
       const stream = (now.stream = this.paseo.dictate((text) => {
         now.text = text;
         this.show(now);
@@ -100,6 +103,15 @@ export class Dictating {
 
   drop(): void {
     this.now?.end("drop");
+  }
+
+  /** Only a host that knows of too little memory stops it. One that cannot tell does not. */
+  private async allowed(): Promise<void> {
+    try {
+      await this.context.ask({ service: "dictation" });
+    } catch (error) {
+      if (error instanceof AppProblem && error.code === "low_memory") throw error;
+    }
   }
 
   /** Paseo first: nobody should speak into a microphone that leads nowhere. Gives the problem, if there is one. */
@@ -153,7 +165,7 @@ export class Dictating {
   }
 }
 
-const OWN: ReadonlySet<string> = new Set(["no_microphone", "no_sound", "no_dictation", "no_words", "not_connected"]);
+const OWN: ReadonlySet<string> = new Set(["no_microphone", "no_sound", "no_dictation", "no_words", "low_memory", "not_connected"]);
 
 /** A lost connection says so itself. Everything else is about what was `missing`. */
 function reason(error: unknown, missing: "no_dictation" | "no_microphone"): AppProblem {

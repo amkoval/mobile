@@ -1,5 +1,6 @@
 package ai.hub.desktop
 
+import ai.hub.phone.app.AskProblem
 import ai.hub.phone.app.Unanswered
 import java.lang.reflect.Proxy
 import java.util.concurrent.CopyOnWriteArrayList
@@ -79,5 +80,44 @@ class LineMicrophoneTest {
         // As without any microphone.
         assertFailsWith<Unanswered> { LineMicrophone { throw IllegalArgumentException() }.open({}, {}) }
         Unit
+    }
+
+    @Test
+    fun refusesADictationBelowTwoGigabytesOfFreeMemory() = runBlocking {
+        val limit = 2L * 1024 * 1024 * 1024
+        assertEquals(AskProblem.LOW_MEMORY, assertFailsWith<Unanswered> { LineMicrophone(free = { limit - 1 }).check() }.problem)
+    }
+
+    @Test
+    fun takesADictationFromTwoGigabytesOfFreeMemory() = runBlocking {
+        LineMicrophone(free = { 2L * 1024 * 1024 * 1024 }).check()
+    }
+
+    /** One recording has just ended. */
+    private class Used(var free: Long) {
+        var now = 5L
+        val microphone = LineMicrophone(free = { free }, clock = { now }) { FakeLine().line }
+
+        init {
+            runBlocking { microphone.open({}, {}).close() }
+        }
+    }
+
+    @Test
+    fun needsOneGigabyteWithinFourMinutesOfTheLastDictation() = runBlocking {
+        val used = Used(free = 1L shl 30)
+        used.now += TimeUnit.MINUTES.toNanos(4) - 1
+        used.microphone.check()
+        used.free--
+        assertEquals(AskProblem.LOW_MEMORY, assertFailsWith<Unanswered> { used.microphone.check() }.problem)
+    }
+
+    @Test
+    fun needsTwoGigabytesAgainFourMinutesAfterTheLastDictation() = runBlocking {
+        val used = Used(free = (2L shl 30) - 1)
+        used.now += TimeUnit.MINUTES.toNanos(4)
+        assertEquals(AskProblem.LOW_MEMORY, assertFailsWith<Unanswered> { used.microphone.check() }.problem)
+        used.free++
+        used.microphone.check()
     }
 }

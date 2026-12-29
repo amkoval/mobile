@@ -57,6 +57,13 @@ jobs:
         working-directory: session-core
       - run: .\gradlew.bat -p ..\desktop --continue :core:test :ui:test :host:test :app:test
         working-directory: android
+      # The tests run in the whole JDK. The app gets a smaller runtime, where a module can be missing.
+      - if: ${{ !cancelled() }}
+        run: |
+          .\gradlew.bat -p ..\desktop :app:runtime :app:startFiles
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          ..\desktop\app\build\dist\runtime\bin\java.exe '@..\desktop\app\build\dist\start.args' ai.hub.desktop.MainKt --memory
+        working-directory: android
       # Only invented data is in them. After a failed test they show what was on the screen.
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: ${{ !cancelled() }}

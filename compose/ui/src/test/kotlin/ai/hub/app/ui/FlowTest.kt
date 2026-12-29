@@ -481,6 +481,24 @@ class FlowTest {
         onNodeWithText("npm test").assertDoesNotExist()
     }
 
+    /** The window lays out what it draws for the first time while it measures, where the list must not lay out itself. */
+    @Test
+    fun drawsAConversationThatIsThereAtOnceAndStaysAtItsEnd() = runComposeUiTest {
+        var shown by mutableStateOf(true)
+        openSession { if (shown) it() }
+        onNodeWithText("Done.").assertIsDisplayed()
+        runOnUiThread { shown = false }
+        waitForIdle()
+        onNodeWithText("Done.").assertDoesNotExist()
+        runOnUiThread { shown = true }
+        waitForIdle()
+        onNodeWithText("Done.").assertIsDisplayed()
+
+        val more = (3..40).joinToString(",") { """{"seq":$it,"at":"2027-01-04T08:00:00.000Z","turn":"t","kind":"agent","text":"Line $it."}""" }
+        hear(Json.parseToJsonElement("""{"type":"part","module":"sessions","part":{"type":"conversation","session":"a","reset":false,"removed":[],"state":{"sync":"live","older":false},"items":[$more]}}""").jsonObject)
+        onNodeWithText("Line 40.").assertIsDisplayed()
+    }
+
     @Test
     fun tellsInWordsWhatEachSessionWaitsFor() = runComposeUiTest {
         openSession()

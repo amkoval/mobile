@@ -23,7 +23,7 @@ export class Host {
   readonly results: Extract<ToHost, { type: "result" }>[] = [];
   /** The talk of the interface and of the services, in order. */
   readonly talk: Line[] = [];
-  /** What this host can do; anything else is `unavailable`. */
+  /** What this host can do; anything else is `unavailable`. One that throws a word answers with that problem. */
   services: Partial<Record<Ask["service"], (ask: Ask) => unknown>> = { objectives };
   private readonly schemas;
   private ids = 0;
@@ -90,9 +90,14 @@ export class Host {
       this.talk.push({ from: "core", message: event });
       this.asked.push({ module: event.module, ask: event.ask });
       const service = this.services[event.ask.service];
-      const answer = service
-        ? { do: "answer", ask: event.id, ok: true, value: service(event.ask) }
-        : { do: "answer", ask: event.id, ok: false, problem: "unavailable" };
+      let answer: HostMessage;
+      try {
+        answer = service
+          ? { do: "answer", ask: event.id, ok: true, value: service(event.ask) }
+          : { do: "answer", ask: event.id, ok: false, problem: "unavailable" };
+      } catch (problem) {
+        answer = { do: "answer", ask: event.id, ok: false, problem: problem as "low_memory" };
+      }
       queueMicrotask(() => {
         this.talk.push({ from: "host", message: answer });
         void this.core.handle(answer);

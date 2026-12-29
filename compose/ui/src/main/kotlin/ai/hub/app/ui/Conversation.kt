@@ -190,7 +190,8 @@ private fun Talking(state: AppState, session: String, row: Row?, talk: Talk?, la
     LaunchedEffect(scroll) {
         snapshotFlow { scroll.isScrollInProgress to (scroll.firstVisibleItemIndex == 0) }.collect { (moving, end) -> if (moving || end) atEnd = end }
     }
-    LaunchedEffect(talk?.items?.lastOrNull()?.seq, outbox.size, requests.size) { if (atEnd) scroll.scrollToItem(0) }
+    // Only asked for: this can run while the window is measured, where scrollToItem fails since it measures at once.
+    LaunchedEffect(talk?.items?.lastOrNull()?.seq, outbox.size, requests.size) { if (atEnd) scroll.requestScrollToItem(0) }
     Column(modifier) {
         if (talk != null && talk.state.sync != "live") Column(Modifier.padding(horizontal = Space.l, vertical = Space.xs)) {
             Note(sentences(labels.sync[talk.state.sync] ?: talk.state.sync, talk.state.problem?.let { labels.problems[it] }), Tone.of(talk.state.sync))

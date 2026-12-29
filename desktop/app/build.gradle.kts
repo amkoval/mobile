@@ -141,9 +141,9 @@ val runtime by tasks.registering(Exec::class) {
     val made = target.resolve("runtime")
     outputs.dir(made)
     doFirst { made.deleteRecursively() }
-    // java.logging, java.net.http and jdk.accessibility are for Compose.
+    // java.logging, java.net.http and jdk.accessibility are for Compose. jdk.management tells the free memory.
     commandLine(
-        jdk.get().resolve("bin/jlink"), "--add-modules", "java.desktop,java.logging,java.management,java.net.http,jdk.accessibility,jdk.unsupported",
+        jdk.get().resolve("bin/jlink"), "--add-modules", "java.desktop,java.logging,java.management,java.net.http,jdk.accessibility,jdk.management,jdk.unsupported",
         "--no-header-files", "--no-man-pages", "--generate-cds-archive", "--output", made,
     )
 }

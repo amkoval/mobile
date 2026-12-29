@@ -38,6 +38,7 @@ const PROBLEMS = {
   no_sound: "The microphone gives no sound. It may be muted, or the system does not let apps use it.",
   no_dictation: "Paseo cannot take dictation now. Look in Paseo on the computer, under Settings, Voice.",
   no_words: "No words were heard.",
+  low_memory: "This computer has too little free memory for dictation now; close a program and try again.",
   interrupted: "It may not have been done. Look before you try again.",
   failed: "Something went wrong.",
 } satisfies Record<ProblemCode, string> & Record<string, string>;
@@ -48,7 +49,7 @@ export const AppProblemCode = named(
   z.enum(Object.keys(PROBLEMS) as [AppProblemCode, ...AppProblemCode[]]),
   "What went wrong: the codes of the session contract, and those of the app. not_declared: the module did not declare the service. " +
     "unavailable: this host does not have it. no_hub: the user has not connected this app to the hub. not_known: the hub was reached, but has not been told yet. " +
-    "no_microphone, no_sound, no_dictation, no_words: why a dictation gave no text. interrupted: the core ended before it was done; it was not tried again.",
+    "no_microphone, no_sound, no_dictation, no_words: why a dictation gave no text. low_memory: the host does not let one start now. interrupted: the core ended before it was done; it was not tried again.",
 );
 
 /** A code with its text. */
@@ -69,7 +70,7 @@ export class AppProblem extends Error {
 /** What a module can declare. The shell refuses everything else. */
 export const Service = named(
   "Service",
-  z.enum(["paseo", "save", "objectives", "inbox", "schedules", "workspaces", "link", "review", "interface", "microphone"]),
+  z.enum(["paseo", "save", "objectives", "inbox", "schedules", "workspaces", "link", "review", "interface", "microphone", "dictation"]),
   "paseo: the sessions of the computer, within the core. save: keep texts. The others are asked of the host, see Ask.",
 );
 export type Service = z.infer<typeof Service>;
@@ -103,6 +104,7 @@ export const Ask = named(
     ask("interface", "Reads which interface draws the app, and with `next` chooses the one for the next window. The value is an `InterfaceChoice`.", { next: z.string().optional() }),
     ask("microphone", "Opens the microphone, after asking the platform for it if necessary, or closes it. While it is open, the host gives the sound to the module `sessions` with `tell`. " +
       "Only for a module that declared the permission `microphone`. The host shows no window for it: the interface says that it is open.", { open: z.boolean() }),
+    ask("dictation", "Reads whether the computer can take a dictation now, before anything is started for it. No value: it can. Otherwise the problem says why, such as `low_memory`; `unavailable` means that the host cannot tell, and keeps nothing from starting.", {}),
   ]),
   "What a module asks of the host. Not in the list, and never to be added: allowing a request, a key, a command to run.",
 );
@@ -185,7 +187,7 @@ export function messages(modules: readonly Definition[]) {
         again: z.boolean().optional().describe("Given before, to a core that ended without a result."),
       }).describe("A message of the interface. The host always wraps it like this, so an interface can never speak as the host."),
       z.strictObject({ do: z.literal("answer"), ask: z.string(), ok: z.literal(true), value: z.unknown().optional() }).describe("The answer to an `ask`. Each one gets exactly one."),
-      z.strictObject({ do: z.literal("answer"), ask: z.string(), ok: z.literal(false), problem: z.enum(["unavailable", "no_hub", "unreachable", "not_known", "refused", "failed"]) }).describe("The host could not do it."),
+      z.strictObject({ do: z.literal("answer"), ask: z.string(), ok: z.literal(false), problem: z.enum(["unavailable", "no_hub", "unreachable", "not_known", "refused", "low_memory", "failed"]) }).describe("The host could not do it."),
     ]),
     "From the native host to the core.",
   );

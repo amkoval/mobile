@@ -85,6 +85,11 @@ class AppHostTest {
         var heard: (ByteArray) -> Unit = {}
         var ended: () -> Unit = {}
         var open = 0
+        var low = false
+
+        override suspend fun check() {
+            if (low) throw Unanswered(AskProblem.LOW_MEMORY)
+        }
 
         override suspend fun open(heard: (ByteArray) -> Unit, ended: () -> Unit): Microphone.Recording {
             opens.await()
@@ -265,7 +270,12 @@ class AppHostTest {
     fun givesTheSoundOfTheMicrophoneOnlyWhileItIsOpen() = runTest {
         val app = running()
         assertEquals("unavailable", ask(OPEN).text("problem"))
+        assertEquals("unavailable", ask(DICTATION).text("problem"))
         val microphone = FakeMicrophone().also { services.microphone = it }
+        microphone.low = true
+        assertEquals("low_memory", ask(DICTATION).text("problem"))
+        microphone.low = false
+        assertEquals("true", ask(DICTATION).text("ok"))
         assertEquals("true", ask(OPEN).text("ok"))
         microphone.heard(byteArrayOf(1, 2))
         runCurrent()
@@ -396,6 +406,7 @@ class AppHostTest {
 
     private companion object {
         const val OPEN = """{"service":"microphone","open":true}"""
+        const val DICTATION = """{"service":"dictation"}"""
         const val CLOSE = """{"service":"microphone","open":false}"""
 
         fun JsonObject.text(name: String) = (get(name) as? JsonPrimitive)?.content
