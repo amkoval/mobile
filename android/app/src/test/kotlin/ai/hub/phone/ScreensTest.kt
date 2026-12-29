@@ -517,8 +517,38 @@ class ScreensTest {
         val shown = kotlinx.serialization.json.JsonPrimitive(commandText)
         return """{"at":"2026-12-20T17:00:00Z","bridge_alive":true,"key":"approved","confirm_key":"$confirmKey","running":[],
             "waiting":[{"kind":"permission","id":"t9","request_id":"r9","check":"$hash","title":"Drive cleanup","text":$shown,"way":"wait","risk":"high","confirm":true}],
-            "commands":[{"id":"c1","title":"Throwaway file","command":"Remove-Item C:\\temp\\x.txt","state":"done","asked_by":"cleanup session","requested_at":"2026-12-20T16:00:00Z","outcome":"exit code 0","output":"removed"},
-                        {"id":"c2","title":"Old logs","command":"Remove-Item C:\\logs","state":"refused","asked_by":"cleanup session","requested_at":"2026-12-20T15:00:00Z","outcome":"no answer in time"}]}"""
+            "commands":[{"id":"c1","title":"Throwaway file","command":"Remove-Item C:\\temp\\x.txt","state":"done","asked_by":"cleanup session","requested_at":"${ago(3)}","outcome":"exit code 0","output":"removed"},
+                        {"id":"c2","title":"Old logs","command":"Remove-Item C:\\logs","state":"refused","asked_by":"cleanup session","requested_at":"${ago(5)}","outcome":"no answer in time"}]}"""
+    }
+
+    /** A time that many minutes before now, as the hub writes it: the screen shows only commands that ended lately. */
+    private fun ago(minutes: Long) = java.time.Instant.now().minusSeconds(minutes * 60).toString()
+
+    private fun endedCommands(vararg ages: Long): String {
+        val runs = ages.mapIndexed { i, minutes -> """{"id":"e$i","title":"Sample job ${i + 1}","command":"echo ${i + 1}","state":"done","asked_by":"sample","requested_at":"${ago(minutes)}","outcome":"exit code 0","output":"fine ${i + 1}"}""" }
+        return """{"at":"2026-12-20T17:00:00Z","bridge_alive":true,"key":"approved","running":[],"waiting":[],"commands":[${runs.joinToString(",")}]}"""
+    }
+
+    @Test
+    fun commandsThatEndedHoursAgoFoldUnderPastCommands() {
+        showCommand(endedCommands(300, 330))
+        val inbox = screen(InboxActivity::class.java, "inbox-past-commands")
+        val shown = inbox.texts()
+        assertTrue("Nothing waits for you." in shown)
+        assertTrue(shown.none { "Sample job" in it } && "COMMANDS ON THE HOME COMPUTER" !in shown)
+        assertTrue("Past commands (2)" in shown)
+        inbox.tap("Past commands (2)")
+        inbox.until("Sample job 2")
+        assertTrue(inbox.texts().containsAll(listOf("Sample job 1", "Sample job 2", "Hide past commands (2)")))
+    }
+
+    @Test
+    fun aCommandAllowedJustNowStillShowsItsResult() {
+        showCommand(endedCommands(1, 400))
+        val inbox = screen(InboxActivity::class.java, "inbox-just-ran")
+        val shown = inbox.texts()
+        assertTrue(shown.containsAll(listOf("COMMANDS ON THE HOME COMPUTER", "Sample job 1", "fine 1", "Past commands (1)")))
+        assertTrue("Sample job 2" !in shown)
     }
 
     private fun showCommand(inbox: String, approved: Boolean = true) {
