@@ -46,6 +46,8 @@ class Sessions implements Module<Action, Told> {
     this.dictating = new Dictating(context, this.core, (part) => this.keep(part));
     const problems = Object.fromEntries(Codes.options.map((code) => [code, trouble(code).label])) as Record<ProblemCode, string>;
     this.keep({ type: "labels", ...LABELS, problems });
+    // Without a saved computer nothing else would say it. With one, `connect` comes before a window sees this.
+    this.keep({ type: "connection", status: { state: "off" } });
     void this.run({ do: "start", contract: CONTRACT, saved: context.saved() }).catch(context.failed);
   }
 

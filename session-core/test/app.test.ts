@@ -403,6 +403,31 @@ describe("sessions", () => {
     }
   });
 
+  it("says that it is not connected when it starts without a computer", async () => {
+    const host = await Host.open();
+    hosts.push(host);
+    await host.do({ do: "switch", module: "sessions" });
+    expect(host.part("sessions", "connection")).toEqual({ type: "connection", status: { state: "off" } });
+    expect(host.part("sessions", "sessions")).toBeUndefined();
+  });
+
+  it("never shows a window that it is not connected when it starts with a computer", async () => {
+    const daemon = await new FakeDaemon().start();
+    try {
+      const host = new Host();
+      hosts.push(host);
+      // As the hosts do it: one after the other, without waiting for the results.
+      void host.say({ do: "start", contract: 1, platform: "windows", saved: {} });
+      void host.say({ do: "tell", module: "sessions", command: { do: "connect", url: daemon.url, clientId: "test" } as never });
+      void host.do({ do: "attach", contract: 1 });
+      await vi.waitFor(() => expect(host.part("sessions", "connection")?.status.state).toBe("online"));
+      const states = host.shown.flatMap((e) => (e.type === "part" && (e.part as any).type === "connection" ? [(e.part as any).status.state] : []));
+      expect(states).not.toContain("off");
+    } finally {
+      await daemon.stop();
+    }
+  });
+
   it("opens the conversation of its place when the computer comes, and writes to it", async () => {
     const daemon = await new FakeDaemon().start();
     try {
