@@ -183,7 +183,10 @@ private fun Connections(preview: PreviewHost) {
     }
 
     if (preview.showsPhoneCode) {
-        if (address != null || computer == Computer.PAIRED) ForPhone(preview)
+        if (address != null || computer == Computer.PAIRED) {
+            ForPhone(preview)
+            if (preview.copiesLink) CopyLink(preview)
+        }
     } else {
         Quiet("Without typing: on your computer, press Connect your phone under Connections, and read the code with the camera here. If the camera shows only a text, paste it into the first field.")
     }
@@ -253,6 +256,33 @@ private fun ForPhone(preview: PreviewHost) {
     }
     shown?.notes?.forEach { Text(it) }
     Outlined({ step = CodeStep.HIDDEN }) { Text("Hide the code") }
+}
+
+/** For a device without a camera. The link itself is never shown. */
+@Composable
+private fun CopyLink(preview: PreviewHost) {
+    val scope = rememberCoroutineScope()
+    var asking by remember { mutableStateOf(false) }
+    var busy by remember { mutableStateOf(false) }
+    var said by remember { mutableStateOf(emptyList<String>()) }
+    if (!asking) {
+        Outlined({ said = emptyList(); asking = true }, enabled = !busy) { Text("Copy link") }
+        said.forEach { Text(it, Modifier.semantics { liveRegion = LiveRegionMode.Polite }) }
+        return
+    }
+    Heading("Copy the link?")
+    Text("The link gives access to your sessions and to AI Hub. It is only for your own devices: send it to nobody.")
+    FlowRow(horizontalArrangement = Arrangement.spacedBy(Space.s), verticalArrangement = Arrangement.spacedBy(Space.xs)) {
+        Button({
+            asking = false
+            busy = true
+            scope.launch {
+                said = preview.copyLink()
+                busy = false
+            }
+        }) { Text("Copy") }
+        Outlined({ asking = false }) { Text("Cancel") }
+    }
 }
 
 private enum class CodeStep { CLOSED, WARNED, SHOWN, HIDDEN }

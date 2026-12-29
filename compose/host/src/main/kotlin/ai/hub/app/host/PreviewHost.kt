@@ -12,6 +12,8 @@ import ai.hub.phone.app.Microphone
 import ai.hub.phone.app.Permission
 import ai.hub.phone.app.PhoneLink
 import ai.hub.phone.app.Platform
+import ai.hub.phone.app.SecretClipboard
+import ai.hub.phone.app.SecretCopy
 import ai.hub.phone.app.Services
 import ai.hub.phone.app.Unanswered
 import ai.hub.phone.sessions.ClientType
@@ -51,7 +53,7 @@ class Build(val version: String, val newest: String?, val licences: () -> String
  * It is not a device of the hub yet: it reads with the phone key, and never registers, makes a key or answers there. So
  * what waits at the hub is answered in the AI Hub app. [openLink] opens an address outside the app; false: it cannot.
  * [draw] makes a QR code of a text; null: this app shows none. [interfaces]: those that can draw it here, the standard one first.
- * [microphone]: null when this app cannot dictate.
+ * [microphone]: null when this app cannot dictate. [clipboard]: null when this app cannot copy the link of its connections.
  */
 class PreviewHost(
     core: CoreHost,
@@ -65,6 +67,7 @@ class PreviewHost(
     private val draw: ((String) -> Code)? = null,
     private val microphone: Microphone? = null,
     interfaces: List<InterfaceChoice.Choice> = listOf(COMPOSE),
+    clipboard: SecretClipboard? = null,
     private val openLink: suspend (String) -> Boolean,
 ) {
     val hub = HubAccess(hub)
@@ -108,17 +111,31 @@ class PreviewHost(
     val showsPhoneCode get() = draw != null
 
     /** Made anew each time, and kept nowhere. */
-    suspend fun phoneCode(): PhoneCode {
+    suspend fun phoneCode(): PhoneCode = link("code").let { (link, notes) -> PhoneCode(link?.let { draw?.invoke(it.text()) }, notes) }
+
+    private val copy = clipboard?.let { SecretCopy(it, scope) }
+
+    val copiesLink get() = copy != null
+
+    /** Puts the link that [phoneCode] draws on the clipboard for a minute. Says what the user has to know of it, and never the link. */
+    suspend fun copyLink(): List<String> {
+        val (link, notes) = link("link")
+        if (link == null || copy == null) return notes
+        return if (copy.copy(link.text())) listOf(COPIED) + notes else listOf("The link was not copied. The clipboard did not take it.")
+    }
+
+    /** What another device of the user can connect to, or null, and what is not in it. [name]: what it is called there. */
+    private suspend fun link(name: String): Pair<PhoneLink?, List<String>> {
         val hub = hub.access()
         val computer = app.access()
         val notes = listOfNotNull(
-            "AI Hub is not in the code: its address works only on this computer.".takeIf { hub != null && !PhoneLink.fits(hub) },
-            "The computer is not in the code: it is connected by an address that works only here. Connect it with the pairing link of Paseo, to add it.".takeIf { computer != null && !PhoneLink.fits(computer) },
+            "AI Hub is not in the $name: its address works only on this computer.".takeIf { hub != null && !PhoneLink.fits(hub) },
+            "The computer is not in the $name: it is connected by an address that works only here. Connect it with the pairing link of Paseo, to add it.".takeIf { computer != null && !PhoneLink.fits(computer) },
         )
         return try {
-            PhoneCode(draw?.invoke(PhoneLink.of(hub?.takeIf(PhoneLink::fits), computer?.takeIf(PhoneLink::fits)).text()), notes)
+            PhoneLink.of(hub?.takeIf(PhoneLink::fits), computer?.takeIf(PhoneLink::fits)) to notes
         } catch (error: PhoneLink.Refused) {
-            PhoneCode(null, notes.ifEmpty { listOf("No code can be made. ${error.message}") })
+            null to notes.ifEmpty { listOf("No $name can be made. ${error.message}") }
         }
     }
 
@@ -158,6 +175,8 @@ class PreviewHost(
     }
 
     companion object {
+        private val COPIED = "Copied. Paste it within ${SecretCopy.KEPT.inWholeSeconds} seconds: then it is taken off the clipboard."
+
         val COMPOSE = InterfaceChoice.Choice("compose", "Compose")
         private const val LOOK = "host:look"
     }

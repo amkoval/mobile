@@ -8,6 +8,7 @@ import ai.hub.phone.app.AskProblem
 import ai.hub.phone.app.Microphone
 import ai.hub.phone.app.InterfaceChoice
 import ai.hub.phone.app.Platform
+import ai.hub.phone.app.SecretClipboard
 import ai.hub.phone.app.Unanswered
 import ai.hub.phone.sessions.ClientType
 import ai.hub.phone.sessions.Configured
@@ -71,6 +72,14 @@ class Preview private constructor(private val test: DesktopComposeUiTest, privat
         Microphone.Recording { listening = false }
     }
 
+    /** What the app put on the clipboard; not that of this computer. */
+    @Volatile var copied: String? = null
+    @Volatile var hasClipboard = true
+    private val clipboard = object : SecretClipboard {
+        override fun put(text: String) = hasClipboard.also { if (it) copied = text }
+        override fun clear() = true.also { copied = null }
+    }
+
     private val worker = Executors.newSingleThreadExecutor()
     private val node = checkNotNull(installedNode()) { "This test needs Node 22 or later." }
     private val computer = ProcessBuilder(node.path, "--disable-warning=ExperimentalWarning", File("../sample/computer.ts").canonicalPath).redirectError(ProcessBuilder.Redirect.INHERIT)
@@ -85,7 +94,7 @@ class Preview private constructor(private val test: DesktopComposeUiTest, privat
     private fun made() = PreviewHost(
         NodeHost(node, File("../../session-core/dist/app-core.cjs")), secrets.first, secrets.second, FileSaved(folder), Platform.WINDOWS, ClientType.BROWSER, CoroutineScope(worker.asCoroutineDispatcher()),
         Build("of the test", newest = null) { File("build/licences/LIBRARIES.txt").readText() + "\n" + File("../../session-core/dist/NOTICES.txt").readText() },
-        ::qrCode, microphone, listOf(PreviewHost.COMPOSE, InterfaceChoice.Choice("other", "Another one")),
+        ::qrCode, microphone, listOf(PreviewHost.COMPOSE, InterfaceChoice.Choice("other", "Another one")), clipboard,
     ) { opened += it; true }
 
     fun connect() = runBlocking {
@@ -106,7 +115,7 @@ class Preview private constructor(private val test: DesktopComposeUiTest, privat
             override val isWindowFocused get() = focused
         }
         CompositionLocalProvider(LocalWindowInfo provides window) {
-            key(host) { if (outside) HostWindow(host, dark, scale, connecting, { connecting = false }) { reopened++ } else PreviewWindow(host, dark, scale, { reopened++ }, note) }
+            key(host) { if (outside) HostWindow(host, dark, scale, connecting, { connecting = false }, { reopened++ }) else PreviewWindow(host, dark, scale, { reopened++ }, note) }
         }
     }
 

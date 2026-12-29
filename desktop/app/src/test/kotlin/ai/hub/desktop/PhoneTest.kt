@@ -110,6 +110,35 @@ class PhoneTest {
     }
 
     @Test
+    fun copiesTheLinkOnlyAfterTheWarningAndNeverShowsIt() = Preview.run(1100, 1000, connect = false) { app ->
+        app.pair()
+        app.has("Connections")
+        onNodeWithText("Connections").performClick()
+        app.has("Copy link")
+        onNodeWithText("Copy link").performScrollTo().performClick()
+        app.has("It is only for your own devices")
+        app.picture("link-warning")
+        assertNull(app.copied)
+        onNodeWithText("Cancel").performClick()
+        app.gone("It is only for your own devices")
+        assertNull(app.copied)
+
+        onNodeWithText("Copy link").performScrollTo().performClick()
+        onNodeWithText("Copy").performScrollTo().performClick()
+        app.has("Paste it within 60 seconds")
+        assertEquals(PhoneLink.of(hub, computer).text(), app.copied)
+        app.gone(PhoneLink.SCHEME)
+        app.gone(hub.key)
+        app.picture("link-copied")
+        assertTrue(listOf(hub.key, computer.link, "invented password", PhoneLink.SCHEME).none { it in app.saved() })
+
+        app.hasClipboard = false
+        onNodeWithText("Copy link").performScrollTo().performClick()
+        onNodeWithText("Copy").performScrollTo().performClick()
+        app.has("The link was not copied.")
+    }
+
+    @Test
     fun leavesOutWhatAPhoneCannotReach() = Preview.run(1100, 1000, connect = false) { app ->
         runBlocking {
             app.host.app.phase.first { it != Phase.Loading }

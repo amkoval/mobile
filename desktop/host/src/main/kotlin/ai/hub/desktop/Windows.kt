@@ -17,9 +17,9 @@ import java.lang.invoke.MethodHandle
 // In Java 21 this needs --enable-preview.
 
 private val linker = Linker.nativeLinker()
-private val kernel32 = SymbolLookup.libraryLookup("kernel32", Arena.global())
+internal val kernel32 = SymbolLookup.libraryLookup("kernel32", Arena.global())
 
-private fun SymbolLookup.function(name: String, result: MemoryLayout, vararg parameters: MemoryLayout): MethodHandle =
+internal fun SymbolLookup.function(name: String, result: MemoryLayout, vararg parameters: MemoryLayout): MethodHandle =
     linker.downcallHandle(find(name).orElseThrow(), FunctionDescriptor.of(result, *parameters))
 
 /** Texts only this Windows user can read again (DPAPI). Any program of the user can: it protects a copy of the file, not more. */
@@ -112,7 +112,7 @@ internal object Together {
     private const val SET_QUOTA = 0x0100
 }
 
-private fun Arena.wide(value: String): MemorySegment = (value + "\u0000").toByteArray(Charsets.UTF_16LE).let { allocate(it.size.toLong(), 2).copyFrom(MemorySegment.ofArray(it)) }
+internal fun Arena.wide(value: String): MemorySegment = (value + "\u0000").toByteArray(Charsets.UTF_16LE).let { allocate(it.size.toLong(), 2).copyFrom(MemorySegment.ofArray(it)) }
 
 /** The taskbar takes the windows of this process for those of the shortcut with the same AppUserModelID, not for Java's. */
 fun nameForTaskbar(id: String): Boolean = Arena.ofConfined().use { arena ->

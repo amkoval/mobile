@@ -77,11 +77,13 @@ fun main(arguments: Array<String>) {
     val saved = FileSaved(places.saved)
     // Only in a build that was given it. The sample is there to try the app, and to make the class archive.
     val bezier = System.getProperty("ai.hub.bezier")?.let { OutsideWindow.command(File(it)) }
+    // A link that was copied does not outlive the app either.
+    val clipboard = WindowsClipboard().also { Runtime.getRuntime().addShutdownHook(thread(start = false) { it.clear() }) }
     val preview = PreviewHost(
         NodeHost(node, File(files, "app-core.cjs")), DpapiVault(places.computer), DpapiVault(places.hub), saved,
         Platform.WINDOWS, ClientType.BROWSER, CoroutineScope(SupervisorJob() + worker.asCoroutineDispatcher()),
         Build(System.getProperty("ai.hub.version") ?: "unknown", newest = null) { listOf("LIBRARIES.txt", "NOTICES.txt").joinToString("\n") { File(files, it).readText() } },
-        ::qrCode, LineMicrophone(), listOfNotNull(PreviewHost.COMPOSE, BEZIER.takeIf { bezier != null }),
+        ::qrCode, LineMicrophone(), listOfNotNull(PreviewHost.COMPOSE, BEZIER.takeIf { bezier != null }), clipboard,
     ) { link -> withContext(Dispatchers.IO) { runCatching { Desktop.getDesktop().browse(URI(link)) }.isSuccess } }
     val systemText = systemTextScale()
 
