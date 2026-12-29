@@ -53,8 +53,10 @@ import kotlinx.serialization.json.jsonPrimitive
 /**
  * AI Hub Preview on Windows: the window, and the app core in Node.
  * `--sample`: with an invented computer and hub beside it, and a folder of its own. `--once`: ends when they are drawn.
+ * `--memory`: only says how much memory is free, which fails when the Java runtime lacks a module for it.
  */
 fun main(arguments: Array<String>) {
+    if ("--memory" in arguments) return println("${freeMemory() shr 20} MB free")
     val sample = "--sample" in arguments
     val once = "--once" in arguments
     val name = if (sample) "preview-sample" else "preview"

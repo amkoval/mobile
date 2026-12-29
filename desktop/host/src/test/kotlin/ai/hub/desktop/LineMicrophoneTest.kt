@@ -93,13 +93,31 @@ class LineMicrophoneTest {
         LineMicrophone(free = { 2L * 1024 * 1024 * 1024 }).check()
     }
 
-    @Test
-    fun readsTheFreeMemoryOfThisComputer() = runBlocking {
-        // Either answer is right; that it cannot be read is not.
-        try {
-            LineMicrophone().check()
-        } catch (error: Unanswered) {
-            assertEquals(AskProblem.LOW_MEMORY, error.problem)
+    /** One recording has just ended. */
+    private class Used(var free: Long) {
+        var now = 5L
+        val microphone = LineMicrophone(free = { free }, clock = { now }) { FakeLine().line }
+
+        init {
+            runBlocking { microphone.open({}, {}).close() }
         }
+    }
+
+    @Test
+    fun needsOneGigabyteWithinFourMinutesOfTheLastDictation() = runBlocking {
+        val used = Used(free = 1L shl 30)
+        used.now += TimeUnit.MINUTES.toNanos(4) - 1
+        used.microphone.check()
+        used.free--
+        assertEquals(AskProblem.LOW_MEMORY, assertFailsWith<Unanswered> { used.microphone.check() }.problem)
+    }
+
+    @Test
+    fun needsTwoGigabytesAgainFourMinutesAfterTheLastDictation() = runBlocking {
+        val used = Used(free = (2L shl 30) - 1)
+        used.now += TimeUnit.MINUTES.toNanos(4)
+        assertEquals(AskProblem.LOW_MEMORY, assertFailsWith<Unanswered> { used.microphone.check() }.problem)
+        used.free++
+        used.microphone.check()
     }
 }

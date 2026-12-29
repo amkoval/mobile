@@ -67,7 +67,7 @@ A status is always `{code, label}`: draw the label, choose the colour by the cod
 | `review` | Opens the approval window | dashboard, sessions |
 | `interface` | Which interfaces there are, which one runs, and which comes with the next window | |
 | `permission` | Asks for a permission of the system: `microphone`, `notifications`. The module declares each one | |
-| `dictation` | Reads whether the computer can take a dictation now, before Paseo is asked and loads its speech model. No value: it can. `low_memory`: it has too little free memory; the host sets the limit, on Windows 2 GB. A host that cannot tell answers `unavailable`, and the dictation starts | sessions |
+| `dictation` | Reads whether the computer can take a dictation now, before Paseo is asked and loads its speech model. No value: it can. `low_memory`: it has too little free memory; the host sets the limit, on Windows 2 GB, or 1 GB shortly after a dictation. A host that cannot tell answers `unavailable`, and the dictation starts | sessions |
 | `microphone` | Opens or closes the microphone; needs the permission `microphone` too. `unavailable` on Android | sessions |
 
 A module gets only what it declared; anything else fails with `not_declared` before the host hears of it. There is no service that allows a request, gives a key or runs a command, and there must not be one. Changing a reminder is not a plain service either: it is a signed `POST /phone/schedules`, which the host makes after the requester has confirmed it in the host's window.
