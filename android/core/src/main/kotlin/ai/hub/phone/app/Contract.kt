@@ -34,6 +34,9 @@ enum class AskProblem {
     /** The hub was reached, but has not been told yet. */
     @SerialName("not_known") NOT_KNOWN,
     @SerialName("refused") REFUSED,
+
+    /** Too little for a dictation. */
+    @SerialName("low_memory") LOW_MEMORY,
     @SerialName("failed") FAILED,
 }
 
@@ -113,6 +116,10 @@ internal sealed interface Ask {
     @Serializable
     @SerialName("microphone")
     data class Sound(val open: Boolean) : Ask
+
+    @Serializable
+    @SerialName("dictation")
+    data object Dictation : Ask
 
     /** A service of a newer core. */
     @Serializable

@@ -35,6 +35,9 @@ interface Services {
 
 /** The microphone of the device. What it hears is kept nowhere. */
 fun interface Microphone {
+    /** Before anything is started for a dictation. Throws [Unanswered] when the device cannot take one now. */
+    suspend fun check() {}
+
     /**
      * Opens it, after asking for the permission if necessary. [heard] gets the sound in order: 16 kHz, 16 bit, the lower
      * byte first, one channel. [ended] is called when it closes by itself. Both may be called from any thread. Throws

@@ -415,6 +415,10 @@ class AppHost(
             if (ask.open) openMicrophone() else closeMicrophone()
             null
         }
+        Ask.Dictation -> {
+            (services.microphone ?: throw Unanswered(AskProblem.UNAVAILABLE)).check()
+            null
+        }
         // The hub has routes for them; their modules come later.
         Ask.Inbox, Ask.Schedules, Ask.Workspaces, Ask.Unknown -> throw Unanswered(AskProblem.UNAVAILABLE)
     }

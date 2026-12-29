@@ -1,5 +1,6 @@
 package ai.hub.desktop
 
+import ai.hub.phone.app.AskProblem
 import ai.hub.phone.app.Unanswered
 import java.lang.reflect.Proxy
 import java.util.concurrent.CopyOnWriteArrayList
@@ -79,5 +80,26 @@ class LineMicrophoneTest {
         // As without any microphone.
         assertFailsWith<Unanswered> { LineMicrophone { throw IllegalArgumentException() }.open({}, {}) }
         Unit
+    }
+
+    @Test
+    fun refusesADictationBelowTwoGigabytesOfFreeMemory() = runBlocking {
+        val limit = 2L * 1024 * 1024 * 1024
+        assertEquals(AskProblem.LOW_MEMORY, assertFailsWith<Unanswered> { LineMicrophone(free = { limit - 1 }).check() }.problem)
+    }
+
+    @Test
+    fun takesADictationFromTwoGigabytesOfFreeMemory() = runBlocking {
+        LineMicrophone(free = { 2L * 1024 * 1024 * 1024 }).check()
+    }
+
+    @Test
+    fun readsTheFreeMemoryOfThisComputer() = runBlocking {
+        // Either answer is right; that it cannot be read is not.
+        try {
+            LineMicrophone().check()
+        } catch (error: Unanswered) {
+            assertEquals(AskProblem.LOW_MEMORY, error.problem)
+        }
     }
 }

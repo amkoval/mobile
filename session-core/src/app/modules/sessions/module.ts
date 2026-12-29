@@ -16,7 +16,7 @@ export const sessions = defineModule({
   platforms: ["android", "windows"],
   // `sessions/coordinator` is the session of the AI Hub coordinator, whichever it is now.
   routes: ["sessions", "sessions/coordinator", "sessions/:session"],
-  services: ["paseo", "save", "link", "review", "microphone"],
+  services: ["paseo", "save", "link", "review", "microphone", "dictation"],
   permissions: ["microphone"],
   repeat: ["view", "draft", "send"],
   action: Action,

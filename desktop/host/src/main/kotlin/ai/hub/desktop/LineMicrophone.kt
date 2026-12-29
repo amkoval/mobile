@@ -3,6 +3,8 @@ package ai.hub.desktop
 import ai.hub.phone.app.AskProblem
 import ai.hub.phone.app.Microphone
 import ai.hub.phone.app.Unanswered
+import com.sun.management.OperatingSystemMXBean
+import java.lang.management.ManagementFactory
 import javax.sound.sampled.AudioFormat
 import javax.sound.sampled.AudioSystem
 import javax.sound.sampled.TargetDataLine
@@ -12,9 +14,17 @@ import kotlinx.coroutines.withContext
 
 /**
  * The microphone that Windows uses for recordings. When Windows does not let apps use it, it either cannot be opened or
- * gives only zeros, which the app core notices. [find] gives the line, not opened yet.
+ * gives only zeros, which the app core notices. [free] gives the free memory of this PC in bytes, [find] the line, not
+ * opened yet.
  */
-class LineMicrophone(private val find: () -> TargetDataLine = { AudioSystem.getTargetDataLine(FORMAT) }) : Microphone {
+class LineMicrophone(
+    private val free: () -> Long = { (ManagementFactory.getOperatingSystemMXBean() as OperatingSystemMXBean).freeMemorySize },
+    private val find: () -> TargetDataLine = { AudioSystem.getTargetDataLine(FORMAT) },
+) : Microphone {
+    override suspend fun check() {
+        if (free() < NEEDED) throw Unanswered(AskProblem.LOW_MEMORY)
+    }
+
     override suspend fun open(heard: (ByteArray) -> Unit, ended: () -> Unit): Microphone.Recording = withContext(Dispatchers.IO) {
         val line = try {
             find()
@@ -67,6 +77,9 @@ class LineMicrophone(private val find: () -> TargetDataLine = { AudioSystem.getT
         /** What the contract of the app core asks for. */
         val FORMAT = AudioFormat(16_000f, 16, 1, true, false)
         const val SECOND = 32_000
+
+        /** Paseo's speech model takes up to 1.4 GB while it is used, and for 5 minutes after. */
+        const val NEEDED = 2L shl 30
         const val PAUSE = 100L
 
         /** So often without a sound, not even a silent one, that the device must be gone. */

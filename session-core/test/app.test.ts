@@ -57,7 +57,7 @@ describe("app contract", () => {
     expect(words).toContain("note");
     for (const word of ["allow", "decision", "password", "offer", "payload", "signature", "key", "command", "again"]) expect(words).not.toContain(word);
     const services = $defs.Ask.oneOf.map((one: any) => one.properties.service.const);
-    expect(services.sort()).toEqual(["inbox", "interface", "link", "microphone", "objectives", "permission", "review", "schedules", "workspaces"]);
+    expect(services.sort()).toEqual(["dictation", "inbox", "interface", "link", "microphone", "objectives", "permission", "review", "schedules", "workspaces"]);
   });
 
   it("does not let an interface speak as the host", async () => {
@@ -503,7 +503,7 @@ describe("dictation", () => {
     });
     const handle = host.core.handle.bind(host.core);
     host.core.handle = (input: any) => {
-      if (input.do !== "answer" || open) return handle(input);
+      if (input.do !== "answer" || open || microphone(host).length === 0) return handle(input);
       return new Promise((resolve) => (open = () => resolve(handle(input))));
     };
     const result = host.act("sessions", { do: "dictate", session: "a" });
@@ -552,6 +552,36 @@ describe("dictation", () => {
       expect(microphone(host)).toEqual([]);
       expect(state(host)).toBe("off");
     }
+  });
+
+  it("does not let Paseo load anything while the host has too little memory", async () => {
+    const { daemon, host } = await ready("hello");
+    host.services.dictation = () => {
+      throw "low_memory";
+    };
+    expect(await host.act("sessions", { do: "dictate", session: "a" })).toMatchObject({ problem: { code: "low_memory" } });
+    expect(daemon.asked("dictation_stream_start")).toEqual([]);
+    expect(microphone(host)).toEqual([]);
+    expect(state(host)).toBe("off");
+
+    host.services.dictation = () => ({});
+    const { result } = await start(host);
+    await tell(host, { do: "sound", audio: SOUND });
+    await host.act("sessions", { do: "dictated" });
+    expect(await result).toMatchObject({ ok: true, text: "hello" });
+  });
+
+  it("can be dropped while the host still looks whether it can take one", async () => {
+    const { daemon, host } = await ready("hello");
+    const handle = host.core.handle.bind(host.core);
+    host.core.handle = async (input: any) => (input.do === "answer" ? undefined : handle(input)) as never;
+    const result = host.act("sessions", { do: "dictate", session: "a" });
+    await settled();
+    expect(host.asked.at(-1)?.ask).toEqual({ service: "dictation" });
+    await host.act("sessions", { do: "undictate" });
+    expect(await result).toMatchObject({ ok: true, text: "" });
+    expect(daemon.asked("dictation_stream_start")).toEqual([]);
+    expect(state(host)).toBe("off");
   });
 
   it("ends by itself after five minutes, and is not repeated after a crash", async () => {
