@@ -267,6 +267,7 @@ class AppHostTest {
         for (call in listOf("""{"do":"agent_schedules"}""", """{"do":"schedule_act","schedule":"s","body":{"action":"run"}}""", """{"do":"permission_deny","permission":"t","body":{}}""", """{"do":"of_a_newer_core"}""")) {
             assertEquals("unavailable", ask("""{"service":"hub","call":$call}""").text("problem"), call)
         }
+        assertEquals("unavailable", ask("""{"service":"source","call":{"do":"list"}}""").text("problem"))
     }
 
     @Test

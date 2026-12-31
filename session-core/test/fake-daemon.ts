@@ -14,6 +14,8 @@ interface Peer {
   send(message: Json): void;
   /** Subscription id of the list, and of each watched timeline. */
   list?: string;
+  /** Of the one subscription to the changes of the providers. */
+  events?: string;
   timelines: Map<string, string>;
   /** What `hello` asked for. Not set: everything. */
   permissions?: string[];
@@ -50,6 +52,8 @@ export class FakeDaemon {
   readonly delivered: { agentId: string; text: string; mode: string }[] = [];
   readonly receipts = new Map<string, "pending" | "completed">();
   connections = 0;
+  /** What an agent can run on; `provide` changes it. */
+  providers: Json[] = [];
   /** Cuts the connection after taking the next message, before saying so. */
   cutAfterSend = false;
   /** Called before a history page is answered. */
@@ -126,6 +130,14 @@ export class FakeDaemon {
       if (peer.list) peer.send({ type: "agent_update", payload: { subscriptionId: peer.list, kind: "upsert", agent, project: this.projectOf(agent) } });
     }
     return agent;
+  }
+
+  /** `cwd`: for somebody who asked for that directory. */
+  provide(providers: Json[], cwd?: string): void {
+    if (cwd === undefined) this.providers = providers;
+    for (const peer of this.peers) {
+      if (peer.events) peer.send({ type: "providers_snapshot_update", payload: { subscriptionId: peer.events, entries: providers, generatedAt: AT, ...(cwd === undefined ? {} : { cwd }) } });
+    }
   }
 
   remove(id: string): void {
@@ -264,8 +276,15 @@ export class FakeDaemon {
       case "subscription.release.request": {
         for (const [id, own] of peer.timelines) if (own === r.subscriptionId) peer.timelines.delete(id);
         if (peer.list === r.subscriptionId) delete peer.list;
+        if (peer.events === r.subscriptionId) delete peer.events;
         return reply("subscription.release.response", { subscriptionId: r.subscriptionId });
       }
+      case "session.events.set_subscription.request":
+        peer.events = `events-${++this.ids}`;
+        return reply("session.events.set_subscription.response", { subscriptionId: peer.events });
+      case "get_providers_snapshot_request":
+        if (peer.permissions && !peer.permissions.includes("daemon.read")) return reply("rpc_error", { requestType: r.type, error: `Session is not authorized for ${r.type}`, code: "access_denied" });
+        return reply("get_providers_snapshot_response", { entries: this.providers, generatedAt: AT });
       case "fetch_agent_timeline_request":
         this.beforePage?.(r);
         return reply("fetch_agent_timeline_response", this.pageOf(r));

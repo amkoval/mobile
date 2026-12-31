@@ -9,6 +9,8 @@ import { Action, LABELS, Part, Told } from "./contract.ts";
 import { Dictating } from "./dictation.ts";
 import { SCHEDULE_ROUTES, Schedules } from "./schedules.ts";
 import { isScheduleAction } from "./schedules-contract.ts";
+import { Sources } from "./sources.ts";
+import { isSourceAction } from "./sources-contract.ts";
 
 type Talk = Extract<Event, { type: "conversation" }>;
 
@@ -20,10 +22,10 @@ export const sessions = defineModule({
   platforms: ["android", "windows"],
   // `sessions/coordinator` is the session of the AI Hub coordinator, whichever it is now.
   routes: ["sessions", "sessions/coordinator", ...SCHEDULE_ROUTES, "sessions/:session"],
-  services: ["paseo", "save", "link", "review", "microphone", "dictation", "hub"],
+  services: ["paseo", "save", "link", "review", "microphone", "dictation", "hub", "source"],
   permissions: ["microphone"],
   // Not a change of a folder, which may have been made, nor `persistent` and `run_now`, which start something.
-  repeat: ["view", "draft", "send", "agents", "filter", "fold", "folder_new", "move", "label", "keep", "schedules_filter", "schedules_reload", "pause", "resume"],
+  repeat: ["view", "draft", "send", "agents", "filter", "fold", "folder_new", "move", "label", "keep", "schedules_filter", "schedules_reload", "pause", "resume", "sources_read", "source_drop", "new_agent_choices"],
   action: Action,
   part: Part,
   told: Told,
@@ -46,6 +48,7 @@ class Sessions implements Module<Action, Told> {
   private readonly dictating: Dictating;
   private readonly agents: Agents;
   private readonly schedules: Schedules;
+  private readonly sources: Sources;
 
   constructor(context: Context<Part>) {
     this.context = context;
@@ -53,6 +56,7 @@ class Sessions implements Module<Action, Told> {
     this.dictating = new Dictating(context, this.core, (part) => this.keep(part));
     this.agents = new Agents(context, () => this.core);
     this.schedules = new Schedules(context, () => this.core, { mayChange: () => this.agents.mayChange(), reads: () => this.agents.reads });
+    this.sources = new Sources(context, () => this.core, () => this.agents.mayChange());
     const problems = Object.fromEntries(Codes.options.map((code) => [code, trouble(code).label])) as Record<ProblemCode, string>;
     this.keep({ type: "labels", ...LABELS, problems });
     // Without a saved computer nothing else would say it. With one, `connect` comes before a window sees this.
@@ -81,6 +85,7 @@ class Sessions implements Module<Action, Told> {
     this.dictating.drop();
     this.agents.off();
     this.schedules.stop();
+    this.sources.stop();
     void this.run({ do: "disconnect" }).catch(() => {});
   }
 
@@ -89,11 +94,13 @@ class Sessions implements Module<Action, Told> {
     for (const part of this.parts.values()) this.context.show(part);
     if (this.talk) this.context.show({ ...this.talk, reset: true, items: [...this.items.values()], removed: [] });
     this.schedules.attach();
+    this.sources.attach();
   }
 
   async act(action: Action, again: boolean): Promise<Done | void> {
     if (isAgentAction(action)) return this.agents.act(action);
     if (isScheduleAction(action)) return this.schedules.act(action);
+    if (isSourceAction(action)) return this.sources.act(action);
     // The computer refuses too, but a message would wait here, and go out with a later connection that may write.
     if (WRITES.has(action.do)) this.agents.mayChange();
     switch (action.do) {
@@ -150,6 +157,7 @@ class Sessions implements Module<Action, Told> {
       this.agents.readOnly("host", command.on);
       return this.schedules.rights();
     }
+    if (command.do === "source") return this.sources.tell(command);
     if (command.do === "refuse") return this.agents.refuse(command.task, command.request, command.check);
     if (command.do === "connect") this.agents.readOnly("computer", command.readOnly === true);
     if (command.do === "answer") this.agents.mayChange();
@@ -229,6 +237,7 @@ class Sessions implements Module<Action, Told> {
       case "connection":
         this.keep(event);
         this.agents.connection(event.status.state === "online");
+        this.sources.computer(event.status.state);
         return this.schedules.computer();
       default:
         return this.keep(event);

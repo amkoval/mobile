@@ -4,6 +4,7 @@ import * as z from "zod";
 import { Command, ConnectionStatus, ConversationState, Event, Group, GroupBy, Item, named, Outgoing, ProblemCode, SendMode, SessionState, ViewOptions } from "../../../contract.ts";
 import { AGENT_ACTIONS, type AgentAction, AgentsPart } from "./agents-contract.ts";
 import { SCHEDULE_ACTIONS, type ScheduleAction, SchedulePart, SchedulesPart } from "./schedules-contract.ts";
+import { NewAgentChoicesPart, NewAgentPart, OwnSource, SOURCE_ACTIONS, type SourceAction, SourcesPart } from "./sources-contract.ts";
 
 const SHARED = ["view", "older", "detail", "speech", "find", "reveal", "draft", "send", "release", "resend", "discard", "stop", "seen"] as const;
 type SharedCommand = Extract<Command, { do: (typeof SHARED)[number] }>;
@@ -37,7 +38,7 @@ const own = [
   z.strictObject({ do: z.literal("undictate") }).describe("Drops the dictation. Its result has an empty `text`."),
 ];
 
-export const Action = named("SessionsAction", z.union([...own, ...shared, ...(AGENT_ACTIONS as unknown as z.ZodType<AgentAction>[]), ...(SCHEDULE_ACTIONS as unknown as z.ZodType<ScheduleAction>[])]), "Actions of the module sessions. Those of the session contract mean the same as there.");
+export const Action = named("SessionsAction", z.union([...own, ...shared, ...(AGENT_ACTIONS as unknown as z.ZodType<AgentAction>[]), ...(SCHEDULE_ACTIONS as unknown as z.ZodType<ScheduleAction>[]), ...(SOURCE_ACTIONS as unknown as z.ZodType<SourceAction>[])]), "Actions of the module sessions. Those of the session contract mean the same as there.");
 export type Action = z.infer<typeof Action>;
 
 const texts = <T extends string>(codes: readonly T[], label: Record<T, string>) => ({
@@ -89,6 +90,9 @@ export const Part = named(
     AgentsPart,
     SchedulesPart,
     SchedulePart,
+    SourcesPart,
+    NewAgentPart,
+    NewAgentChoicesPart,
   ]),
   "Parts of the module sessions: events of the session contract. `conversation` adds to the one before, as described there; the others replace it.",
 );
@@ -96,7 +100,7 @@ export type Part = z.infer<typeof Part>;
 
 const HOST = ["connect", "disconnect", "forget", "answer"] as const;
 type HostOnly = Extract<Command, { do: (typeof HOST)[number] }>;
-type Own = { do: "sound"; audio: string } | { do: "silent" } | { do: "read_only"; on: boolean } | { do: "refuse"; task: string; request: string | null; check: string };
+type Own = { do: "sound"; audio: string } | { do: "silent" } | { do: "read_only"; on: boolean } | { do: "refuse"; task: string; request: string | null; check: string } | OwnSource;
 type NoId<C> = C extends { id: string } ? Omit<C, "id"> : never;
 export const Told = named(
   "SessionsTold",
@@ -114,6 +118,7 @@ export const Told = named(
           .describe("Whether the user asked that nothing is changed. Holds for the hub too, also without a computer; `connect` with `readOnly` does the same while it is connected so. Before `connect`. Not sent: false."),
         z.strictObject({ do: z.literal("refuse"), task: z.string(), request: z.string().nullable(), check: z.string() })
           .describe("The user refused a request for a permission in the host's own window: `id`, `request_id` and `check` of the entry of `GET /phone/inbox` that the window showed; `request` is null for one of the kind `claude_code`. Nothing here allows one."),
+        OwnSource,
       ] as never) as unknown as z.ZodType<NoId<HostOnly> | Own>[],
   ),
   "From the host only, as in the session contract. `connect` carries the secrets; `answer` carries what the requester decided in the host's own window. `sound` and `silent` belong to the service `microphone`.",

@@ -66,6 +66,18 @@ const PROBLEMS = {
   no_longer_open: "This was answered already, or has changed.",
   no_reason: "AI Hub gives no reason to the agent. Refuse without one.",
   no_answer: "The computer did not answer. It may have been done; look before you try again.",
+  signature_invalid: "AI Hub does not accept the signature of this app.",
+  clock_wrong: "The clock of this device is wrong.",
+  source_unconfirmed: "This is not confirmed yet. Confirm it on your phone first.",
+  source_expired: "This has expired. Renew it on your phone.",
+  source_blocked: "This is blocked.",
+  source_suspended: "This is paused. Lift it on your phone.",
+  source_unknown: "This is no longer in the list.",
+  needs_fingerprint: "This runs on a phone, so it cannot block. Use the main phone or a computer.",
+  phone_needs_update: "Update AI Hub on your phone. Until then nothing can be confirmed.",
+  another_request_open: "Another request is waiting, not from this page. Refuse it on the phone if you did not start it.",
+  too_late: "It was already decided, or has ended.",
+  list_changed: "The list has changed. Look at it again before you block.",
   failed: "Something went wrong.",
 } satisfies Record<ProblemCode, string> & Record<string, string>;
 
@@ -76,7 +88,7 @@ export const AppProblemCode = named(
   "What went wrong: the codes of the session contract, and those of the app. not_declared: the module did not declare the service. " +
     "unavailable: this host does not have it. no_hub: the user has not connected this app to the hub. not_known: the hub was reached, but has not been told yet. " +
     "no_microphone, no_sound, no_dictation, no_words: why a dictation gave no text. low_memory: the host does not let one start now. interrupted: the core ended before it was done; it was not tried again. " +
-    "invalid to no_answer: why the hub refused a change of a folder or an agent; see `refusal` of the result. already_running to not_allowed: why a schedule was not run, paused or resumed. no_longer_open, no_reason: why a request at the hub was not refused.",
+    "invalid to no_answer: why the hub refused a change of a folder or an agent; see `refusal` of the result. already_running to not_allowed: why a schedule was not run, paused or resumed. no_longer_open, no_reason: why a request at the hub was not refused. signature_invalid to list_changed: why the hub refused a request that this app signed.",
 );
 
 /** A code with its text. */
@@ -119,7 +131,7 @@ export class AppProblem extends Error {
 /** What a module can declare. The shell refuses everything else. */
 export const Service = named(
   "Service",
-  z.enum(["paseo", "save", "objectives", "inbox", "schedules", "workspaces", "link", "review", "interface", "microphone", "dictation", "hub"]),
+  z.enum(["paseo", "save", "objectives", "inbox", "schedules", "workspaces", "link", "review", "interface", "microphone", "dictation", "hub", "source"]),
   "paseo: the sessions of the computer, within the core. save: keep texts. The others are asked of the host, see Ask.",
 );
 export type Service = z.infer<typeof Service>;
@@ -171,6 +183,30 @@ export const HubCall = named(
 );
 export type HubCall = z.infer<typeof HubCall>;
 
+const requestId = z.uuid().describe("Of the `agent_new` it is about.");
+export const SourceCall = named(
+  "SourceCall",
+  z.discriminatedUnion("do", [
+    call("start", "GET /sources/start, not signed. It needs no key.", {}),
+    call("new", "Reads /sources/start, and makes a request to confirm this page or app, with a new key when it has none. The request itself is not sent yet. The `body` is {id, code, until, left}: its source id, the code for the phone, and its end; or the hub's refusal, as it is.", {}),
+    call("request", "POST /sources/request, with the body of the last `new`, unchanged.", {}),
+    call("end", "Forgets the last `new`, so that no other core goes on with it. Nothing is sent, and there is no value.", {}),
+    call("list", "GET /sources", {}),
+    call("block", "POST /sources/{source}/block", { source: z.string().regex(/^[0-9a-f]{32}$/), body: z.strictObject({ request_id: z.uuid(), seq: z.number().int() }) }),
+    call("agent_new", "POST /agents/root. It only asks: the agent is made after the user confirmed it on the phone.", {
+      body: z.strictObject({
+        request_id: z.uuid(), title: z.string(), provider: z.string(), model: z.string(), mode: z.string(), server_id: z.string(),
+        directory: z.string(), folder: z.string().nullable(), labels: z.array(z.string()), first_message: z.string(),
+      }),
+    }),
+    call("agent", "GET /agents/root/{request}?wait_s={wait}", { request: requestId, wait: z.number().int().min(0).max(45) }),
+    call("agent_cancel", "POST /agents/root/{request}/cancel", { request: requestId }),
+    call("code", "Makes the code of 12 characters over the text of a card. The value is the code. Nothing is sent.", { text: z.string() }),
+  ]),
+  "What the host does with its own key at the hub. The key never leaves the host, and nothing here confirms or allows anything.",
+);
+export type SourceCall = z.infer<typeof SourceCall>;
+
 export const Ask = named(
   "Ask",
   z.discriminatedUnion("service", [
@@ -196,6 +232,7 @@ export const Ask = named(
       "Only for a module that declared the permission `microphone`. The host shows no window for it: the interface says that it is open.", { open: z.boolean() }),
     ask("dictation", "Reads whether the computer can take a dictation now, before anything is started for it. No value: it can. Otherwise the problem says why, such as `low_memory`; `unavailable` means that the host cannot tell, and keeps nothing from starting.", {}),
     ask("hub", "Makes one of these requests to the hub. The value is a `HubAnswer`, also when the hub refuses: a problem only says that there was no answer.", { call: HubCall }),
+    ask("source", "Signs one of these requests with the key of this page or app, and makes it. The value is a `HubAnswer`, except where the call names another. Only a host that told the module `sessions` what it is has it.", { call: SourceCall }),
   ]),
   "What a module asks of the host. Not in the list, and never to be added: allowing a request, a key, a command to run.",
 );

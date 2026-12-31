@@ -81,6 +81,7 @@ The part `agents` of the module `sessions`: every agent in nested folders, a hel
 | `save` | Texts of this module only | dashboard, sessions |
 | `objectives` | The hub's answer to `GET /phone/objectives`, as it is | dashboard |
 | `hub` | One named call to the hub about folders, computers, what waits, schedules, the labels of agents, and refusing a permission. The value is `{status, body}`, also when the hub refuses. A host without it answers `unavailable` | sessions |
+| `source` | One request that the host signs with the key of this page or app, or one of its two codes (`SourceCall`). Only a host that told `sessions` what it is (`source`) has it | sessions |
 | `inbox`, `schedules`, `workspaces` | The same for later modules; `unavailable` until the modules exist (`GET /phone/inbox`, `/phone/schedules`, `/phone/workspaces`) | |
 | `link` | Opens `http`, `https` or `mailto` outside the app | sessions |
 | `review` | Opens the approval window | dashboard, sessions |
@@ -106,6 +107,19 @@ A module gets only what it declared; anything else fails with `not_declared` bef
 - **`run_now`** is done when the run has started. `no_answer` means that it may have started: `doing.state` is `unknown`, a second one is refused, and after two seconds the same request is given once more with its id, so the hub does it only once. Then the schedule is read to see. What it says after the core has ended is not known; reading the list shows it.
 - **`schedule_changed`:** the hub compares what was read with what is there now. The schedule was read again when this comes.
 - **No timer:** the lists are read when the place is opened, one schedule after an action and when its agent starts or stops. The last runs and the texts come after the list, three at a time; until then a schedule without a name has a neutral title.
+
+### Sources and new agents
+
+A page or app can be confirmed on the phone as a source of the hub, and can then block other sources and ask for a new agent. The parts `sources` and `new_agent` come only after the host told `source`; without that, every action of them is `unavailable` and nothing is asked. No host has it switched on yet.
+
+- **The key stays in the host.** It signs, and makes both codes. The core sees the source id, the codes and the hub's answers.
+- **`source_confirm`** makes a request and gives it again every 5 seconds until it is decided or its time is over. The list is read when `sources_read` asks for it, and after a block.
+- **`source_block`** goes with the `seq` of the list that the user saw. `list_changed`: nothing was done, and the list was read again. `no_answer`: give it again, it is the same request.
+- **When it has to be confirmed:** `own.requiredFrom` is the time from which the hub answers only what is confirmed, and `own.needed` says that it has passed. It is read without a signature at the start, by `sources_read`, and again when it is 12 hours old, so that a page that stays open hears of it; after a failure not before 10 minutes. The part comes again when the time passes. None of this for a blocked source. It only informs: what counts is the refusal `source_unconfirmed`.
+- **Blocked itself:** the host deletes its key and its connection to the computer, and tells `source` with `blocked`: when, and by whom.
+- **`new_agent`** only asks: the phone confirms. The core compares the `card_text` of the hub, which the phone shows, with what the user wrote. `changed`: there is no code, and the user refuses it on the phone. `directory`: only the directory is written differently, and the user compares both.
+- **`new_agent_choices`** reads what the form offers: the providers of the connected computer with their models and modes, and the directories of its agents. It needs only the right to read. Of a computer that is not connected nothing is known. Paseo loads the providers after its start, so they can come one after another, for at most a minute; the reason that Paseo gives for a broken one is not passed on, since it can hold paths.
+- **After no answer** the state is `unknown`, and only the user sends it again, with the same id. A request is kept, so it is followed again after a restart, and never sent by that.
 
 ## Adding a module
 

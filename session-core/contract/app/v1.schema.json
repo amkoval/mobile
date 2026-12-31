@@ -1193,6 +1193,271 @@
             "id"
           ],
           "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "do": {
+              "type": "string",
+              "const": "sources_read"
+            }
+          },
+          "required": [
+            "do"
+          ],
+          "additionalProperties": false,
+          "description": "Reads the list, and by it what this page or app is, and from when it has to be confirmed. Give it when a place of the sources opens; the list is never read by a timer."
+        },
+        {
+          "type": "object",
+          "properties": {
+            "do": {
+              "type": "string",
+              "const": "source_confirm"
+            }
+          },
+          "required": [
+            "do"
+          ],
+          "additionalProperties": false,
+          "description": "Asks for this page or app to be confirmed, with a new code. Refused while it is confirmed, or while a request waits."
+        },
+        {
+          "type": "object",
+          "properties": {
+            "do": {
+              "type": "string",
+              "const": "source_drop"
+            }
+          },
+          "required": [
+            "do"
+          ],
+          "additionalProperties": false,
+          "description": "Ends the request here, or forgets one that ended. The hub forgets it by itself."
+        },
+        {
+          "type": "object",
+          "properties": {
+            "do": {
+              "type": "string",
+              "const": "source_block"
+            },
+            "source": {
+              "type": "string"
+            },
+            "seq": {
+              "type": "integer",
+              "minimum": -9007199254740991,
+              "maximum": 9007199254740991,
+              "description": "Of the list that the user saw."
+            }
+          },
+          "required": [
+            "do",
+            "source",
+            "seq"
+          ],
+          "additionalProperties": false,
+          "description": "`list_changed`: nothing was done, and the list comes again. `needs_fingerprint`: this runs on a phone and cannot block. After `no_answer` give it again: it is the same request."
+        },
+        {
+          "type": "object",
+          "properties": {
+            "do": {
+              "type": "string",
+              "const": "new_agent"
+            },
+            "title": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 120,
+              "allOf": [
+                {
+                  "pattern": "^\\P{Cc}*$"
+                },
+                {
+                  "pattern": "^[^\\u2028\\u2029]*$"
+                }
+              ]
+            },
+            "provider": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 100,
+              "allOf": [
+                {
+                  "pattern": "^\\P{Cc}*$"
+                },
+                {
+                  "pattern": "^[^\\u2028\\u2029]*$"
+                }
+              ]
+            },
+            "model": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 100,
+              "allOf": [
+                {
+                  "pattern": "^\\P{Cc}*$"
+                },
+                {
+                  "pattern": "^[^\\u2028\\u2029]*$"
+                }
+              ]
+            },
+            "mode": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 100,
+              "allOf": [
+                {
+                  "pattern": "^\\P{Cc}*$"
+                },
+                {
+                  "pattern": "^[^\\u2028\\u2029]*$"
+                }
+              ]
+            },
+            "server": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 200,
+              "allOf": [
+                {
+                  "pattern": "^\\P{Cc}*$"
+                },
+                {
+                  "pattern": "^[^\\u2028\\u2029]*$"
+                }
+              ],
+              "description": "The computer."
+            },
+            "directory": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 500,
+              "allOf": [
+                {
+                  "pattern": "^\\P{Cc}*$"
+                },
+                {
+                  "pattern": "^[^\\u2028\\u2029]*$"
+                }
+              ]
+            },
+            "folder": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "minLength": 1
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Id of a folder, or null."
+            },
+            "labels": {
+              "maxItems": 20,
+              "type": "array",
+              "items": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 40,
+                "allOf": [
+                  {
+                    "pattern": "^\\P{Cc}*$"
+                  },
+                  {
+                    "pattern": "^[^\\u2028\\u2029]*$"
+                  },
+                  {
+                    "pattern": "^(?!none$)[^,]*$"
+                  }
+                ]
+              },
+              "description": "Not `none`: the card says that when there are no labels."
+            },
+            "message": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 16000,
+              "pattern": "\\S",
+              "description": "The first message, sent as it is."
+            }
+          },
+          "required": [
+            "do",
+            "title",
+            "provider",
+            "model",
+            "mode",
+            "server",
+            "directory",
+            "folder",
+            "labels",
+            "message"
+          ],
+          "additionalProperties": false,
+          "description": "Asks for a new agent, one at a time. Done: the hub took it, and what becomes of it is in the part `new_agent`. A refusal, such as `another_request_open`, leaves nothing there: keep what the user wrote. After `no_answer` it is there with the state `unknown`."
+        },
+        {
+          "type": "object",
+          "properties": {
+            "do": {
+              "type": "string",
+              "const": "new_agent_choices"
+            }
+          },
+          "required": [
+            "do"
+          ],
+          "additionalProperties": false,
+          "description": "Reads the part `new_agent_choices`. Give it when the form opens, and after a problem; nothing is read by a timer. Changes nothing."
+        },
+        {
+          "type": "object",
+          "properties": {
+            "do": {
+              "type": "string",
+              "const": "new_agent_again"
+            }
+          },
+          "required": [
+            "do"
+          ],
+          "additionalProperties": false,
+          "description": "Sends the one with the state `unknown` again, as the same request."
+        },
+        {
+          "type": "object",
+          "properties": {
+            "do": {
+              "type": "string",
+              "const": "new_agent_cancel"
+            }
+          },
+          "required": [
+            "do"
+          ],
+          "additionalProperties": false,
+          "description": "`too_late`: it was already decided; its state comes."
+        },
+        {
+          "type": "object",
+          "properties": {
+            "do": {
+              "type": "string",
+              "const": "new_agent_drop"
+            }
+          },
+          "required": [
+            "do"
+          ],
+          "additionalProperties": false,
+          "description": "Forgets one that has ended, or whose state is `unknown`."
         }
       ],
       "description": "Actions of the module sessions. Those of the session contract mean the same as there."
@@ -1793,9 +2058,21 @@
         "no_longer_open",
         "no_reason",
         "no_answer",
+        "signature_invalid",
+        "clock_wrong",
+        "source_unconfirmed",
+        "source_expired",
+        "source_blocked",
+        "source_suspended",
+        "source_unknown",
+        "needs_fingerprint",
+        "phone_needs_update",
+        "another_request_open",
+        "too_late",
+        "list_changed",
         "failed"
       ],
-      "description": "What went wrong: the codes of the session contract, and those of the app. not_declared: the module did not declare the service. unavailable: this host does not have it. no_hub: the user has not connected this app to the hub. not_known: the hub was reached, but has not been told yet. no_microphone, no_sound, no_dictation, no_words: why a dictation gave no text. low_memory: the host does not let one start now. interrupted: the core ended before it was done; it was not tried again. invalid to no_answer: why the hub refused a change of a folder or an agent; see `refusal` of the result. already_running to not_allowed: why a schedule was not run, paused or resumed. no_longer_open, no_reason: why a request at the hub was not refused."
+      "description": "What went wrong: the codes of the session contract, and those of the app. not_declared: the module did not declare the service. unavailable: this host does not have it. no_hub: the user has not connected this app to the hub. not_known: the hub was reached, but has not been told yet. no_microphone, no_sound, no_dictation, no_words: why a dictation gave no text. low_memory: the host does not let one start now. interrupted: the core ended before it was done; it was not tried again. invalid to no_answer: why the hub refused a change of a folder or an agent; see `refusal` of the result. already_running to not_allowed: why a schedule was not run, paused or resumed. no_longer_open, no_reason: why a request at the hub was not refused. signature_invalid to list_changed: why the hub refused a request that this app signed."
     },
     "Objective": {
       "type": "object",
@@ -3379,6 +3656,557 @@
             "hub"
           ],
           "description": "The opened schedule."
+        },
+        {
+          "type": "object",
+          "properties": {
+            "type": {
+              "type": "string",
+              "const": "sources"
+            },
+            "own": {
+              "type": "object",
+              "properties": {
+                "state": {
+                  "type": "string",
+                  "enum": [
+                    "unknown",
+                    "none",
+                    "confirmed",
+                    "expired",
+                    "suspended",
+                    "blocked"
+                  ],
+                  "description": "unknown: it has a key, and `sources_read` tells the rest. none: not confirmed."
+                },
+                "type": {
+                  "type": "string",
+                  "enum": [
+                    "page",
+                    "app"
+                  ]
+                },
+                "name": {
+                  "type": "string"
+                },
+                "expiresAt": {
+                  "anyOf": [
+                    {
+                      "type": "string",
+                      "description": "ISO 8601, UTC"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                },
+                "blockedAt": {
+                  "anyOf": [
+                    {
+                      "type": "string",
+                      "description": "ISO 8601, UTC"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                },
+                "blockedBy": {
+                  "description": "As in the list.",
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "requiredFrom": {
+                  "anyOf": [
+                    {
+                      "type": "string",
+                      "description": "ISO 8601, UTC"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ],
+                  "description": "From then on the hub answers only what is confirmed. Null: no time is set, or it is not known. Read at the start, by `sources_read`, and again when it is 12 hours old; it only informs."
+                },
+                "needed": {
+                  "type": "boolean",
+                  "description": "That time has passed, by the clock of the hub. The part comes again when it passes."
+                }
+              },
+              "required": [
+                "state",
+                "type",
+                "name",
+                "expiresAt",
+                "blockedAt",
+                "blockedBy",
+                "requiredFrom",
+                "needed"
+              ],
+              "description": "This page or app itself. Once it is blocked, the host has deleted its key and its connection to the computer."
+            },
+            "request": {
+              "anyOf": [
+                {
+                  "type": "object",
+                  "properties": {
+                    "state": {
+                      "type": "string",
+                      "enum": [
+                        "starting",
+                        "waiting",
+                        "confirmed",
+                        "refused",
+                        "expired",
+                        "failed"
+                      ]
+                    },
+                    "code": {
+                      "description": "What the user types on the phone. Null: while `starting`, and when it failed before there was one.",
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
+                    "until": {
+                      "anyOf": [
+                        {
+                          "type": "string",
+                          "description": "ISO 8601, UTC"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    "problem": {
+                      "anyOf": [
+                        {
+                          "$ref": "#/$defs/Trouble"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ],
+                      "description": "waiting: why the last repeat had no answer, such as `too_often` or `unreachable`; it goes on by itself. failed: why it ended."
+                    }
+                  },
+                  "required": [
+                    "state",
+                    "code",
+                    "until",
+                    "problem"
+                  ]
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "The request to be confirmed. It goes on in each place, and stays until `source_drop`."
+            },
+            "list": {
+              "anyOf": [
+                {
+                  "type": "object",
+                  "properties": {
+                    "seq": {
+                      "type": "integer",
+                      "minimum": -9007199254740991,
+                      "maximum": 9007199254740991,
+                      "description": "Goes back with `source_block`."
+                    },
+                    "sources": {
+                      "type": "array",
+                      "items": {
+                        "$ref": "#/$defs/Source"
+                      }
+                    }
+                  },
+                  "required": [
+                    "seq",
+                    "sources"
+                  ]
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Null: not read yet. After a reading that failed, the one before stays."
+            },
+            "reading": {
+              "type": "boolean"
+            },
+            "problem": {
+              "anyOf": [
+                {
+                  "$ref": "#/$defs/Trouble"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Why the list could not be read."
+            }
+          },
+          "required": [
+            "type",
+            "own",
+            "request",
+            "list",
+            "reading",
+            "problem"
+          ],
+          "description": "Only from a host that has a key of its own at the hub. Without this part, show nothing of it."
+        },
+        {
+          "type": "object",
+          "properties": {
+            "type": {
+              "type": "string",
+              "const": "new_agent"
+            },
+            "request": {
+              "anyOf": [
+                {
+                  "type": "object",
+                  "properties": {
+                    "id": {
+                      "type": "string"
+                    },
+                    "state": {
+                      "type": "object",
+                      "properties": {
+                        "code": {
+                          "type": "string",
+                          "enum": [
+                            "sending",
+                            "unknown",
+                            "waiting",
+                            "created",
+                            "refused",
+                            "expired",
+                            "cancelled",
+                            "failed"
+                          ]
+                        },
+                        "label": {
+                          "type": "string"
+                        }
+                      },
+                      "required": [
+                        "code",
+                        "label"
+                      ]
+                    },
+                    "reason": {
+                      "anyOf": [
+                        {
+                          "type": "object",
+                          "properties": {
+                            "code": {
+                              "type": "string",
+                              "enum": [
+                                "bridge_restarted",
+                                "changed",
+                                "paseo_refused",
+                                "uncertain"
+                              ]
+                            },
+                            "label": {
+                              "type": "string"
+                            }
+                          },
+                          "required": [
+                            "code",
+                            "label"
+                          ]
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ],
+                      "description": "Only when it failed; null when the hub gives none that is known here."
+                    },
+                    "problem": {
+                      "anyOf": [
+                        {
+                          "$ref": "#/$defs/Trouble"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ],
+                      "description": "While it is open: why there was no answer. It is asked again by itself, except in the state `unknown`."
+                    },
+                    "until": {
+                      "anyOf": [
+                        {
+                          "type": "string",
+                          "description": "ISO 8601, UTC"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    "form": {
+                      "$ref": "#/$defs/AgentForm"
+                    },
+                    "card": {
+                      "anyOf": [
+                        {
+                          "type": "object",
+                          "properties": {
+                            "text": {
+                              "type": "string",
+                              "description": "What the phone shows, as the hub sent it. To show whole and as plain text."
+                            },
+                            "compared": {
+                              "type": "object",
+                              "properties": {
+                                "code": {
+                                  "type": "string",
+                                  "enum": [
+                                    "same",
+                                    "directory",
+                                    "changed"
+                                  ]
+                                },
+                                "label": {
+                                  "type": "string"
+                                }
+                              },
+                              "required": [
+                                "code",
+                                "label"
+                              ]
+                            },
+                            "code": {
+                              "description": "The user compares it with the one on the phone. Null with `changed`: then he refuses it there.",
+                              "type": [
+                                "string",
+                                "null"
+                              ]
+                            },
+                            "directory": {
+                              "description": "The one of the card, when only that differs. The one asked for is in `form`.",
+                              "type": [
+                                "string",
+                                "null"
+                              ]
+                            }
+                          },
+                          "required": [
+                            "text",
+                            "compared",
+                            "code",
+                            "directory"
+                          ]
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ],
+                      "description": "Null: the hub has not answered yet."
+                    },
+                    "cancelling": {
+                      "type": "boolean"
+                    },
+                    "path": {
+                      "description": "The place of the created agent. Null: it is on a computer that is not connected here.",
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    }
+                  },
+                  "required": [
+                    "id",
+                    "state",
+                    "reason",
+                    "problem",
+                    "until",
+                    "form",
+                    "card",
+                    "cancelling",
+                    "path"
+                  ]
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            }
+          },
+          "required": [
+            "type",
+            "request"
+          ],
+          "description": "The request for a new agent, which only the phone can confirm. It stays until `new_agent_drop`, also when the app starts again. Comes when `sources` does."
+        },
+        {
+          "type": "object",
+          "properties": {
+            "type": {
+              "type": "string",
+              "const": "new_agent_choices"
+            },
+            "server": {
+              "description": "The connected computer: all here is about it, and nothing is known of another. Null: none was reached yet.",
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "reading": {
+              "type": "boolean",
+              "description": "More comes by itself."
+            },
+            "problem": {
+              "anyOf": [
+                {
+                  "$ref": "#/$defs/Trouble"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Why the providers could not be read."
+            },
+            "providers": {
+              "anyOf": [
+                {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "properties": {
+                      "id": {
+                        "type": "string",
+                        "description": "What goes into the form."
+                      },
+                      "name": {
+                        "type": "string"
+                      },
+                      "state": {
+                        "type": "object",
+                        "properties": {
+                          "code": {
+                            "type": "string",
+                            "enum": [
+                              "ready",
+                              "loading",
+                              "incomplete",
+                              "unavailable",
+                              "error"
+                            ]
+                          },
+                          "label": {
+                            "type": "string"
+                          }
+                        },
+                        "required": [
+                          "code",
+                          "label"
+                        ]
+                      },
+                      "models": {
+                        "type": "array",
+                        "items": {
+                          "type": "object",
+                          "properties": {
+                            "id": {
+                              "type": "string",
+                              "description": "What goes into the form."
+                            },
+                            "name": {
+                              "type": "string"
+                            },
+                            "description": {
+                              "type": [
+                                "string",
+                                "null"
+                              ]
+                            },
+                            "default": {
+                              "type": "boolean",
+                              "description": "The computer's own choice; at most one. When there is none, let the user choose."
+                            }
+                          },
+                          "required": [
+                            "id",
+                            "name",
+                            "description",
+                            "default"
+                          ]
+                        }
+                      },
+                      "modes": {
+                        "type": "array",
+                        "items": {
+                          "type": "object",
+                          "properties": {
+                            "id": {
+                              "type": "string",
+                              "description": "What goes into the form."
+                            },
+                            "name": {
+                              "type": "string"
+                            },
+                            "description": {
+                              "type": [
+                                "string",
+                                "null"
+                              ]
+                            },
+                            "default": {
+                              "type": "boolean",
+                              "description": "The computer's own choice; at most one. When there is none, let the user choose."
+                            }
+                          },
+                          "required": [
+                            "id",
+                            "name",
+                            "description",
+                            "default"
+                          ]
+                        },
+                        "description": "What the agent may do on its own."
+                      }
+                    },
+                    "required": [
+                      "id",
+                      "name",
+                      "state",
+                      "models",
+                      "modes"
+                    ]
+                  }
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Only one that is `ready` can be chosen; it has at least one model and one mode. Null: not read yet."
+            },
+            "directories": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              },
+              "description": "Those of the agents on this computer, the last used first. The default of a folder is in the part `agents`."
+            }
+          },
+          "required": [
+            "type",
+            "server",
+            "reading",
+            "problem",
+            "providers",
+            "directories"
+          ],
+          "description": "What a new agent can run on. Only after `new_agent_choices`; null and empty again when another computer is connected."
         }
       ],
       "description": "Parts of the module sessions: events of the session contract. `conversation` adds to the one before, as described there; the others replace it."
@@ -4200,6 +5028,264 @@
         "doing"
       ]
     },
+    "Source": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string"
+        },
+        "type": {
+          "type": "string",
+          "description": "`page`, `app`, `phone-app`, `computer` or `chat`."
+        },
+        "name": {
+          "type": "string"
+        },
+        "phone": {
+          "description": "The same for all that run on one phone; null for what does not.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "confirms": {
+          "type": "boolean",
+          "description": "It is on the phone that confirms new ones. Blocked, the paper code is needed."
+        },
+        "addedAt": {
+          "anyOf": [
+            {
+              "type": "string",
+              "description": "ISO 8601, UTC"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "expiresAt": {
+          "anyOf": [
+            {
+              "type": "string",
+              "description": "ISO 8601, UTC"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "lastUsed": {
+          "anyOf": [
+            {
+              "type": "string",
+              "description": "ISO 8601, UTC"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "As the hub tells it, about once a day."
+        },
+        "state": {
+          "type": "object",
+          "properties": {
+            "code": {
+              "type": "string",
+              "enum": [
+                "active",
+                "expired",
+                "suspended",
+                "blocked"
+              ]
+            },
+            "label": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "code",
+            "label"
+          ]
+        },
+        "blockedAt": {
+          "anyOf": [
+            {
+              "type": "string",
+              "description": "ISO 8601, UTC"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "blockedBy": {
+          "description": "The name of a source, `phone` or `chat`.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "thisOne": {
+          "type": "boolean"
+        },
+        "blocking": {
+          "type": "boolean",
+          "description": "`source_block` was given and has no answer yet."
+        }
+      },
+      "required": [
+        "id",
+        "type",
+        "name",
+        "phone",
+        "confirms",
+        "addedAt",
+        "expiresAt",
+        "lastUsed",
+        "state",
+        "blockedAt",
+        "blockedBy",
+        "thisOne",
+        "blocking"
+      ]
+    },
+    "AgentForm": {
+      "type": "object",
+      "properties": {
+        "title": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 120,
+          "allOf": [
+            {
+              "pattern": "^\\P{Cc}*$"
+            },
+            {
+              "pattern": "^[^\\u2028\\u2029]*$"
+            }
+          ]
+        },
+        "provider": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 100,
+          "allOf": [
+            {
+              "pattern": "^\\P{Cc}*$"
+            },
+            {
+              "pattern": "^[^\\u2028\\u2029]*$"
+            }
+          ]
+        },
+        "model": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 100,
+          "allOf": [
+            {
+              "pattern": "^\\P{Cc}*$"
+            },
+            {
+              "pattern": "^[^\\u2028\\u2029]*$"
+            }
+          ]
+        },
+        "mode": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 100,
+          "allOf": [
+            {
+              "pattern": "^\\P{Cc}*$"
+            },
+            {
+              "pattern": "^[^\\u2028\\u2029]*$"
+            }
+          ]
+        },
+        "server": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 200,
+          "allOf": [
+            {
+              "pattern": "^\\P{Cc}*$"
+            },
+            {
+              "pattern": "^[^\\u2028\\u2029]*$"
+            }
+          ],
+          "description": "The computer."
+        },
+        "directory": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 500,
+          "allOf": [
+            {
+              "pattern": "^\\P{Cc}*$"
+            },
+            {
+              "pattern": "^[^\\u2028\\u2029]*$"
+            }
+          ]
+        },
+        "folder": {
+          "anyOf": [
+            {
+              "type": "string",
+              "minLength": 1
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Id of a folder, or null."
+        },
+        "labels": {
+          "maxItems": 20,
+          "type": "array",
+          "items": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 40,
+            "allOf": [
+              {
+                "pattern": "^\\P{Cc}*$"
+              },
+              {
+                "pattern": "^[^\\u2028\\u2029]*$"
+              },
+              {
+                "pattern": "^(?!none$)[^,]*$"
+              }
+            ]
+          },
+          "description": "Not `none`: the card says that when there are no labels."
+        },
+        "message": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 16000,
+          "pattern": "\\S",
+          "description": "The first message, sent as it is."
+        }
+      },
+      "required": [
+        "title",
+        "provider",
+        "model",
+        "mode",
+        "server",
+        "directory",
+        "folder",
+        "labels",
+        "message"
+      ],
+      "additionalProperties": false,
+      "description": "The new agent as the user wrote it. All but the message are one line."
+    },
     "Refusal": {
       "type": "object",
       "properties": {
@@ -4709,6 +5795,107 @@
           ],
           "additionalProperties": false,
           "description": "The user refused a request for a permission in the host's own window: `id`, `request_id` and `check` of the entry of `GET /phone/inbox` that the window showed; `request` is null for one of the kind `claude_code`. Nothing here allows one."
+        },
+        {
+          "type": "object",
+          "properties": {
+            "do": {
+              "type": "string",
+              "const": "source"
+            },
+            "type": {
+              "type": "string",
+              "enum": [
+                "page",
+                "app"
+              ]
+            },
+            "name": {
+              "type": "string"
+            },
+            "id": {
+              "description": "Its source id; null: it has no key.",
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "blocked": {
+              "anyOf": [
+                {
+                  "type": "object",
+                  "properties": {
+                    "at": {
+                      "anyOf": [
+                        {
+                          "type": "string",
+                          "description": "ISO 8601, UTC"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    "by": {
+                      "description": "As in the list.",
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    }
+                  },
+                  "required": [
+                    "at",
+                    "by"
+                  ]
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "pending": {
+              "anyOf": [
+                {
+                  "type": "object",
+                  "properties": {
+                    "code": {
+                      "type": "string"
+                    },
+                    "until": {
+                      "type": "string",
+                      "description": "ISO 8601, UTC"
+                    },
+                    "left": {
+                      "type": "integer",
+                      "minimum": -9007199254740991,
+                      "maximum": 9007199254740991,
+                      "description": "Milliseconds until it ends, by the clock of the hub."
+                    }
+                  },
+                  "required": [
+                    "code",
+                    "until",
+                    "left"
+                  ]
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "A request that waited when the core before this one ended."
+            }
+          },
+          "required": [
+            "do",
+            "type",
+            "name",
+            "id",
+            "blocked",
+            "pending"
+          ],
+          "additionalProperties": false,
+          "description": "What this host is at the hub. Without it nothing of the sources is shown or sent. Again when it changed, such as after a block."
         }
       ],
       "description": "From the host only, as in the session contract. `connect` carries the secrets; `answer` carries what the requester decided in the host's own window. `sound` and `silent` belong to the service `microphone`."
@@ -5172,6 +6359,24 @@
           ],
           "additionalProperties": false,
           "description": "Makes one of these requests to the hub. The value is a `HubAnswer`, also when the hub refuses: a problem only says that there was no answer."
+        },
+        {
+          "type": "object",
+          "properties": {
+            "service": {
+              "type": "string",
+              "const": "source"
+            },
+            "call": {
+              "$ref": "#/$defs/SourceCall"
+            }
+          },
+          "required": [
+            "service",
+            "call"
+          ],
+          "additionalProperties": false,
+          "description": "Signs one of these requests with the key of this page or app, and makes it. The value is a `HubAnswer`, except where the call names another. Only a host that told the module `sessions` what it is has it."
         }
       ],
       "description": "What a module asks of the host. Not in the list, and never to be added: allowing a request, a key, a command to run."
@@ -5702,6 +6907,258 @@
       ],
       "description": "The requests to the hub there are, each with its route. The host adds the address and its key. There is no other way to a route."
     },
+    "SourceCall": {
+      "oneOf": [
+        {
+          "type": "object",
+          "properties": {
+            "do": {
+              "type": "string",
+              "const": "start"
+            }
+          },
+          "required": [
+            "do"
+          ],
+          "additionalProperties": false,
+          "description": "GET /sources/start, not signed. It needs no key."
+        },
+        {
+          "type": "object",
+          "properties": {
+            "do": {
+              "type": "string",
+              "const": "new"
+            }
+          },
+          "required": [
+            "do"
+          ],
+          "additionalProperties": false,
+          "description": "Reads /sources/start, and makes a request to confirm this page or app, with a new key when it has none. The request itself is not sent yet. The `body` is {id, code, until, left}: its source id, the code for the phone, and its end; or the hub's refusal, as it is."
+        },
+        {
+          "type": "object",
+          "properties": {
+            "do": {
+              "type": "string",
+              "const": "request"
+            }
+          },
+          "required": [
+            "do"
+          ],
+          "additionalProperties": false,
+          "description": "POST /sources/request, with the body of the last `new`, unchanged."
+        },
+        {
+          "type": "object",
+          "properties": {
+            "do": {
+              "type": "string",
+              "const": "end"
+            }
+          },
+          "required": [
+            "do"
+          ],
+          "additionalProperties": false,
+          "description": "Forgets the last `new`, so that no other core goes on with it. Nothing is sent, and there is no value."
+        },
+        {
+          "type": "object",
+          "properties": {
+            "do": {
+              "type": "string",
+              "const": "list"
+            }
+          },
+          "required": [
+            "do"
+          ],
+          "additionalProperties": false,
+          "description": "GET /sources"
+        },
+        {
+          "type": "object",
+          "properties": {
+            "do": {
+              "type": "string",
+              "const": "block"
+            },
+            "source": {
+              "type": "string",
+              "pattern": "^[0-9a-f]{32}$"
+            },
+            "body": {
+              "type": "object",
+              "properties": {
+                "request_id": {
+                  "type": "string",
+                  "format": "uuid",
+                  "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                },
+                "seq": {
+                  "type": "integer",
+                  "minimum": -9007199254740991,
+                  "maximum": 9007199254740991
+                }
+              },
+              "required": [
+                "request_id",
+                "seq"
+              ],
+              "additionalProperties": false
+            }
+          },
+          "required": [
+            "do",
+            "source",
+            "body"
+          ],
+          "additionalProperties": false,
+          "description": "POST /sources/{source}/block"
+        },
+        {
+          "type": "object",
+          "properties": {
+            "do": {
+              "type": "string",
+              "const": "agent_new"
+            },
+            "body": {
+              "type": "object",
+              "properties": {
+                "request_id": {
+                  "type": "string",
+                  "format": "uuid",
+                  "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                },
+                "title": {
+                  "type": "string"
+                },
+                "provider": {
+                  "type": "string"
+                },
+                "model": {
+                  "type": "string"
+                },
+                "mode": {
+                  "type": "string"
+                },
+                "server_id": {
+                  "type": "string"
+                },
+                "directory": {
+                  "type": "string"
+                },
+                "folder": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "labels": {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  }
+                },
+                "first_message": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "request_id",
+                "title",
+                "provider",
+                "model",
+                "mode",
+                "server_id",
+                "directory",
+                "folder",
+                "labels",
+                "first_message"
+              ],
+              "additionalProperties": false
+            }
+          },
+          "required": [
+            "do",
+            "body"
+          ],
+          "additionalProperties": false,
+          "description": "POST /agents/root. It only asks: the agent is made after the user confirmed it on the phone."
+        },
+        {
+          "type": "object",
+          "properties": {
+            "do": {
+              "type": "string",
+              "const": "agent"
+            },
+            "request": {
+              "type": "string",
+              "format": "uuid",
+              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
+              "description": "Of the `agent_new` it is about."
+            },
+            "wait": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 45
+            }
+          },
+          "required": [
+            "do",
+            "request",
+            "wait"
+          ],
+          "additionalProperties": false,
+          "description": "GET /agents/root/{request}?wait_s={wait}"
+        },
+        {
+          "type": "object",
+          "properties": {
+            "do": {
+              "type": "string",
+              "const": "agent_cancel"
+            },
+            "request": {
+              "type": "string",
+              "format": "uuid",
+              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
+              "description": "Of the `agent_new` it is about."
+            }
+          },
+          "required": [
+            "do",
+            "request"
+          ],
+          "additionalProperties": false,
+          "description": "POST /agents/root/{request}/cancel"
+        },
+        {
+          "type": "object",
+          "properties": {
+            "do": {
+              "type": "string",
+              "const": "code"
+            },
+            "text": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "do",
+            "text"
+          ],
+          "additionalProperties": false,
+          "description": "Makes the code of 12 characters over the text of a card. The value is the code. Nothing is sent."
+        }
+      ],
+      "description": "What the host does with its own key at the hub. The key never leaves the host, and nothing here confirms or allows anything."
+    },
     "Service": {
       "type": "string",
       "enum": [
@@ -5716,7 +7173,8 @@
         "interface",
         "microphone",
         "dictation",
-        "hub"
+        "hub",
+        "source"
       ],
       "description": "paseo: the sessions of the computer, within the core. save: keep texts. The others are asked of the host, see Ask."
     },

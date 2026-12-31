@@ -53,11 +53,11 @@ describe("app contract", () => {
       if (typeof value !== "object" || value === null) return [];
       return Object.entries(value).flatMap(([key, inner]) => [...(key === "properties" ? Object.keys(inner as object) : []), ...fields(inner)]);
     };
-    const words = [$defs.AppCommand, $defs.DashboardAction, $defs.SessionsAction, $defs.Ask, $defs.HubCall].flatMap(fields);
+    const words = [$defs.AppCommand, $defs.DashboardAction, $defs.SessionsAction, $defs.Ask, $defs.HubCall, $defs.SourceCall].flatMap(fields);
     expect(words).toContain("note");
     for (const word of ["allow", "decision", "password", "offer", "payload", "signature", "key", "command", "again"]) expect(words).not.toContain(word);
     const services = $defs.Ask.oneOf.map((one: any) => one.properties.service.const);
-    expect(services.sort()).toEqual(["dictation", "hub", "inbox", "interface", "link", "microphone", "objectives", "permission", "review", "schedules", "workspaces"]);
+    expect(services.sort()).toEqual(["dictation", "hub", "inbox", "interface", "link", "microphone", "objectives", "permission", "review", "schedules", "source", "workspaces"]);
   });
 
   it("does not let an interface speak as the host", async () => {

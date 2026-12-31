@@ -22,6 +22,24 @@ export interface Listed {
   session: Session;
   /** Id of its folder at the hub, as its label says: the folder can be gone. */
   folder: string | null;
+  /** Where it works on the computer. Null: not known yet. */
+  directory: string | null;
+}
+
+type RawProvider = Awaited<ReturnType<DaemonClient["getProvidersSnapshot"]>>["entries"][number];
+export interface Choice {
+  id: string;
+  name: string;
+  description: string | null;
+  default: boolean;
+}
+/** What an agent can run on. While it is loading, the models and modes are not known. */
+export interface Provider {
+  id: string;
+  name: string;
+  state: RawProvider["status"];
+  models: Choice[];
+  modes: Choice[];
 }
 
 export const PASEO_VERSION = own.dependencies["@getpaseo/client"];
@@ -32,6 +50,8 @@ const PERMISSIONS = [...READ, "workspace.write"] as const;
 const PAGE = 200;
 /** One channel of 16-bit numbers, the lower byte first. Every piece has to name it as the start did. */
 const SOUND = "audio/pcm;rate=16000;bits=16";
+/** Paseo asks every provider for its models after a start, which takes some seconds. */
+const LOADING = 60_000;
 
 /** Speech that Paseo writes down on the computer. It is over with `finish`, `cancel` or when `failed` is rejected. */
 export interface Dictation {
@@ -53,6 +73,8 @@ export class PaseoLink {
   private refused: ConnectionStatus["problem"];
   /** Ends the dictation that runs: Paseo drops one whose connection is lost. */
   private cutDictation: () => void = () => {};
+  /** Ends the readings of the providers: what comes after a lost connection belongs to another one. */
+  private readonly cutProviders = new Set<() => void>();
   /** The questions as the provider sent them; an answer returns them with the answers added. */
   private readonly questions = new Map<string, RawPermission[]>();
 
@@ -72,7 +94,7 @@ export class PaseoLink {
     });
     this.client.subscribeConnectionStatus(() => {
       const status = this.status();
-      if (status.state !== "online") this.cutDictation();
+      if (status.state !== "online") this.cut();
       for (const listener of this.statusListeners) listener(status);
     });
   }
@@ -83,8 +105,13 @@ export class PaseoLink {
     void this.client.connect().catch(() => {});
   }
 
-  close(): Promise<void> {
+  private cut(): void {
     this.cutDictation();
+    for (const cut of [...this.cutProviders]) cut();
+  }
+
+  close(): Promise<void> {
+    this.cut();
     this.statusListeners.clear();
     return this.client.close();
   }
@@ -302,6 +329,43 @@ export class PaseoLink {
     await this.client.cancelAgent(id).catch(rethrow);
   }
 
+  /**
+   * What an agent can run on, without those that are switched off. `seen` gets all of them now, and again while Paseo
+   * still loads some. Done when it has loaded them, or after a minute. Reading is all this needs.
+   */
+  async readProviders(seen: (providers: Provider[]) => void): Promise<void> {
+    if (!this.online) throw new Problem("not_connected", "The computer cannot be reached.");
+    const subscription = this.client.observeEvents(["providers_snapshot_update"]);
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    let cut = () => {};
+    const all = new Promise<void>((done, reject) => {
+      cut = () => reject(new Problem("not_connected", "The computer cannot be reached."));
+      this.cutProviders.add(cut);
+      timer = setTimeout(done, LOADING);
+      const take = (entries: RawProvider[]) => {
+        seen(entries.filter((entry) => entry.enabled !== false).map(toProvider));
+        if (entries.every((entry) => entry.enabled === false || entry.status !== "loading")) done();
+      };
+      subscription.subscribe({
+        snapshot: () => {},
+        // With a directory it answers somebody else, who asked for that one.
+        update: (message) => {
+          if (message.type === "providers_snapshot_update" && !message.payload.cwd) take(message.payload.entries);
+        },
+        error: reject,
+      });
+      // The changes first, so that none is missed.
+      subscription.ready.then(() => this.client.getProvidersSnapshot({})).then(({ entries }) => take(entries)).catch(reject);
+    });
+    try {
+      await all.catch(rethrow);
+    } finally {
+      clearTimeout(timer);
+      this.cutProviders.delete(cut);
+      void subscription.release().catch(() => {});
+    }
+  }
+
   /** Starts one; `heard` gets the text so far, now and then. */
   dictate(heard: (text: string) => void): Dictation {
     if (!this.online) throw new Problem("not_connected", "The computer cannot be reached.");
@@ -394,6 +458,17 @@ function targetOf(options: ConnectOptions) {
   return { url: options.url };
 }
 
+function toProvider({ provider, label, status, models = [], modes = [], defaultModeId }: RawProvider): Provider {
+  const choice = ({ id, label, description }: { id: string; label: string; description?: string | undefined }, is: boolean): Choice => ({
+    id, name: label.trim() || id, description: description?.trim() || null, default: is,
+  });
+  return {
+    id: provider, name: label?.trim() || provider, state: status,
+    models: models.filter((model) => model.isSelectable !== false).map((model) => choice(model, model.isDefault === true)),
+    modes: modes.map((mode) => choice(mode, mode.id === defaultModeId)),
+  };
+}
+
 function isListed(agent: AgentSnapshotPayload): boolean {
   return !agent.archivedAt && agent.internal !== true;
 }
@@ -433,7 +508,7 @@ function toSession(agent: AgentSnapshotPayload, project: ProjectPlacementPayload
     createdAt: agent.createdAt,
     activeAt: agent.updatedAt,
   };
-  return { session, folder: own.folder };
+  return { session, folder: own.folder, directory: agent.cwd || null };
 }
 
 function toRequest(raw: RawPermission, route: PermissionRequest["route"]): PermissionRequest {

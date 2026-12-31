@@ -125,6 +125,8 @@ const REFUSALS: readonly string[] = [
   "invalid", "folder_unknown", "parent_unknown", "agent_unknown", "folder_deleted", "parent_deleted", "stale", "name_taken", "cycle", "too_many", "too_large",
   "agent_child", "agent_internal", "server_not_supported", "not_supported", "server_offline", "no_answer", "failed",
   "schedule_changed", "schedule_finished", "already_running", "agent_busy", "list_behind", "not_allowed", "no_longer_open",
+  "signature_invalid", "clock_wrong", "source_unconfirmed", "source_expired", "source_blocked", "source_suspended", "source_unknown", "needs_fingerprint",
+  "phone_needs_update", "another_request_open", "too_late", "list_changed",
 ] satisfies AppProblemCode[];
 /** What the app has another word for. */
 const OTHERS: Record<string, AppProblemCode> = { schedule_unknown: "not_found", request_unknown: "no_longer_open", request_id_used: "failed" };
@@ -147,6 +149,17 @@ function refusedWith({ status, body }: HubAnswer): AppProblemCode {
   // The computer has up to 45 seconds; when what is in between gives up first, it can still have been done.
   return status === 504 ? "no_answer" : status === 200 ? "bad_answer" : plainCode(status);
 }
+
+/** The answers for confirmed sources and new agents have no `ok`; their refusals are those of a change. */
+export function readSigned<T extends z.ZodType>(schema: T, answer: HubAnswer): z.infer<T> {
+  if (answer.status !== 200 && answer.status !== 202) changed(answer);
+  const { success, data } = schema.safeParse(answer.body);
+  if (!success) throw new AppProblem("bad_answer", "The hub's answer has another form.");
+  return data;
+}
+
+/** After how many milliseconds the hub takes it again. */
+export const waitOf = ({ body }: HubAnswer): number => (Refused.safeParse(body).data?.retry_after_s ?? 0) * 1000;
 
 /** What a change gave; a refusal is thrown with all the hub said of it. */
 export function changed({ status, body }: HubAnswer): unknown {

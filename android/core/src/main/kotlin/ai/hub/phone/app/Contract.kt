@@ -126,6 +126,11 @@ internal sealed interface Ask {
     @SerialName("hub")
     data class Hub(val call: JsonObject) : Ask
 
+    /** One request signed as a source of the hub. This app has no key for it, and never says that it has. */
+    @Serializable
+    @SerialName("source")
+    data class Source(val call: JsonObject) : Ask
+
     /** A service of a newer core. */
     @Serializable
     data object Unknown : Ask

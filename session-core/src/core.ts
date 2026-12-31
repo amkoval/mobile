@@ -3,7 +3,7 @@ import { Command, CONTRACT, type Event, type Outgoing, Problem, type Result, typ
 import { Conversation, toItem } from "./conversation.ts";
 import { buildView, rowOf } from "./grouping.ts";
 import { Outbox } from "./outbox.ts";
-import { type Dictation, type Listed, PASEO_VERSION, PaseoLink, problemOf } from "./paseo.ts";
+import { type Dictation, type Listed, PASEO_VERSION, PaseoLink, problemOf, type Provider } from "./paseo.ts";
 
 type Done = Omit<Extract<Result, { ok: true }>, "type" | "id" | "ok">;
 type Do<N extends Command["do"]> = Extract<Command, { do: N }>;
@@ -28,7 +28,8 @@ export class SessionCore {
   private opened: string | null = null;
   private shownRow = "";
   private readonly sessions = new Map<string, Session>();
-  private readonly folders = new Map<string, string>();
+  /** What the session contract does not say of them. */
+  private readonly beside = new Map<string, Omit<Listed, "session">>();
   /** False until the list was read on this connection: what is shown may be old. */
   private current = false;
   private inFront = true;
@@ -70,9 +71,9 @@ export class SessionCore {
     return this.sessions.get(id);
   }
 
-  /** The whole list with the folders. A list from the last start has none, and no computer before the first connection. */
+  /** The whole list with the folders and directories. A list from the last start has none, and no computer before the first connection. */
   listed(): { computer: PaseoLink["computer"]; current: boolean; sessions: Listed[] } {
-    const sessions = [...this.sessions.values()].map((session) => ({ session, folder: this.folders.get(session.id) ?? null }));
+    const sessions = [...this.sessions.values()].map((session) => ({ session, ...(this.beside.get(session.id) ?? { folder: null, directory: null }) }));
     return { computer: this.link?.computer ?? null, current: this.current, sessions };
   }
 
@@ -84,6 +85,10 @@ export class SessionCore {
   /** Not a command: the sound goes straight through, and is kept nowhere. */
   dictate(heard: (text: string) => void): Dictation {
     return this.connected().dictate(heard);
+  }
+
+  async providers(seen: (providers: Provider[]) => void): Promise<void> {
+    await this.connected().readProviders(seen);
   }
 
   private async run(command: Command): Promise<Done | void> {
@@ -185,7 +190,7 @@ export class SessionCore {
       replace: (sessions) => {
         const before = new Map(this.sessions);
         this.sessions.clear();
-        this.folders.clear();
+        this.beside.clear();
         for (const listed of sessions) this.put(listed);
         this.current = true;
         this.publishList();
@@ -202,7 +207,7 @@ export class SessionCore {
       },
       remove: (id) => {
         if (!this.sessions.delete(id)) return;
-        this.folders.delete(id);
+        this.beside.delete(id);
         this.publishListSoon();
         this.outbox.flush();
       },
@@ -215,10 +220,9 @@ export class SessionCore {
     });
   }
 
-  private put({ session, folder }: Listed): void {
+  private put({ session, ...beside }: Listed): void {
     this.sessions.set(session.id, session);
-    if (folder) this.folders.set(session.id, folder);
-    else this.folders.delete(session.id);
+    this.beside.set(session.id, beside);
   }
 
   private disconnect(): void {
@@ -246,7 +250,7 @@ export class SessionCore {
     this.saveTimer = undefined;
     this.opened = null;
     this.sessions.clear();
-    this.folders.clear();
+    this.beside.clear();
     this.drafts.clear();
     this.view = {};
     this.outbox.clear();
