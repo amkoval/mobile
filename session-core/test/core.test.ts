@@ -237,6 +237,46 @@ describe("conversation", () => {
     expect(await screen.do({ do: "detail", seq: 1 })).toMatchObject({ problem: "not_found" });
   });
 
+  it("tells how long a step took only when its start is known, also over a gap", async () => {
+    const at = (second: number) => `2026-01-01T10:00:${String(second).padStart(2, "0")}.000Z`;
+    const say = (second: number, item: ReturnType<typeof tool>, quiet = false) => {
+      daemon.now = at(second);
+      daemon.say("a", item, "t1", quiet);
+    };
+    const daemon = await daemonWith({}, (d) => {
+      d.agent("a");
+      for (const [second, status] of [[0, "running"], [5, "completed"]] as const) {
+        d.now = at(second);
+        d.say("a", tool("past", status));
+      }
+      d.say("a", tool("half", "running"));
+      d.now = at(6);
+      d.say("a", tool("half", "running", "some"));
+      d.say("a", tool("open", "running"));
+    });
+    const screen = await ready(daemon, "a");
+    say(10, tool("half", "completed"));
+    say(10, tool("open", "completed"));
+    say(11, tool("live", "running"));
+    say(13, tool("live", "running", "some"));
+    say(14, tool("live", "failed"));
+    say(20, tool("live", "failed", "more"));
+    say(21, tool("lost", "running"));
+    say(23, tool("lost", "completed"), true);
+    say(24, tool("once", "completed"));
+    say(24, { ...tool("own", "completed"), detail: { type: "fetch", url: "https://example.org", durationMs: 812 } } as never);
+    await screen.until("all of it", () => screen.items.size === 7 && screen.live());
+    expect([...screen.items.values()].map((i) => [i.at.slice(17, 19), i.tool!.ms])).toEqual([
+      ["05", undefined],
+      ["10", undefined],
+      ["10", 4000],
+      ["20", 3000],
+      ["23", 2000],
+      ["24", undefined],
+      ["24", 812],
+    ]);
+  });
+
   it("puts many small pieces of text into few events", async () => {
     const daemon = await daemonWith({}, (d) => d.agent("a"));
     const screen = await ready(daemon, "a");

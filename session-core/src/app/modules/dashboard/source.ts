@@ -1,6 +1,6 @@
-// The only place that knows how the hub writes the objectives: GET /phone/objectives, version 1.21 of its contract. When
-// that changes, change this file and the fake in test/app/objectives.ts, and nothing else. Fields not read here may come
-// and go; of what is read, a word that is not known gets no meaning made up for it.
+// The only place that knows how the hub writes the objectives: GET /phone/objectives, version 1.27 of its contract, with
+// or without `?asks=1`. When that changes, change this file and the fake in test/app/objectives.ts, and nothing else.
+// Fields not read here may come and go; of what is read, a word that is not known gets no meaning made up for it.
 import * as z from "zod";
 import { AppProblem, type Ask } from "../../contract.ts";
 import { pathOf } from "../../module.ts";
@@ -14,6 +14,7 @@ const Item = z.object({
   open: z.discriminatedUnion("where", [
     z.object({ where: z.literal("inbox"), id: z.string(), request_id: z.string().nullable() }),
     z.object({ where: z.literal("item"), id: z.string() }),
+    z.object({ where: z.literal("agent"), id: z.string(), request_id: z.string().nullable() }),
   ]),
 });
 const Hub = z.object({
@@ -118,8 +119,12 @@ export function readObjectives(answer: unknown): Read {
   };
 }
 
-/** What an item's id names, for the host. The place is part of the id, since two places can use the same one. */
-export function aboutOf(item: string): Extract<Ask, { service: "review" }>["about"] {
+/**
+ * What an item's id names, for the host. The place is part of the id, since two places can use the same one. Null: a
+ * request in an agent, for which the host has no window. It is answered in the conversation.
+ */
+export function aboutOf(item: string): Extract<Ask, { service: "review" }>["about"] | null {
   const [where, id, requestId] = item.split("/").map(decodeURIComponent);
+  if (where === "agent") return null;
   return where === "item" ? { where, id: id! } : { where: "inbox", id: id!, requestId: requestId ?? null };
 }

@@ -3,7 +3,7 @@ import { Command, CONTRACT, type Event, type Outgoing, Problem, type Result, typ
 import { Conversation, toItem } from "./conversation.ts";
 import { buildView, rowOf } from "./grouping.ts";
 import { Outbox } from "./outbox.ts";
-import { type Dictation, PASEO_VERSION, PaseoLink, problemOf } from "./paseo.ts";
+import { type Dictation, type Listed, PASEO_VERSION, PaseoLink, problemOf } from "./paseo.ts";
 
 type Done = Omit<Extract<Result, { ok: true }>, "type" | "id" | "ok">;
 type Do<N extends Command["do"]> = Extract<Command, { do: N }>;
@@ -28,6 +28,7 @@ export class SessionCore {
   private opened: string | null = null;
   private shownRow = "";
   private readonly sessions = new Map<string, Session>();
+  private readonly folders = new Map<string, string>();
   /** False until the list was read on this connection: what is shown may be old. */
   private current = false;
   private inFront = true;
@@ -67,6 +68,12 @@ export class SessionCore {
   /** A session of the last list, also one that the view leaves out. */
   session(id: string): Session | undefined {
     return this.sessions.get(id);
+  }
+
+  /** The whole list with the folders. A list from the last start has none, and no computer before the first connection. */
+  listed(): { computer: PaseoLink["computer"]; current: boolean; sessions: Listed[] } {
+    const sessions = [...this.sessions.values()].map((session) => ({ session, folder: this.folders.get(session.id) ?? null }));
+    return { computer: this.link?.computer ?? null, current: this.current, sessions };
   }
 
   /** The session of the AI Hub coordinator, the one used last when there are several. */
@@ -178,21 +185,24 @@ export class SessionCore {
       replace: (sessions) => {
         const before = new Map(this.sessions);
         this.sessions.clear();
-        for (const session of sessions) this.sessions.set(session.id, session);
+        this.folders.clear();
+        for (const listed of sessions) this.put(listed);
         this.current = true;
         this.publishList();
         this.outbox.flush();
         if (this.opened) this.seeIfNew(before.get(this.opened));
       },
-      change: (session) => {
+      change: (listed) => {
+        const { session } = listed;
         const before = this.sessions.get(session.id);
-        this.sessions.set(session.id, session);
+        this.put(listed);
         this.publishListSoon();
         this.outbox.flush();
         if (session.id === this.opened) this.seeIfNew(before);
       },
       remove: (id) => {
         if (!this.sessions.delete(id)) return;
+        this.folders.delete(id);
         this.publishListSoon();
         this.outbox.flush();
       },
@@ -203,6 +213,12 @@ export class SessionCore {
         this.watchTimer = setTimeout(() => this.watchList(link), WATCH_AGAIN);
       },
     });
+  }
+
+  private put({ session, folder }: Listed): void {
+    this.sessions.set(session.id, session);
+    if (folder) this.folders.set(session.id, folder);
+    else this.folders.delete(session.id);
   }
 
   private disconnect(): void {
@@ -230,6 +246,7 @@ export class SessionCore {
     this.saveTimer = undefined;
     this.opened = null;
     this.sessions.clear();
+    this.folders.clear();
     this.drafts.clear();
     this.view = {};
     this.outbox.clear();

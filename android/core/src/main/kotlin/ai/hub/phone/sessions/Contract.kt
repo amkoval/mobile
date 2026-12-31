@@ -252,7 +252,12 @@ data class Item(
     }
 
     @Serializable
-    data class Tool(val name: String, val status: Status) {
+    data class Tool(
+        val name: String,
+        val status: Status,
+        /** How long it took, when that is known. */
+        val ms: Int? = null,
+    ) {
         @Serializable
         enum class Status {
             @SerialName("running") RUNNING,

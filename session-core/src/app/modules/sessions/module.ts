@@ -3,6 +3,8 @@ import type { Event, Item, PermissionRequest, ProblemCode, Result, Session } fro
 import { CONTRACT, ProblemCode as Codes } from "../../../contract.ts";
 import { AppProblem, trouble } from "../../contract.ts";
 import { type Context, defineModule, type Done, type Module, type Place } from "../../module.ts";
+import { Agents } from "./agents.ts";
+import { isAgentAction } from "./agents-contract.ts";
 import { Action, LABELS, Part, Told } from "./contract.ts";
 import { Dictating } from "./dictation.ts";
 
@@ -16,9 +18,10 @@ export const sessions = defineModule({
   platforms: ["android", "windows"],
   // `sessions/coordinator` is the session of the AI Hub coordinator, whichever it is now.
   routes: ["sessions", "sessions/coordinator", "sessions/:session"],
-  services: ["paseo", "save", "link", "review", "microphone", "dictation"],
+  services: ["paseo", "save", "link", "review", "microphone", "dictation", "hub"],
   permissions: ["microphone"],
-  repeat: ["view", "draft", "send"],
+  // Not a change of a folder, which may have been made, nor `persistent`, which starts something.
+  repeat: ["view", "draft", "send", "agents", "filter", "fold", "folder_new", "move", "label", "keep"],
   action: Action,
   part: Part,
   told: Told,
@@ -39,11 +42,13 @@ class Sessions implements Module<Action, Told> {
   private opened: string | null = null;
   private inFront = false;
   private readonly dictating: Dictating;
+  private readonly agents: Agents;
 
   constructor(context: Context<Part>) {
     this.context = context;
     this.core = context.paseo((event) => this.take(event));
     this.dictating = new Dictating(context, this.core, (part) => this.keep(part));
+    this.agents = new Agents(context, () => this.core);
     const problems = Object.fromEntries(Codes.options.map((code) => [code, trouble(code).label])) as Record<ProblemCode, string>;
     this.keep({ type: "labels", ...LABELS, problems });
     // Without a saved computer nothing else would say it. With one, `connect` comes before a window sees this.
@@ -54,26 +59,31 @@ class Sessions implements Module<Action, Told> {
   show({ route, params }: Place): void {
     if (!this.inFront) void this.run({ do: "wake" }).catch(this.context.failed);
     this.inFront = true;
+    this.agents.front(true);
     this.wanted = route === "sessions/coordinator" ? COORDINATOR : (params.session ?? null);
     this.follow();
   }
 
   hide(): void {
     this.inFront = false;
+    this.agents.front(false);
     void this.run({ do: "background" }).catch(this.context.failed);
   }
 
   stop(): void {
     this.dictating.drop();
+    this.agents.off();
     void this.run({ do: "disconnect" }).catch(() => {});
   }
 
   attach(): void {
+    this.agents.off();
     for (const part of this.parts.values()) this.context.show(part);
     if (this.talk) this.context.show({ ...this.talk, reset: true, items: [...this.items.values()], removed: [] });
   }
 
   async act(action: Action, again: boolean): Promise<Done | void> {
+    if (isAgentAction(action)) return this.agents.act(action);
     switch (action.do) {
       case "reply": {
         const request = this.request(action.session, action.request);
@@ -118,6 +128,7 @@ class Sessions implements Module<Action, Told> {
     if (command.do === "silent") return this.dictating.write();
     if (command.do === "forget") this.opened = null;
     await this.run(command);
+    if (command.do === "forget") this.agents.forget();
     this.follow();
   }
 
@@ -181,8 +192,12 @@ class Sessions implements Module<Action, Told> {
         return this.context.show(event);
       case "sessions":
         this.keep(event);
+        this.agents.sessions();
         if (this.wanted === COORDINATOR && !this.opened) this.follow();
         return;
+      case "connection":
+        this.keep(event);
+        return this.agents.connection(event.status.state === "online");
       default:
         return this.keep(event);
     }

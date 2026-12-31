@@ -27,7 +27,11 @@ import kotlinx.serialization.serializer
 class MessagesTest {
     @Test
     fun knowsEveryMessageOfTheExamples() {
-        for (event in json("app/examples.json").getValue("AppEvent").jsonArray) assertNotNull(AppState.read(event.toString()), event.toString())
+        for (event in json("app/examples.json").getValue("AppEvent").jsonArray) {
+            // Comes only to an interface that asks for it, and these screens do not.
+            val agents = event.jsonObject["part"]?.jsonObject?.get("type") == JsonPrimitive("agents")
+            if (agents) assertEquals(null, AppState.read(event.toString())) else assertNotNull(AppState.read(event.toString()), event.toString())
+        }
         assertEquals(null, AppState.read("""{"type":"later","new":1}"""))
         assertEquals(null, AppState.read("""{"type":"part","module":"later","part":{"type":"list"}}"""))
     }

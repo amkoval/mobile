@@ -11,6 +11,10 @@ export interface Entry {
   end: number;
   /** Event numbers this row was made from; events of other rows can lie in between. */
   ranges: { startSeq: number; endSeq: number }[];
+  /** When its first event was. A page tells only the time of the last one, so this is known when that is the same event or was seen before. */
+  began?: string | undefined;
+  /** For a tool call that is over: milliseconds from its first event to the one that ended it, when both times are known. */
+  took?: number | undefined;
 }
 
 export interface Page {
@@ -80,8 +84,10 @@ export class Transcript {
     if (!row) this.place(entry);
     else {
       this.changed.add(row.start);
+      const before = { ...row };
       row.item = merged(row.item, entry.item);
       row.at = entry.at;
+      row.took = tookOf(before, row);
       row.end = seq;
       row.ranges.push(...entry.ranges);
     }
@@ -119,6 +125,9 @@ export class Transcript {
 
   /** Puts a finished row at its place, instead of every row it was made from. */
   private place(entry: Entry): void {
+    const before = this.rows.find((r) => r.start === entry.start);
+    entry.began = entry.start === entry.end ? entry.at : before?.began;
+    entry.took = before && tookOf(before, entry);
     const covered = (r: Entry) => entry.ranges.some((range) => r.start >= range.startSeq && r.start <= range.endSeq);
     for (const row of this.rows.filter(covered)) {
       if (row.start !== entry.start) this.removed.add(row.start);
@@ -131,6 +140,13 @@ export class Transcript {
     this.removed.delete(entry.start);
     this.changed.add(entry.start);
   }
+}
+
+function tookOf(before: Entry, now: Entry): number | undefined {
+  if (before.item.type !== "tool_call" || now.item.type !== "tool_call" || now.item.status === "running") return undefined;
+  if (before.item.status !== "running") return before.took;
+  const took = Date.parse(now.at) - Date.parse(before.began ?? "");
+  return took >= 0 ? took : undefined;
 }
 
 function merged(old: TimelineItem, next: TimelineItem): TimelineItem {

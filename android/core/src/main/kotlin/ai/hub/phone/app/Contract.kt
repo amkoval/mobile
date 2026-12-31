@@ -121,6 +121,11 @@ internal sealed interface Ask {
     @SerialName("dictation")
     data object Dictation : Ask
 
+    /** One named call for the agents in folders. No screen of this app asks for them yet. */
+    @Serializable
+    @SerialName("hub")
+    data class Hub(val call: JsonObject) : Ask
+
     /** A service of a newer core. */
     @Serializable
     data object Unknown : Ask

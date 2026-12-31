@@ -1,11 +1,11 @@
 // What a module is. A module is part of our own code: a folder in modules/ and one entry in registry.ts.
 import type * as z from "zod";
 import type { Event, Result, Session } from "../contract.ts";
-import type { Dictation } from "../paseo.ts";
+import type { Dictation, Listed } from "../paseo.ts";
 import type { Ask, Permission, Platform, Service } from "./contract.ts";
 
 /** What an action gives back, beside that it was done. */
-export type Done = Omit<Extract<Result, { ok: true }>, "type" | "id" | "ok">;
+export type Done = Omit<Extract<Result, { ok: true }>, "type" | "id" | "ok"> & { folder?: string };
 type Answer = Done | void | Promise<Done | void>;
 
 export interface Place {
@@ -19,6 +19,8 @@ export interface Place {
 export interface Paseo {
   handle(command: unknown): Promise<void>;
   session(id: string): Session | undefined;
+  /** All of them, whatever the view shows. `current` is false while they are from before. */
+  listed(): { computer: { server: string; name: string | null } | null; current: boolean; sessions: Listed[] };
   coordinator(): string | undefined;
   dictate(heard: (text: string) => void): Dictation;
 }

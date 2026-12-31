@@ -55,6 +55,8 @@ export class FakeDaemon {
   /** Called before a history page is answered. */
   beforePage: ((request: Json) => void) | null = null;
   url = "";
+  /** The time of what is said next. */
+  now = AT;
   offer = "";
   private readonly peers = new Set<Peer>();
   private readonly options: Options;
@@ -134,7 +136,7 @@ export class FakeDaemon {
   /** Adds an event to a history. `quiet`: the watchers do not hear of it, as when a message was lost. */
   say(id: string, item: Json, turnId = "t1", quiet = false): number {
     const timeline = this.timeline(id);
-    const event = { item, turnId, timestamp: AT };
+    const event = { item, turnId, timestamp: this.now };
     timeline.events.push(event);
     const seq = timeline.events.length;
     if (quiet) return seq;
@@ -143,7 +145,7 @@ export class FakeDaemon {
       if (!subscriptionId) continue;
       peer.send({
         type: "agent_stream",
-        payload: { subscriptionId, agentId: id, event: { type: "timeline", provider: "claude", item, turnId }, timestamp: AT, seq, epoch: timeline.epoch },
+        payload: { subscriptionId, agentId: id, event: { type: "timeline", provider: "claude", item, turnId }, timestamp: this.now, seq, epoch: timeline.epoch },
       });
     }
     return seq;
@@ -366,6 +368,7 @@ function rowsOf(events: Event[]) {
       return;
     }
     row.item = text ? { ...row.item, text: row.item.text + item.text } : item;
+    row.timestamp = timestamp;
     row.seqEnd = seq;
     row.sourceSeqRanges.push({ startSeq: seq, endSeq: seq });
   });

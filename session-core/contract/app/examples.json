@@ -17,7 +17,17 @@
     { "id": "15", "do": "act", "module": "sessions", "action": { "do": "link", "url": "https://example.org" } },
     { "id": "16", "do": "act", "module": "sessions", "action": { "do": "dictate", "session": "a" } },
     { "id": "17", "do": "act", "module": "sessions", "action": { "do": "dictated" } },
-    { "id": "18", "do": "act", "module": "sessions", "action": { "do": "undictate" } }
+    { "id": "18", "do": "act", "module": "sessions", "action": { "do": "undictate" } },
+    { "id": "19", "do": "act", "module": "sessions", "action": { "do": "agents" } },
+    { "id": "20", "do": "act", "module": "sessions", "action": { "do": "filter", "labels": ["autumn"], "waiting": true, "failed": true } },
+    { "id": "21", "do": "act", "module": "sessions", "action": { "do": "fold", "row": "folder/f1", "open": false } },
+    { "id": "22", "do": "act", "module": "sessions", "action": { "do": "folder_new", "name": "Garden", "parent": "f1", "labels": ["autumn"], "directories": [{ "server": "s1", "path": "D:\\garden" }], "request": "3f0c1f1e-6d0f-4b7a-9f27-1f3f0c6d2a55" } },
+    { "id": "23", "do": "act", "module": "sessions", "action": { "do": "folder_change", "folder": "f2", "rev": 3, "name": "Garden and yard", "parent": null, "directories": [{ "server": "s1", "path": null }] } },
+    { "id": "24", "do": "act", "module": "sessions", "action": { "do": "folder_delete", "folder": "f2", "rev": 3 } },
+    { "id": "25", "do": "act", "module": "sessions", "action": { "do": "move", "server": "s1", "agent": "a", "folder": null } },
+    { "id": "26", "do": "act", "module": "sessions", "action": { "do": "label", "server": "s1", "agent": "a", "add": ["autumn"], "remove": [] } },
+    { "id": "27", "do": "act", "module": "sessions", "action": { "do": "keep", "server": "s1", "agent": "a", "on": true } },
+    { "id": "28", "do": "act", "module": "sessions", "action": { "do": "persistent", "server": "s1", "agent": "a", "on": false } }
   ],
   "AppEvent": [
     {
@@ -38,7 +48,11 @@
     { "type": "result", "id": "16", "ok": true, "text": "Please also check the links." },
     { "type": "trouble", "module": "sessions", "problem": { "code": "failed", "label": "Something went wrong." } },
     { "type": "result", "id": "10", "ok": true, "message": "8c5f7a52-6f0c-4b38-9f0e-0c9a4d3b1c11" },
-    { "type": "result", "id": "7", "ok": false, "problem": { "code": "unavailable", "label": "Not available in this app yet." } }
+    { "type": "result", "id": "7", "ok": false, "problem": { "code": "unavailable", "label": "Not available in this app yet." } },
+    { "type": "part", "module": "sessions", "part": {"type": "agents", "current": true, "loading": false, "problem": null, "at": "2027-01-04T09:00:00.000Z", "lost": null, "foldersKnown": true, "most": 500, "hosts": [{"server": "s1", "name": "Studio PC", "here": true, "state": {"code": "running", "label": "Running"}, "problem": null, "lastSeen": "2027-01-04T09:00:00.000Z", "actions": ["move", "label", "keep", "persistent"], "waitingKnown": true}], "filter": {"labels": [], "waiting": false}, "counts": {"agents": 1, "shown": 1, "waiting": 1, "working": 0, "failed": 0, "waitingHidden": 0}, "labels": [{"label": "autumn", "count": 1}], "folders": [{"id": "f1", "key": "folder/f1", "name": "House", "parent": null, "depth": 0, "names": ["House"], "rev": 1, "labels": [], "directories": [{"server": "s1", "path": "D:\\house"}], "updatedAt": "2027-01-03T09:00:00.000Z", "agents": ["agent/s1/a"], "counts": {"agents": 1, "shown": 1, "waiting": 1, "working": 0, "failed": 0}, "shown": true, "colour": 4648, "open": true}, {"id": null, "key": "folder", "name": "No folder", "parent": null, "depth": 0, "names": ["No folder"], "rev": 0, "labels": [], "directories": [], "updatedAt": null, "agents": [], "counts": {"agents": 0, "shown": 0, "waiting": 0, "working": 0, "failed": 0}, "shown": true, "colour": null, "open": true}], "agents": [{"key": "agent/s1/a", "server": "s1", "id": "a", "title": "Heating schedule", "path": "sessions/a", "folder": "f1", "state": {"code": "waiting", "label": "Waiting for you"}, "waiting": [{"id": "request/s1/b/r1", "kind": {"code": "permission", "label": "Permission"}, "text": "Run a command", "since": "2027-01-04T08:35:00.000Z", "server": "s1", "agent": "b", "title": "Meter figures", "path": "sessions/b", "request": "r1", "questions": [], "can": ["deny"]}], "line": "Run a command", "labels": ["autumn"], "keep": true, "persistent": false, "activeAt": "2027-01-04T08:35:00.000Z", "helpers": [{"id": "b", "title": "Meter figures", "path": "sessions/b", "state": {"code": "waiting", "label": "Waiting for you"}, "parent": "a", "depth": 1}], "can": ["move", "label", "keep", "persistent"], "shown": true, "open": false}], "overview": [{"code": "waiting", "label": "Waiting for you", "agents": ["agent/s1/a"]}, {"code": "working", "label": "Working now", "agents": []}, {"code": "failed", "label": "Failed", "agents": []}, {"code": "rest", "label": "Idle and done", "agents": []}], "others": []} },
+    { "type": "result", "id": "22", "ok": true, "folder": "f2" },
+    { "type": "result", "id": "23", "ok": false, "problem": { "code": "stale", "label": "The folder was changed elsewhere since you opened it." }, "refusal": { "folder": {"id": "f2", "name": "Garden", "parent": null, "rev": 4, "labels": [], "directories": [], "updatedAt": "2027-01-04T08:59:00.000Z"} } },
+    { "type": "result", "id": "25", "ok": false, "problem": { "code": "folder_deleted", "label": "This folder was deleted." }, "refusal": { "movedTo": null } }
   ],
   "HostCommand": [
     { "id": "h1", "do": "start", "contract": 1, "platform": "windows", "saved": { "dashboard/filter": "{\"who\":\"you\",\"state\":null}" } },
@@ -53,6 +67,7 @@
     { "do": "answer", "ask": "ask1", "ok": true, "value": { "granted": true } },
     { "do": "answer", "ask": "ask2", "ok": false, "problem": "unreachable" },
     { "do": "answer", "ask": "ask3", "ok": false, "problem": "not_known" },
+    { "do": "answer", "ask": "ask6", "ok": true, "value": { "status": 200, "body": { "folders": [], "moved": {}, "max": 500 } } },
     { "id": "h6", "do": "stop" }
   ],
   "HostEvent": [
@@ -63,6 +78,8 @@
     { "type": "ask", "id": "ask3", "module": "dashboard", "ask": { "service": "review", "about": { "where": "inbox", "id": "q1", "requestId": null } } },
     { "type": "ask", "id": "ask4", "module": "dashboard", "ask": { "service": "review", "about": { "where": "item", "id": "q1" } } },
     { "type": "ask", "id": "ask5", "module": "sessions", "ask": { "service": "microphone", "open": true } },
+    { "type": "ask", "id": "ask6", "module": "sessions", "ask": { "service": "hub", "call": { "do": "folders" } } },
+    { "type": "ask", "id": "ask7", "module": "sessions", "ask": { "service": "hub", "call": { "do": "move", "body": { "server_id": "s1", "agent_id": "a", "folder_id": null } } } },
     { "type": "save", "key": "dashboard/filter", "value": "{\"who\":\"you\",\"state\":null}" },
     { "type": "save", "key": "sessions/draft:a", "value": null },
     { "type": "result", "id": "h1", "ok": true }
@@ -74,6 +91,7 @@
       { "id": "1", "do": "act", "module": "sessions", "action": { "do": "deny", "session": "a", "request": "r2", "allow": true } },
       { "id": "1", "do": "act", "module": "sessions", "action": { "do": "review", "session": "a", "request": "r2", "allow": true } },
       { "id": "1", "do": "act", "module": "sessions", "action": { "do": "connect", "offer": "x", "clientId": "y" } },
+      { "id": "1", "do": "act", "module": "sessions", "action": { "do": "move", "agent": "a", "folder": null } },
       { "id": "1", "do": "tell", "module": "sessions", "command": { "do": "forget" } },
       { "id": "1", "do": "act", "module": "sessions", "action": { "do": "sound", "audio": "AQACAA==" } },
       { "do": "answer", "ask": "ask1", "ok": true }
@@ -84,6 +102,8 @@
       { "type": "ask", "id": "ask1", "module": "dashboard", "ask": { "service": "allow", "item": "q1" } },
       { "type": "ask", "id": "ask1", "module": "dashboard", "ask": { "service": "review", "about": { "where": "item", "id": "q1", "check": "c1" } } },
       { "type": "ask", "id": "ask1", "module": "dashboard", "ask": { "service": "key" } },
+      { "type": "ask", "id": "ask1", "module": "sessions", "ask": { "service": "hub", "call": { "do": "answer", "body": {} } } },
+      { "type": "ask", "id": "ask1", "module": "sessions", "ask": { "service": "hub", "call": { "do": "folders", "path": "/phone/inbox" } } },
       { "type": "ask", "id": "ask1", "module": "dashboard", "ask": { "service": "run", "command": "dir" } },
       { "type": "ask", "id": "ask1", "module": "dashboard", "ask": { "service": "link", "url": "file:///etc/passwd" } }
     ]

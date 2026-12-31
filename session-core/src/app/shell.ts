@@ -83,7 +83,8 @@ export class AppCore {
       post({ type: "result", id, ok: true, ...((await run()) as Done | undefined) });
     } catch (error) {
       const { code, message } = problemOf(error);
-      post({ type: "result", id, ok: false, problem: trouble(code), message });
+      const refusal = error instanceof AppProblem ? error.refusal : undefined;
+      post({ type: "result", id, ok: false, problem: trouble(code), message, ...(refusal ? { refusal } : {}) });
     }
   }
 

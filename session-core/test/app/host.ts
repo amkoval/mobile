@@ -137,6 +137,7 @@ export class FakePaseo implements Paseo {
   }
 
   session = (id: string) => this.rows.find((r) => r.id === id);
+  listed = () => ({ computer: null, current: false, sessions: [] });
   dictate = (): never => {
     throw new Problem("not_connected", "No computer here.");
   };

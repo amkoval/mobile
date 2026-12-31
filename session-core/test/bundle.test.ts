@@ -98,7 +98,7 @@ it.skipIf(!chrome && !process.env.CI)("works in a page, within the page's own li
   const profile = mkdtempSync(join(tmpdir(), "session-core-"));
   const child = spawn(
     chrome!,
-    ["--headless=new", "--remote-debugging-port=0", `--user-data-dir=${profile}`, "--no-first-run", ...(process.env.CI ? ["--no-sandbox"] : []), "about:blank"],
+    ["--headless=new", "--remote-debugging-port=0", `--user-data-dir=${profile}`, "--no-first-run", "--disable-features=AutofillAiWalletPrivatePasses,AutofillAmbientAutofill", ...(process.env.CI ? ["--no-sandbox"] : []), "about:blank"],
     { stdio: ["ignore", "ignore", "pipe"] },
   );
   try {

@@ -1,0 +1,121 @@
+// The only place that knows how the hub writes folders, hosts, what waits and its refusals: versions 1.27 and 1.28 of its
+// contract. When that changes, change this file and the fake in test/fake-hub.ts. Fields not read here may come and go.
+import * as z from "zod";
+import { AppProblem, type AppProblemCode, type HubAnswer, type HubCall, type Refusal } from "../../contract.ts";
+
+const Folder = z.object({
+  id: z.string(),
+  name: z.string(),
+  parent: z.string().nullable(),
+  labels: z.array(z.string()).default([]),
+  directories: z.record(z.string(), z.string().nullable()).default({}),
+  order: z.number().default(0),
+  rev: z.number().int(),
+  updated_at: z.string().default(""),
+});
+const Folders = z.object({ folders: z.array(Folder), moved: z.record(z.string(), z.string().nullable()).default({}), max: z.number().int().default(500) });
+export type HubFolder = z.infer<typeof Folder>;
+export type HubFolders = z.infer<typeof Folders>;
+
+const Hosts = z.object({
+  hosts: z.array(
+    z.object({
+      server_id: z.string(),
+      name: z.string().nullish(),
+      state: z.string(),
+      problem: z.string().nullish(),
+      last_seen: z.string().nullish(),
+      functions: z.array(z.string()).nullish(),
+    }),
+  ),
+});
+export type HubHosts = z.infer<typeof Hosts>["hosts"];
+
+/** Null: not known. Not there: the hub is older than 1.28 and knows one computer only. */
+const server = z.string().nullable().optional();
+const Item = z.object({
+  id: z.string(),
+  kind: z.string(),
+  kind_label: z.string(),
+  reason: z.string(),
+  opened_at: z.string().nullable(),
+  agent_id: z.string().nullable(),
+  server_id: server,
+  open: z.object({ where: z.string(), id: z.string(), request_id: z.string().nullish() }),
+});
+export type HubItem = z.infer<typeof Item>;
+const Waiting = z.object({
+  stale: z.boolean(),
+  hosts: z.array(z.object({ server_id: z.string(), stale: z.boolean() })).optional(),
+  agents: z.array(z.object({ server_id: server, agent_id: z.string(), title: z.string().nullable(), root: z.string().nullish(), items: z.array(Item) })),
+  no_agent: z.array(Item),
+});
+export type HubWaiting = z.infer<typeof Waiting>;
+
+/** Null: this hub is too old to know its hosts. */
+export const readHosts = (answer: HubAnswer): HubHosts | null => (answer.status === 404 ? null : read(Hosts, answer).hosts);
+export const readFolders = (answer: HubAnswer): HubFolders => read(Folders, answer);
+export const readWaiting = (answer: HubAnswer): HubWaiting => read(Waiting, answer);
+
+function read<T extends z.ZodType>(schema: T, { status, body }: HubAnswer): z.infer<T> {
+  if (status !== 200) throw new AppProblem(plainCode(status));
+  const { success, data } = schema.safeParse(body);
+  // Not a part of it: what is left out could be the one that waits.
+  if (!success) throw new AppProblem("bad_answer", "The hub's answer has another form.");
+  return data;
+}
+
+const plainCode = (status: number): AppProblemCode => (status === 404 ? "not_known" : status >= 500 ? "unreachable" : "refused");
+
+const REFUSALS: readonly string[] = [
+  "invalid", "folder_unknown", "parent_unknown", "agent_unknown", "folder_deleted", "parent_deleted", "stale", "name_taken", "cycle", "too_many", "too_large",
+  "agent_child", "agent_internal", "server_not_supported", "not_supported", "server_offline", "no_answer", "failed",
+] satisfies AppProblemCode[];
+
+const Refused = z.object({
+  code: z.string().optional().catch(undefined),
+  error: z.string().optional().catch(undefined),
+  folder: Folder.optional().catch(undefined),
+  moved_to: z.string().nullable().optional().catch(undefined),
+  names: z.array(z.string()).optional().catch(undefined),
+});
+
+/** What a change gave; a refusal is thrown with all the hub said of it. */
+export function changed({ status, body }: HubAnswer): unknown {
+  const given = z.object({ ok: z.boolean().optional().catch(undefined) }).safeParse(body).data;
+  if (status === 200 && given?.ok) return body;
+  const { code, error, folder, moved_to, names } = Refused.safeParse(body).data ?? {};
+  const known = code !== undefined && REFUSALS.includes(code);
+  // The computer has up to 45 seconds; when what is in between gives up first, it can still have been done.
+  const problem = known ? (code as AppProblemCode) : code !== undefined || given?.ok === false ? "refused" : status === 504 ? "no_answer" : status === 200 ? "bad_answer" : plainCode(status);
+  const refusal: Refusal = {
+    ...(error ? { reason: error } : {}),
+    ...(folder ? { folder: { id: folder.id, name: folder.name, parent: folder.parent, rev: folder.rev, labels: folder.labels, directories: directoriesOf(folder), updatedAt: folder.updated_at } } : {}),
+    ...(moved_to !== undefined ? { movedTo: moved_to } : {}),
+    ...(names ? { names } : {}),
+  };
+  throw new AppProblem(problem, "The hub refused it.", Object.keys(refusal).length > 0 ? refusal : undefined);
+}
+
+export const directoriesOf = (folder: HubFolder) =>
+  Object.entries(folder.directories).flatMap(([server, path]) => (path === null ? [] : [{ server, path }]));
+
+const Made = z.object({ folder: Folder });
+const Deleted = z.object({ folder: Folder.extend({ moved_to: z.string().nullable().default(null) }), subfolders: z.array(Folder).default([]) });
+
+/** The folders after a change, without waiting until they are read again. An answer in another form changes nothing here. */
+export function applied(before: HubFolders, call: HubCall["do"], body: unknown): HubFolders {
+  if (call === "folder_delete") {
+    const { data } = Deleted.safeParse(body);
+    if (!data) return before;
+    const { id, moved_to } = data.folder;
+    const next = new Map(before.folders.filter((f) => f.id !== id).map((f) => [f.id, f]));
+    for (const folder of data.subfolders) next.set(folder.id, folder);
+    const moved = Object.fromEntries(Object.entries(before.moved).map(([old, to]) => [old, to === id ? moved_to : to]));
+    return { ...before, folders: [...next.values()], moved: { ...moved, [id]: moved_to } };
+  }
+  const { data } = Made.safeParse(body);
+  return data ? { ...before, folders: [...before.folders.filter((f) => f.id !== data.folder.id), data.folder] } : before;
+}
+
+export const idOf = (body: unknown): string | undefined => Made.safeParse(body).data?.folder.id;

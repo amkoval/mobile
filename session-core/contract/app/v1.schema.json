@@ -669,6 +669,372 @@
           ],
           "additionalProperties": false,
           "description": "Marks a session as seen without opening it."
+        },
+        {
+          "type": "object",
+          "properties": {
+            "do": {
+              "type": "string",
+              "const": "agents"
+            }
+          },
+          "required": [
+            "do"
+          ],
+          "additionalProperties": false,
+          "description": "Reads the folders and what waits, and from now on shows the part `agents`. Once per window, and to read again. The result comes when it was read."
+        },
+        {
+          "type": "object",
+          "properties": {
+            "do": {
+              "type": "string",
+              "const": "filter"
+            },
+            "labels": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              },
+              "description": "Agents with at least one of them, compared without case."
+            },
+            "waiting": {
+              "type": "boolean",
+              "description": "Only agents that wait for the requester. With more than one state, an agent in any of them passes; `labels` have to fit as well."
+            },
+            "working": {
+              "description": "Only agents that work. Not there: false.",
+              "type": "boolean"
+            },
+            "failed": {
+              "description": "Only agents that failed. Not there: false.",
+              "type": "boolean"
+            }
+          },
+          "required": [
+            "do",
+            "labels",
+            "waiting"
+          ],
+          "additionalProperties": false,
+          "description": "Filters the part `agents`. Kept."
+        },
+        {
+          "type": "object",
+          "properties": {
+            "do": {
+              "type": "string",
+              "const": "fold"
+            },
+            "row": {
+              "type": "string",
+              "description": "`key` of the folder or agent."
+            },
+            "open": {
+              "type": "boolean"
+            }
+          },
+          "required": [
+            "do",
+            "row",
+            "open"
+          ],
+          "additionalProperties": false,
+          "description": "Opens or closes a folder, or the helpers of an agent. Kept."
+        },
+        {
+          "type": "object",
+          "properties": {
+            "do": {
+              "type": "string",
+              "const": "folder_new"
+            },
+            "name": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 80
+            },
+            "parent": {
+              "description": "Null: at the top.",
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "labels": {
+              "maxItems": 20,
+              "type": "array",
+              "items": {
+                "type": "string",
+                "maxLength": 40
+              }
+            },
+            "directories": {
+              "description": "Only the computers to change; null takes the directory away.",
+              "type": "array",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "server": {
+                    "type": "string"
+                  },
+                  "path": {
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  }
+                },
+                "required": [
+                  "server",
+                  "path"
+                ],
+                "additionalProperties": false
+              }
+            },
+            "request": {
+              "type": "string",
+              "format": "uuid",
+              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
+              "description": "New for each folder, the same when it is tried again: then it is not made twice."
+            }
+          },
+          "required": [
+            "do",
+            "name",
+            "request"
+          ],
+          "additionalProperties": false,
+          "description": "Makes a folder. The result has its id as `folder`."
+        },
+        {
+          "type": "object",
+          "properties": {
+            "do": {
+              "type": "string",
+              "const": "folder_change"
+            },
+            "folder": {
+              "type": "string",
+              "description": "Id of a folder."
+            },
+            "rev": {
+              "type": "integer",
+              "minimum": -9007199254740991,
+              "maximum": 9007199254740991,
+              "description": "`rev` of the folder as it was shown."
+            },
+            "name": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 80
+            },
+            "parent": {
+              "description": "Null: at the top.",
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "order": {
+              "description": "Its place among the folders beside it.",
+              "type": "number"
+            },
+            "labels": {
+              "maxItems": 20,
+              "type": "array",
+              "items": {
+                "type": "string",
+                "maxLength": 40
+              }
+            },
+            "directories": {
+              "description": "Only the computers to change; null takes the directory away.",
+              "type": "array",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "server": {
+                    "type": "string"
+                  },
+                  "path": {
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  }
+                },
+                "required": [
+                  "server",
+                  "path"
+                ],
+                "additionalProperties": false
+              }
+            }
+          },
+          "required": [
+            "do",
+            "folder",
+            "rev"
+          ],
+          "additionalProperties": false,
+          "description": "Changes a folder: only the fields that are there."
+        },
+        {
+          "type": "object",
+          "properties": {
+            "do": {
+              "type": "string",
+              "const": "folder_delete"
+            },
+            "folder": {
+              "type": "string",
+              "description": "Id of a folder."
+            },
+            "rev": {
+              "type": "integer",
+              "minimum": -9007199254740991,
+              "maximum": 9007199254740991,
+              "description": "`rev` of the folder as it was shown."
+            }
+          },
+          "required": [
+            "do",
+            "folder",
+            "rev"
+          ],
+          "additionalProperties": false,
+          "description": "Deletes a folder. The folders and agents in it move one level up."
+        },
+        {
+          "type": "object",
+          "properties": {
+            "do": {
+              "type": "string",
+              "const": "move"
+            },
+            "server": {
+              "type": "string",
+              "description": "`server` of the agent."
+            },
+            "agent": {
+              "type": "string",
+              "description": "Its `id`."
+            },
+            "folder": {
+              "description": "Null: into none.",
+              "type": [
+                "string",
+                "null"
+              ]
+            }
+          },
+          "required": [
+            "do",
+            "server",
+            "agent",
+            "folder"
+          ],
+          "additionalProperties": false,
+          "description": "Puts an agent into a folder."
+        },
+        {
+          "type": "object",
+          "properties": {
+            "do": {
+              "type": "string",
+              "const": "label"
+            },
+            "server": {
+              "type": "string",
+              "description": "`server` of the agent."
+            },
+            "agent": {
+              "type": "string",
+              "description": "Its `id`."
+            },
+            "add": {
+              "maxItems": 20,
+              "type": "array",
+              "items": {
+                "type": "string",
+                "maxLength": 40
+              }
+            },
+            "remove": {
+              "maxItems": 20,
+              "type": "array",
+              "items": {
+                "type": "string",
+                "maxLength": 40
+              }
+            }
+          },
+          "required": [
+            "do",
+            "server",
+            "agent",
+            "add",
+            "remove"
+          ],
+          "additionalProperties": false,
+          "description": "Changes the labels of an agent. `keep` and `persistent` have actions of their own."
+        },
+        {
+          "type": "object",
+          "properties": {
+            "do": {
+              "type": "string",
+              "const": "keep"
+            },
+            "server": {
+              "type": "string",
+              "description": "`server` of the agent."
+            },
+            "agent": {
+              "type": "string",
+              "description": "Its `id`."
+            },
+            "on": {
+              "type": "boolean"
+            }
+          },
+          "required": [
+            "do",
+            "server",
+            "agent",
+            "on"
+          ],
+          "additionalProperties": false,
+          "description": "Keeps an agent from being cleaned up."
+        },
+        {
+          "type": "object",
+          "properties": {
+            "do": {
+              "type": "string",
+              "const": "persistent"
+            },
+            "server": {
+              "type": "string",
+              "description": "`server` of the agent."
+            },
+            "agent": {
+              "type": "string",
+              "description": "Its `id`."
+            },
+            "on": {
+              "type": "boolean"
+            }
+          },
+          "required": [
+            "do",
+            "server",
+            "agent",
+            "on"
+          ],
+          "additionalProperties": false,
+          "description": "Has an agent woken every 30 minutes until its work is done, which uses what its provider allows. Ask the user before it is switched on."
         }
       ],
       "description": "Actions of the module sessions. Those of the session contract mean the same as there."
@@ -875,6 +1241,10 @@
                 "places",
                 "more"
               ]
+            },
+            "folder": {
+              "description": "Id of the folder that `folder_new` made.",
+              "type": "string"
             }
           },
           "required": [
@@ -904,6 +1274,9 @@
             "message": {
               "description": "For a log, not to show.",
               "type": "string"
+            },
+            "refusal": {
+              "$ref": "#/$defs/Refusal"
             }
           },
           "required": [
@@ -1236,9 +1609,26 @@
         "no_words",
         "low_memory",
         "interrupted",
+        "invalid",
+        "folder_unknown",
+        "parent_unknown",
+        "agent_unknown",
+        "folder_deleted",
+        "parent_deleted",
+        "stale",
+        "name_taken",
+        "cycle",
+        "too_many",
+        "too_large",
+        "agent_child",
+        "agent_internal",
+        "server_not_supported",
+        "not_supported",
+        "server_offline",
+        "no_answer",
         "failed"
       ],
-      "description": "What went wrong: the codes of the session contract, and those of the app. not_declared: the module did not declare the service. unavailable: this host does not have it. no_hub: the user has not connected this app to the hub. not_known: the hub was reached, but has not been told yet. no_microphone, no_sound, no_dictation, no_words: why a dictation gave no text. low_memory: the host does not let one start now. interrupted: the core ended before it was done; it was not tried again."
+      "description": "What went wrong: the codes of the session contract, and those of the app. not_declared: the module did not declare the service. unavailable: this host does not have it. no_hub: the user has not connected this app to the hub. not_known: the hub was reached, but has not been told yet. no_microphone, no_sound, no_dictation, no_words: why a dictation gave no text. low_memory: the host does not let one start now. interrupted: the core ended before it was done; it was not tried again. invalid to no_answer: why the hub refused a change of a folder or an agent; see `refusal` of the result."
     },
     "Objective": {
       "type": "object",
@@ -1988,9 +2378,899 @@
             "text"
           ],
           "description": "The dictation that runs. Never comes before the first one."
+        },
+        {
+          "type": "object",
+          "properties": {
+            "type": {
+              "type": "string",
+              "const": "agents"
+            },
+            "current": {
+              "type": "boolean",
+              "description": "False: the sessions, the folders or both are from before."
+            },
+            "loading": {
+              "type": "boolean",
+              "description": "The hub is being asked."
+            },
+            "problem": {
+              "anyOf": [
+                {
+                  "$ref": "#/$defs/Trouble"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Why the hub could not be read. The connection to the computer has a part of its own."
+            },
+            "at": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "description": "ISO 8601, UTC"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "When the hub was read last."
+            },
+            "lost": {
+              "anyOf": [
+                {
+                  "type": "object",
+                  "properties": {
+                    "since": {
+                      "anyOf": [
+                        {
+                          "type": "string",
+                          "description": "ISO 8601, UTC"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ],
+                      "description": "Null: not known."
+                    }
+                  },
+                  "required": [
+                    "since"
+                  ]
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Set when there is no connection to the computer, a few seconds after it was lost: the states of the agents are those of `since`. Say so, whatever the hub says about the computer."
+            },
+            "foldersKnown": {
+              "type": "boolean",
+              "description": "False: the folders were never read. Then every agent seems to be in none: say that they are not known."
+            },
+            "most": {
+              "type": "integer",
+              "minimum": -9007199254740991,
+              "maximum": 9007199254740991,
+              "description": "How many folders there can be."
+            },
+            "hosts": {
+              "type": "array",
+              "items": {
+                "$ref": "#/$defs/Host"
+              }
+            },
+            "filter": {
+              "type": "object",
+              "properties": {
+                "labels": {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  },
+                  "description": "Agents with at least one of them, compared without case."
+                },
+                "waiting": {
+                  "type": "boolean",
+                  "description": "Only agents that wait for the requester. With more than one state, an agent in any of them passes; `labels` have to fit as well."
+                },
+                "working": {
+                  "description": "Only agents that work. Not there: false.",
+                  "type": "boolean"
+                },
+                "failed": {
+                  "description": "Only agents that failed. Not there: false.",
+                  "type": "boolean"
+                }
+              },
+              "required": [
+                "labels",
+                "waiting"
+              ],
+              "additionalProperties": false
+            },
+            "counts": {
+              "type": "object",
+              "properties": {
+                "agents": {
+                  "type": "integer",
+                  "minimum": -9007199254740991,
+                  "maximum": 9007199254740991
+                },
+                "shown": {
+                  "type": "integer",
+                  "minimum": -9007199254740991,
+                  "maximum": 9007199254740991
+                },
+                "waiting": {
+                  "type": "integer",
+                  "minimum": -9007199254740991,
+                  "maximum": 9007199254740991
+                },
+                "working": {
+                  "type": "integer",
+                  "minimum": -9007199254740991,
+                  "maximum": 9007199254740991
+                },
+                "failed": {
+                  "type": "integer",
+                  "minimum": -9007199254740991,
+                  "maximum": 9007199254740991
+                },
+                "waitingHidden": {
+                  "type": "integer",
+                  "minimum": -9007199254740991,
+                  "maximum": 9007199254740991,
+                  "description": "Agents that wait and that the filter leaves out. Say so."
+                }
+              },
+              "required": [
+                "agents",
+                "shown",
+                "waiting",
+                "working",
+                "failed",
+                "waitingHidden"
+              ],
+              "description": "Agents that nobody started, each with its helpers as one. All but `shown` without the filter."
+            },
+            "labels": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "label": {
+                    "type": "string"
+                  },
+                  "count": {
+                    "type": "integer",
+                    "minimum": -9007199254740991,
+                    "maximum": 9007199254740991
+                  }
+                },
+                "required": [
+                  "label",
+                  "count"
+                ]
+              },
+              "description": "Every label of an agent, to filter by."
+            },
+            "folders": {
+              "type": "array",
+              "items": {
+                "$ref": "#/$defs/Folder"
+              },
+              "description": "Each before the folders in it, in the order to show; the one for agents without a folder last."
+            },
+            "agents": {
+              "type": "array",
+              "items": {
+                "$ref": "#/$defs/AgentRow"
+              },
+              "description": "All of them, also those the filter leaves out."
+            },
+            "overview": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "code": {
+                    "type": "string",
+                    "enum": [
+                      "waiting",
+                      "working",
+                      "failed",
+                      "rest"
+                    ]
+                  },
+                  "label": {
+                    "type": "string"
+                  },
+                  "agents": {
+                    "type": "array",
+                    "items": {
+                      "type": "string"
+                    }
+                  }
+                },
+                "required": [
+                  "code",
+                  "label",
+                  "agents"
+                ]
+              },
+              "description": "The agents that pass the filter once more by state, as keys. Those that wait longest come first."
+            },
+            "others": {
+              "type": "array",
+              "items": {
+                "$ref": "#/$defs/WaitingFor"
+              },
+              "description": "What waits and belongs to none of these agents."
+            }
+          },
+          "required": [
+            "type",
+            "current",
+            "loading",
+            "problem",
+            "at",
+            "lost",
+            "foldersKnown",
+            "most",
+            "hosts",
+            "filter",
+            "counts",
+            "labels",
+            "folders",
+            "agents",
+            "overview",
+            "others"
+          ],
+          "description": "The agents in their folders. Comes after the action `agents`, and then on each change. Holds everything the first screens need."
         }
       ],
       "description": "Parts of the module sessions: events of the session contract. `conversation` adds to the one before, as described there; the others replace it."
+    },
+    "Host": {
+      "type": "object",
+      "properties": {
+        "server": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "name": {
+          "type": "string"
+        },
+        "here": {
+          "type": "boolean",
+          "description": "The computer these sessions come from."
+        },
+        "state": {
+          "type": "object",
+          "properties": {
+            "code": {
+              "type": "string",
+              "enum": [
+                "running",
+                "not_answering",
+                "unknown"
+              ]
+            },
+            "label": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "code",
+            "label"
+          ]
+        },
+        "problem": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Trouble"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "lastSeen": {
+          "anyOf": [
+            {
+              "type": "string",
+              "description": "ISO 8601, UTC"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "actions": {
+          "anyOf": [
+            {
+              "type": "array",
+              "items": {
+                "type": "string",
+                "enum": [
+                  "move",
+                  "label",
+                  "keep",
+                  "persistent"
+                ]
+              }
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "What it can do. Null: not known, which is not the same as nothing."
+        },
+        "waitingKnown": {
+          "type": "boolean",
+          "description": "False: what waits there is not known. Never show it as nothing."
+        }
+      },
+      "required": [
+        "server",
+        "name",
+        "here",
+        "state",
+        "problem",
+        "lastSeen",
+        "actions",
+        "waitingKnown"
+      ]
+    },
+    "Folder": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "description": "Null: the agents without a folder. It comes last, and cannot be changed.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "key": {
+          "type": "string",
+          "description": "For `fold`."
+        },
+        "name": {
+          "type": "string"
+        },
+        "parent": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "depth": {
+          "type": "integer",
+          "minimum": -9007199254740991,
+          "maximum": 9007199254740991,
+          "description": "0 at the top."
+        },
+        "names": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "description": "The names from the top down to this one."
+        },
+        "rev": {
+          "type": "integer",
+          "minimum": -9007199254740991,
+          "maximum": 9007199254740991,
+          "description": "Goes back with a change, so that a newer one of somebody else is not lost."
+        },
+        "labels": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "directories": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "server": {
+                "type": "string"
+              },
+              "path": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "server",
+              "path"
+            ]
+          },
+          "description": "The usual project directory for each computer."
+        },
+        "updatedAt": {
+          "anyOf": [
+            {
+              "type": "string",
+              "description": "ISO 8601, UTC"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "agents": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "description": "Keys of the agents directly in it that pass the filter, in order."
+        },
+        "counts": {
+          "type": "object",
+          "properties": {
+            "agents": {
+              "type": "integer",
+              "minimum": -9007199254740991,
+              "maximum": 9007199254740991
+            },
+            "shown": {
+              "type": "integer",
+              "minimum": -9007199254740991,
+              "maximum": 9007199254740991
+            },
+            "waiting": {
+              "type": "integer",
+              "minimum": -9007199254740991,
+              "maximum": 9007199254740991
+            },
+            "working": {
+              "type": "integer",
+              "minimum": -9007199254740991,
+              "maximum": 9007199254740991
+            },
+            "failed": {
+              "type": "integer",
+              "minimum": -9007199254740991,
+              "maximum": 9007199254740991
+            }
+          },
+          "required": [
+            "agents",
+            "shown",
+            "waiting",
+            "working",
+            "failed"
+          ],
+          "description": "Of the agents in it and in the folders below. All but `shown` without the filter."
+        },
+        "shown": {
+          "type": "boolean",
+          "description": "False: the filter leaves nothing of it."
+        },
+        "colour": {
+          "anyOf": [
+            {
+              "type": "integer",
+              "minimum": -9007199254740991,
+              "maximum": 9007199254740991
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Tells folders apart: take it modulo the number of colours there are for folders. It comes from the id alone, so it is the same on every device and stays whatever happens to other folders; two folders can have the same colour. Null for the agents without a folder."
+        },
+        "open": {
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "id",
+        "key",
+        "name",
+        "parent",
+        "depth",
+        "names",
+        "rev",
+        "labels",
+        "directories",
+        "updatedAt",
+        "agents",
+        "counts",
+        "shown",
+        "colour",
+        "open"
+      ]
+    },
+    "AgentRow": {
+      "type": "object",
+      "properties": {
+        "key": {
+          "type": "string",
+          "description": "Unique over all computers. For `fold`, and as the key of the row."
+        },
+        "server": {
+          "description": "The computer. Null: not known, which does not mean this one.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "id": {
+          "type": "string",
+          "description": "The session id; unique on its computer only."
+        },
+        "title": {
+          "type": "string"
+        },
+        "path": {
+          "type": "string",
+          "description": "Opens the conversation."
+        },
+        "folder": {
+          "description": "Id of its folder; null: in none.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "state": {
+          "type": "object",
+          "properties": {
+            "code": {
+              "type": "string",
+              "enum": [
+                "waiting",
+                "working",
+                "failed",
+                "done",
+                "idle"
+              ]
+            },
+            "label": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "code",
+            "label"
+          ],
+          "description": "waiting: also when only a helper of it waits."
+        },
+        "waiting": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/WaitingFor"
+          },
+          "description": "Its own and those of its helpers, the oldest first."
+        },
+        "line": {
+          "description": "One line on what it asks, or why it failed. Null when nothing is known, as for a working agent.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "labels": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "description": "Its labels, without `keep` and `persistent`."
+        },
+        "keep": {
+          "type": "boolean"
+        },
+        "persistent": {
+          "type": "boolean"
+        },
+        "activeAt": {
+          "type": "string",
+          "description": "ISO 8601, UTC, to the minute."
+        },
+        "helpers": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "id": {
+                "type": "string"
+              },
+              "title": {
+                "type": "string"
+              },
+              "path": {
+                "type": "string"
+              },
+              "state": {
+                "type": "object",
+                "properties": {
+                  "code": {
+                    "type": "string",
+                    "enum": [
+                      "waiting",
+                      "working",
+                      "failed",
+                      "done",
+                      "idle"
+                    ]
+                  },
+                  "label": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "code",
+                  "label"
+                ]
+              },
+              "parent": {
+                "type": "string",
+                "description": "The session that started it."
+              },
+              "depth": {
+                "type": "integer",
+                "minimum": -9007199254740991,
+                "maximum": 9007199254740991,
+                "description": "1: started by the agent itself."
+              }
+            },
+            "required": [
+              "id",
+              "title",
+              "path",
+              "state",
+              "parent",
+              "depth"
+            ]
+          },
+          "description": "Agents it started, and those that they started, each after its parent."
+        },
+        "can": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "enum": [
+              "move",
+              "label",
+              "keep",
+              "persistent"
+            ]
+          },
+          "description": "The actions its computer can do for it. Offer no other. `actions` of the computer tells why one is missing."
+        },
+        "shown": {
+          "type": "boolean",
+          "description": "Passes the filter."
+        },
+        "open": {
+          "type": "boolean",
+          "description": "Its helpers are shown."
+        }
+      },
+      "required": [
+        "key",
+        "server",
+        "id",
+        "title",
+        "path",
+        "folder",
+        "state",
+        "waiting",
+        "line",
+        "labels",
+        "keep",
+        "persistent",
+        "activeAt",
+        "helpers",
+        "can",
+        "shown",
+        "open"
+      ]
+    },
+    "WaitingFor": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "description": "Unique among what waits."
+        },
+        "kind": {
+          "type": "object",
+          "properties": {
+            "code": {
+              "type": "string",
+              "enum": [
+                "permission",
+                "question",
+                "message",
+                "decision",
+                "sign_in",
+                "check",
+                "claude_code",
+                "blocked",
+                "other"
+              ]
+            },
+            "label": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "code",
+            "label"
+          ]
+        },
+        "text": {
+          "type": "string",
+          "description": "What is asked, in the words of who asks."
+        },
+        "since": {
+          "anyOf": [
+            {
+              "type": "string",
+              "description": "ISO 8601, UTC"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "server": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "agent": {
+          "description": "The session that asks: the agent itself, or a helper of it.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "title": {
+          "description": "The title of that session.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "path": {
+          "description": "The place to open; null when there is none in this app.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "request": {
+          "description": "For `reply` and `deny`, together with `agent` as the session.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "questions": {
+          "type": "array",
+          "items": {
+            "$ref": "../v1.schema.json#/$defs/Question"
+          },
+          "description": "What `reply` answers."
+        },
+        "can": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "enum": [
+              "reply",
+              "deny"
+            ]
+          },
+          "description": "What can be done here. A permission can be refused, never given: that takes the AI Hub app on the phone, as does everything without an entry here."
+        }
+      },
+      "required": [
+        "id",
+        "kind",
+        "text",
+        "since",
+        "server",
+        "agent",
+        "title",
+        "path",
+        "request",
+        "questions",
+        "can"
+      ]
+    },
+    "Refusal": {
+      "type": "object",
+      "properties": {
+        "reason": {
+          "description": "Why, in the words of the hub or the computer. To show below the text of the problem.",
+          "type": "string"
+        },
+        "folder": {
+          "description": "stale: the folder as it is now. name_taken: the one that has the name.",
+          "type": "object",
+          "properties": {
+            "id": {
+              "type": "string"
+            },
+            "name": {
+              "type": "string"
+            },
+            "parent": {
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "rev": {
+              "type": "integer",
+              "minimum": -9007199254740991,
+              "maximum": 9007199254740991
+            },
+            "labels": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            },
+            "directories": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "server": {
+                    "type": "string"
+                  },
+                  "path": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "server",
+                  "path"
+                ]
+              }
+            },
+            "updatedAt": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "id",
+            "name",
+            "parent",
+            "rev",
+            "labels",
+            "directories",
+            "updatedAt"
+          ]
+        },
+        "movedTo": {
+          "description": "folder_deleted, parent_deleted: the folder that has its content now; null: the top.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "names": {
+          "description": "name_taken by a deletion: the folders in it whose names are taken one level up.",
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        }
+      },
+      "description": "What is needed to go on after the hub refused a change."
     },
     "HostCommand": {
       "anyOf": [
@@ -2535,6 +3815,10 @@
                 "places",
                 "more"
               ]
+            },
+            "folder": {
+              "description": "Id of the folder that `folder_new` made.",
+              "type": "string"
             }
           },
           "required": [
@@ -2564,6 +3848,9 @@
             "message": {
               "description": "For a log, not to show.",
               "type": "string"
+            },
+            "refusal": {
+              "$ref": "#/$defs/Refusal"
             }
           },
           "required": [
@@ -2809,6 +4096,24 @@
           ],
           "additionalProperties": false,
           "description": "Reads whether the computer can take a dictation now, before anything is started for it. No value: it can. Otherwise the problem says why, such as `low_memory`; `unavailable` means that the host cannot tell, and keeps nothing from starting."
+        },
+        {
+          "type": "object",
+          "properties": {
+            "service": {
+              "type": "string",
+              "const": "hub"
+            },
+            "call": {
+              "$ref": "#/$defs/HubCall"
+            }
+          },
+          "required": [
+            "service",
+            "call"
+          ],
+          "additionalProperties": false,
+          "description": "Makes one of these requests to the hub. The value is a `HubAnswer`, also when the hub refuses: a problem only says that there was no answer."
         }
       ],
       "description": "What a module asks of the host. Not in the list, and never to be added: allowing a request, a key, a command to run."
@@ -2820,6 +4125,326 @@
         "notifications"
       ],
       "description": "A permission of the platform, asked for when the module needs it."
+    },
+    "HubCall": {
+      "oneOf": [
+        {
+          "type": "object",
+          "properties": {
+            "do": {
+              "type": "string",
+              "const": "folders"
+            }
+          },
+          "required": [
+            "do"
+          ],
+          "additionalProperties": false,
+          "description": "GET /phone/folders"
+        },
+        {
+          "type": "object",
+          "properties": {
+            "do": {
+              "type": "string",
+              "const": "hosts"
+            }
+          },
+          "required": [
+            "do"
+          ],
+          "additionalProperties": false,
+          "description": "GET /phone/hosts"
+        },
+        {
+          "type": "object",
+          "properties": {
+            "do": {
+              "type": "string",
+              "const": "waiting"
+            }
+          },
+          "required": [
+            "do"
+          ],
+          "additionalProperties": false,
+          "description": "GET /phone/waiting"
+        },
+        {
+          "type": "object",
+          "properties": {
+            "do": {
+              "type": "string",
+              "const": "folder_new"
+            },
+            "body": {
+              "type": "object",
+              "properties": {
+                "name": {
+                  "type": "string"
+                },
+                "parent": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "labels": {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  }
+                },
+                "directories": {
+                  "type": "object",
+                  "propertyNames": {
+                    "type": "string"
+                  },
+                  "additionalProperties": {
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  }
+                },
+                "request_id": {
+                  "type": "string",
+                  "format": "uuid",
+                  "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                }
+              },
+              "required": [
+                "name",
+                "request_id"
+              ],
+              "additionalProperties": false
+            }
+          },
+          "required": [
+            "do",
+            "body"
+          ],
+          "additionalProperties": false,
+          "description": "POST /phone/folders"
+        },
+        {
+          "type": "object",
+          "properties": {
+            "do": {
+              "type": "string",
+              "const": "folder_change"
+            },
+            "folder": {
+              "type": "string",
+              "description": "Id of a folder."
+            },
+            "body": {
+              "type": "object",
+              "properties": {
+                "rev": {
+                  "type": "integer",
+                  "minimum": -9007199254740991,
+                  "maximum": 9007199254740991
+                },
+                "name": {
+                  "type": "string"
+                },
+                "parent": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "order": {
+                  "type": "number"
+                },
+                "labels": {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  }
+                },
+                "directories": {
+                  "type": "object",
+                  "propertyNames": {
+                    "type": "string"
+                  },
+                  "additionalProperties": {
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  }
+                }
+              },
+              "required": [
+                "rev"
+              ],
+              "additionalProperties": false
+            }
+          },
+          "required": [
+            "do",
+            "folder",
+            "body"
+          ],
+          "additionalProperties": false,
+          "description": "POST /phone/folders/{folder}"
+        },
+        {
+          "type": "object",
+          "properties": {
+            "do": {
+              "type": "string",
+              "const": "folder_delete"
+            },
+            "folder": {
+              "type": "string",
+              "description": "Id of a folder."
+            },
+            "body": {
+              "type": "object",
+              "properties": {
+                "rev": {
+                  "type": "integer",
+                  "minimum": -9007199254740991,
+                  "maximum": 9007199254740991
+                }
+              },
+              "required": [
+                "rev"
+              ],
+              "additionalProperties": false
+            }
+          },
+          "required": [
+            "do",
+            "folder",
+            "body"
+          ],
+          "additionalProperties": false,
+          "description": "POST /phone/folders/{folder}/delete"
+        },
+        {
+          "type": "object",
+          "properties": {
+            "do": {
+              "type": "string",
+              "const": "move"
+            },
+            "body": {
+              "type": "object",
+              "properties": {
+                "server_id": {
+                  "type": "string"
+                },
+                "agent_id": {
+                  "type": "string"
+                },
+                "folder_id": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                }
+              },
+              "required": [
+                "server_id",
+                "agent_id",
+                "folder_id"
+              ],
+              "additionalProperties": false
+            }
+          },
+          "required": [
+            "do",
+            "body"
+          ],
+          "additionalProperties": false,
+          "description": "POST /phone/agents/move"
+        },
+        {
+          "type": "object",
+          "properties": {
+            "do": {
+              "type": "string",
+              "const": "label"
+            },
+            "body": {
+              "type": "object",
+              "properties": {
+                "server_id": {
+                  "type": "string"
+                },
+                "session": {
+                  "type": "string"
+                },
+                "add": {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  }
+                },
+                "remove": {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  }
+                }
+              },
+              "required": [
+                "server_id",
+                "session",
+                "add",
+                "remove"
+              ],
+              "additionalProperties": false
+            }
+          },
+          "required": [
+            "do",
+            "body"
+          ],
+          "additionalProperties": false,
+          "description": "POST /phone/sessions/label"
+        },
+        {
+          "type": "object",
+          "properties": {
+            "do": {
+              "type": "string",
+              "const": "keep"
+            },
+            "body": {
+              "type": "object",
+              "properties": {
+                "server_id": {
+                  "type": "string"
+                },
+                "id": {
+                  "type": "string"
+                },
+                "keep": {
+                  "type": "boolean"
+                }
+              },
+              "required": [
+                "server_id",
+                "id",
+                "keep"
+              ],
+              "additionalProperties": false
+            }
+          },
+          "required": [
+            "do",
+            "body"
+          ],
+          "additionalProperties": false,
+          "description": "POST /phone/sessions/keep"
+        }
+      ],
+      "description": "The requests to the hub there are, each with its route. The host adds the address and its key. There is no other way to a route."
     },
     "Service": {
       "type": "string",
@@ -2834,7 +4459,8 @@
         "review",
         "interface",
         "microphone",
-        "dictation"
+        "dictation",
+        "hub"
       ],
       "description": "paseo: the sessions of the computer, within the core. save: keep texts. The others are asked of the host, see Ask."
     },
@@ -2874,6 +4500,25 @@
         "next"
       ],
       "description": "The host keeps the setting; the core and the modules do not depend on it."
+    },
+    "HubAnswer": {
+      "type": "object",
+      "properties": {
+        "status": {
+          "type": "integer",
+          "minimum": -9007199254740991,
+          "maximum": 9007199254740991,
+          "description": "The HTTP status."
+        },
+        "body": {
+          "description": "The JSON of the answer, unchanged; null when it is none."
+        }
+      },
+      "required": [
+        "status",
+        "body"
+      ],
+      "description": "The value of the service `hub`."
     }
   }
 }

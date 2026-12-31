@@ -17,6 +17,13 @@ export type PermissionAnswer = Parameters<DaemonClient["respondToPermission"]>[2
 
 export type Unsubscribe = () => void;
 
+/** A session, and what the session contract does not say of it. */
+export interface Listed {
+  session: Session;
+  /** Id of its folder at the hub, as its label says: the folder can be gone. */
+  folder: string | null;
+}
+
 export const PASEO_VERSION = own.dependencies["@getpaseo/client"];
 
 /** Everything this module is allowed to do. The daemon refuses the rest, whatever the credential could do. */
@@ -92,6 +99,12 @@ export class PaseoLink {
     return this.client.isConnected;
   }
 
+  /** The id and the name of the computer; null before the first connection. */
+  get computer(): { server: string; name: string | null } | null {
+    const info = this.client.getLastServerInfoMessage();
+    return info ? { server: info.serverId, name: info.hostname ?? null } : null;
+  }
+
   /** Whether the daemon recognises a message it already has, so that sending it again cannot repeat it. */
   get resendIsSafe(): boolean {
     return this.client.getLastServerInfoMessage()?.features?.agentRequestReceipts === true;
@@ -137,8 +150,8 @@ export class PaseoLink {
    * After `failed` nothing more comes: watch again.
    */
   watchSessions(handler: {
-    replace(sessions: Session[]): void;
-    change(session: Session): void;
+    replace(sessions: Listed[]): void;
+    change(session: Listed): void;
     remove(id: string): void;
     failed(problem: Problem): void;
   }): Unsubscribe {
@@ -171,7 +184,7 @@ export class PaseoLink {
           while (cursor) {
             const page = await this.client.fetchAgents({ scope: "active", page: { limit: PAGE, cursor } });
             if (released || current !== run) return;
-            for (const session of read(page.entries)) handler.change(session);
+            for (const listed of read(page.entries)) handler.change(listed);
             cursor = page.pageInfo.hasMore ? page.pageInfo.nextCursor : null;
           }
         })().catch((error: unknown) => {
@@ -385,7 +398,7 @@ function isListed(agent: AgentSnapshotPayload): boolean {
   return !agent.archivedAt && agent.internal !== true;
 }
 
-function toSession(agent: AgentSnapshotPayload, project: ProjectPlacementPayload | null): Session {
+function toSession(agent: AgentSnapshotPayload, project: ProjectPlacementPayload | null): Listed {
   const own = readLabels(agent.labels);
   const state = deriveAgentStateBucket({
     status: agent.status,
@@ -396,7 +409,7 @@ function toSession(agent: AgentSnapshotPayload, project: ProjectPlacementPayload
   });
   const waiting = state === "needs_input" || own.blocked;
   const busy = agent.status === "running" || agent.status === "initializing";
-  return {
+  const session: Session = {
     id: agent.id,
     title: agent.title?.trim() || project?.workspaceName || agent.cwd.split(/[\\/]/).filter(Boolean).at(-1) || agent.provider,
     provider: agent.provider,
@@ -420,6 +433,7 @@ function toSession(agent: AgentSnapshotPayload, project: ProjectPlacementPayload
     createdAt: agent.createdAt,
     activeAt: agent.updatedAt,
   };
+  return { session, folder: own.folder };
 }
 
 function toRequest(raw: RawPermission, route: PermissionRequest["route"]): PermissionRequest {

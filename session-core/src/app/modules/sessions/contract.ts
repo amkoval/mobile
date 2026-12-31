@@ -2,6 +2,7 @@
 // belong to the shell or the host. Which conversation is open follows from the path, so there is no `open` and `close`.
 import * as z from "zod";
 import { Command, ConnectionStatus, ConversationState, Event, Group, GroupBy, Item, named, Outgoing, ProblemCode, SendMode, SessionState, ViewOptions } from "../../../contract.ts";
+import { AGENT_ACTIONS, type AgentAction, AgentsPart } from "./agents-contract.ts";
 
 const SHARED = ["view", "older", "detail", "speech", "find", "reveal", "draft", "send", "release", "resend", "discard", "stop", "seen"] as const;
 type SharedCommand = Extract<Command, { do: (typeof SHARED)[number] }>;
@@ -35,7 +36,7 @@ const own = [
   z.strictObject({ do: z.literal("undictate") }).describe("Drops the dictation. Its result has an empty `text`."),
 ];
 
-export const Action = named("SessionsAction", z.union([...own, ...shared]), "Actions of the module sessions. Those of the session contract mean the same as there.");
+export const Action = named("SessionsAction", z.union([...own, ...shared, ...(AGENT_ACTIONS as unknown as z.ZodType<AgentAction>[])]), "Actions of the module sessions. Those of the session contract mean the same as there.");
 export type Action = z.infer<typeof Action>;
 
 const texts = <T extends string>(codes: readonly T[], label: Record<T, string>) => ({
@@ -84,6 +85,7 @@ export const Part = named(
       state: z.enum(["starting", "listening", "writing", "off"]).describe("listening: the microphone is open, which has to be visible on every screen. writing: it is closed, the text comes."),
       text: z.string().describe("What was understood so far, to show only. The text itself comes as the result of `dictate`."),
     }).describe("The dictation that runs. Never comes before the first one."),
+    AgentsPart,
   ]),
   "Parts of the module sessions: events of the session contract. `conversation` adds to the one before, as described there; the others replace it.",
 );

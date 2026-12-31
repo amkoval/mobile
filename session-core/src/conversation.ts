@@ -226,12 +226,14 @@ export function toItem(entry: Entry): Item {
       return { ...base, kind: "agent", text: item.text, blocks: toBlocks(item.text) };
     case "reasoning":
       return { ...base, kind: "thinking", text: item.text };
-    case "tool_call":
+    case "tool_call": {
       if (item.agentMessage) {
         const { text, sender } = item.agentMessage;
         return { ...base, kind: "message", text, blocks: toBlocks(text), ...(sender.title ? { from: sender.title } : {}) };
       }
-      return { ...base, kind: "tool", text: firstLine(item.detail), tool: { name: item.name, status: item.status } };
+      const ms = item.status === "running" ? undefined : (ownDuration(item.detail) ?? entry.took);
+      return { ...base, kind: "tool", text: firstLine(item.detail), tool: { name: item.name, status: item.status, ...(ms === undefined ? {} : { ms }) } };
+    }
     case "todo":
       return { ...base, kind: "todo", text: "", todo: item.items.map((t) => ({ text: t.text, done: t.completed })) };
     case "error":
@@ -243,6 +245,13 @@ export function toItem(entry: Entry): Item {
     default:
       return { ...base, kind: "other", text: "" };
   }
+}
+
+/** Some tools say themselves how long they took. */
+function ownDuration(detail: object): number | undefined {
+  const { durationMs, durationSeconds } = detail as { durationMs?: unknown; durationSeconds?: unknown };
+  const ms = typeof durationMs === "number" ? durationMs : typeof durationSeconds === "number" ? durationSeconds * 1000 : -1;
+  return ms >= 0 ? Math.round(ms) : undefined;
 }
 
 /** What a tool call is about, in one line; the rest comes with `detail`. */

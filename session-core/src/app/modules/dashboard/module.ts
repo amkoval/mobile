@@ -82,7 +82,9 @@ class Dashboard implements Module<Action> {
       case "review": {
         const all = [...(this.read?.unlinked ?? []), ...(this.read?.objectives ?? []).flatMap((o) => o.waiting)];
         if (!all.some((w) => w.id === action.item)) throw new AppProblem("not_found");
-        await this.context.ask({ service: "review", about: aboutOf(action.item) });
+        const about = aboutOf(action.item);
+        if (!about) throw new AppProblem("bad_command", "This is answered in its session.");
+        await this.context.ask({ service: "review", about });
       }
     }
   }

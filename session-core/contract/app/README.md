@@ -33,6 +33,21 @@ A status is always `{code, label}`: draw the label, choose the colour by the cod
 
 **Send:** choose a UUID as the `message` of a `send`. When a result is `interrupted`, the core ended during the action and it may not have been done.
 
+### Agents in folders
+
+The part `agents` of the module `sessions`: every agent in nested folders, a helper under the agent that started it. It comes only after the action `agents`, which a window sends once, so an interface that does not know it gets nothing new. The fields and actions are described in `src/app/modules/sessions/agents-contract.ts`.
+
+- **When it is read:** on opening, after every change, when the app comes to the front after more than 30 seconds, and what waits also shortly after the open requests of the sessions change. Nothing polls.
+- `agents` succeeds also when the hub could not be read. The part then shows what is known, with a `problem`.
+- **Offer only what `can` has.** An older hub has no folders: all agents are in the folder without `id`, and `can` has no change of the hub.
+- `server` null means that the computer is not known, never "this one". `waitingKnown: false` means not known, never "nothing waits".
+- `lost` is there when the connection to the computer is gone for more than 5 seconds, also after a start without it, and also while the hub says that the computer runs. The states are then those of `since`. The hub is asked about the computers once then and once when the connection is back, never by a timer.
+- **A refusal** has its own `code`, and in `refusal` what is needed to act, such as the folder as it is now after `stale`. Keep what the user wrote. `no_answer` means that it may have been done.
+- **`folder_new`:** choose a UUID as `request` and keep it while the user tries the same again; then no second folder appears.
+- The filter and the opened folders are kept by the core. It takes agents in any of the chosen states, and of those the ones with one of the labels. `waitingHidden` counts who waits and is not shown.
+- **`colour` of a folder:** take it modulo the number of your colours for folders. It stays the same whatever happens to other folders, so two folders can share a colour: always show the name too.
+- Not there yet: starting an agent, archiving, a second computer.
+
 ### Navigation
 
 - Each module has a history of its own. `switch` returns to where the module was; `go` to the id of a module leads to its first screen.
@@ -62,6 +77,7 @@ A status is always `{code, label}`: draw the label, choose the colour by the cod
 | `paseo` | The session core, inside the core and without a message to the host | sessions |
 | `save` | Texts of this module only | dashboard, sessions |
 | `objectives` | The hub's answer to `GET /phone/objectives`, as it is | dashboard |
+| `hub` | One named call to the hub about folders, computers, what waits, and the labels of agents. The value is `{status, body}`, also when the hub refuses. A host without it answers `unavailable` | sessions |
 | `inbox`, `schedules`, `workspaces` | The same for later modules; `unavailable` until the modules exist (`GET /phone/inbox`, `/phone/schedules`, `/phone/workspaces`) | |
 | `link` | Opens `http`, `https` or `mailto` outside the app | sessions |
 | `review` | Opens the approval window | dashboard, sessions |
@@ -71,6 +87,8 @@ A status is always `{code, label}`: draw the label, choose the colour by the cod
 | `microphone` | Opens or closes the microphone; needs the permission `microphone` too. `unavailable` on Android | sessions |
 
 A module gets only what it declared; anything else fails with `not_declared` before the host hears of it. There is no service that allows a request, gives a key or runs a command, and there must not be one. Changing a reminder is not a plain service either: it is a signed `POST /phone/schedules`, which the host makes after the requester has confirmed it in the host's window.
+
+**Why `hub` is a service of named calls:** the rules for folders and refusals are the same on the web, on Android and on Windows, so the core has them once. The host keeps the key and the address, and turns each name of the closed list `HubCall` (`src/app/contract.ts`) into one route. The core cannot name a path, so it reaches nothing else at the hub, and nothing there allows a request.
 
 **The interface setting** belongs to the host: the names in it come from there. A choice counts when the window opens again. If the build lacks the chosen interface, the first one opens.
 

@@ -40,6 +40,23 @@ const PROBLEMS = {
   no_words: "No words were heard.",
   low_memory: "This computer has too little free memory for dictation now; close a program and try again.",
   interrupted: "It may not have been done. Look before you try again.",
+  invalid: "AI Hub does not take this name, label or directory.",
+  folder_unknown: "This folder does not exist.",
+  parent_unknown: "The folder it should go into does not exist.",
+  agent_unknown: "This agent does not exist any more, or is archived.",
+  folder_deleted: "This folder was deleted.",
+  parent_deleted: "The folder it should go into was deleted.",
+  stale: "The folder was changed elsewhere since you opened it.",
+  name_taken: "A folder with this name is already there.",
+  cycle: "A folder cannot go into itself or into a folder below it.",
+  too_many: "There is no room for more.",
+  too_large: "The folders take too much room.",
+  agent_child: "A helper stays with the agent that started it.",
+  agent_internal: "This agent belongs to AI Hub itself and cannot be moved.",
+  server_not_supported: "AI Hub does not run on this computer.",
+  not_supported: "AI Hub on this computer is too old for this.",
+  server_offline: "The computer does not answer AI Hub.",
+  no_answer: "The computer did not answer. It may have been done; look before you try again.",
   failed: "Something went wrong.",
 } satisfies Record<ProblemCode, string> & Record<string, string>;
 
@@ -49,7 +66,8 @@ export const AppProblemCode = named(
   z.enum(Object.keys(PROBLEMS) as [AppProblemCode, ...AppProblemCode[]]),
   "What went wrong: the codes of the session contract, and those of the app. not_declared: the module did not declare the service. " +
     "unavailable: this host does not have it. no_hub: the user has not connected this app to the hub. not_known: the hub was reached, but has not been told yet. " +
-    "no_microphone, no_sound, no_dictation, no_words: why a dictation gave no text. low_memory: the host does not let one start now. interrupted: the core ended before it was done; it was not tried again.",
+    "no_microphone, no_sound, no_dictation, no_words: why a dictation gave no text. low_memory: the host does not let one start now. interrupted: the core ended before it was done; it was not tried again. " +
+    "invalid to no_answer: why the hub refused a change of a folder or an agent; see `refusal` of the result.",
 );
 
 /** A code with its text. */
@@ -58,19 +76,41 @@ export const Trouble = named("Trouble", labelled(AppProblemCode), "A problem, wi
 export type Trouble = z.infer<typeof Trouble>;
 export const trouble = (code: AppProblemCode): Trouble => ({ code, label: PROBLEMS[code] });
 
+export const Refusal = named(
+  "Refusal",
+  z.object({
+    reason: z.string().optional().describe("Why, in the words of the hub or the computer. To show below the text of the problem."),
+    folder: z.object({
+      id: z.string(),
+      name: z.string(),
+      parent: z.string().nullable(),
+      rev: z.number().int(),
+      labels: z.array(z.string()),
+      directories: z.array(z.object({ server: z.string(), path: z.string() })),
+      updatedAt: z.string(),
+    }).optional().describe("stale: the folder as it is now. name_taken: the one that has the name."),
+    movedTo: z.string().nullable().optional().describe("folder_deleted, parent_deleted: the folder that has its content now; null: the top."),
+    names: z.array(z.string()).optional().describe("name_taken by a deletion: the folders in it whose names are taken one level up."),
+  }),
+  "What is needed to go on after the hub refused a change.",
+);
+export type Refusal = z.infer<typeof Refusal>;
+
 /** An error for the interface. Its message is for a log: no addresses, keys or texts of a session. */
 export class AppProblem extends Error {
   readonly code: AppProblemCode;
-  constructor(code: AppProblemCode, message: string = code) {
+  readonly refusal: Refusal | undefined;
+  constructor(code: AppProblemCode, message: string = code, refusal?: Refusal) {
     super(message);
     this.code = code;
+    this.refusal = refusal;
   }
 }
 
 /** What a module can declare. The shell refuses everything else. */
 export const Service = named(
   "Service",
-  z.enum(["paseo", "save", "objectives", "inbox", "schedules", "workspaces", "link", "review", "interface", "microphone", "dictation"]),
+  z.enum(["paseo", "save", "objectives", "inbox", "schedules", "workspaces", "link", "review", "interface", "microphone", "dictation", "hub"]),
   "paseo: the sessions of the computer, within the core. save: keep texts. The others are asked of the host, see Ask.",
 );
 export type Service = z.infer<typeof Service>;
@@ -80,6 +120,32 @@ export type Permission = z.infer<typeof Permission>;
 
 const ask = <N extends string, S extends z.ZodRawShape>(service: N, about: string, shape: S) =>
   z.strictObject({ service: z.literal(service), ...shape }).describe(about);
+
+const folderId = z.string().describe("Id of a folder.");
+const change = {
+  labels: z.array(z.string()).optional(),
+  directories: z.record(z.string(), z.string().nullable()).optional(),
+};
+const call = <N extends string, S extends z.ZodRawShape>(name: N, route: string, shape: S) => z.strictObject({ do: z.literal(name), ...shape }).describe(route);
+export const HubCall = named(
+  "HubCall",
+  z.discriminatedUnion("do", [
+    call("folders", "GET /phone/folders", {}),
+    call("hosts", "GET /phone/hosts", {}),
+    call("waiting", "GET /phone/waiting", {}),
+    call("folder_new", "POST /phone/folders", { body: z.strictObject({ name: z.string(), parent: z.string().nullable().optional(), ...change, request_id: z.uuid() }) }),
+    call("folder_change", "POST /phone/folders/{folder}", {
+      folder: folderId,
+      body: z.strictObject({ rev: z.number().int(), name: z.string().optional(), parent: z.string().nullable().optional(), order: z.number().optional(), ...change }),
+    }),
+    call("folder_delete", "POST /phone/folders/{folder}/delete", { folder: folderId, body: z.strictObject({ rev: z.number().int() }) }),
+    call("move", "POST /phone/agents/move", { body: z.strictObject({ server_id: z.string(), agent_id: z.string(), folder_id: z.string().nullable() }) }),
+    call("label", "POST /phone/sessions/label", { body: z.strictObject({ server_id: z.string(), session: z.string(), add: z.array(z.string()), remove: z.array(z.string()) }) }),
+    call("keep", "POST /phone/sessions/keep", { body: z.strictObject({ server_id: z.string(), id: z.string(), keep: z.boolean() }) }),
+  ]),
+  "The requests to the hub there are, each with its route. The host adds the address and its key. There is no other way to a route.",
+);
+export type HubCall = z.infer<typeof HubCall>;
 
 export const Ask = named(
   "Ask",
@@ -105,10 +171,18 @@ export const Ask = named(
     ask("microphone", "Opens the microphone, after asking the platform for it if necessary, or closes it. While it is open, the host gives the sound to the module `sessions` with `tell`. " +
       "Only for a module that declared the permission `microphone`. The host shows no window for it: the interface says that it is open.", { open: z.boolean() }),
     ask("dictation", "Reads whether the computer can take a dictation now, before anything is started for it. No value: it can. Otherwise the problem says why, such as `low_memory`; `unavailable` means that the host cannot tell, and keeps nothing from starting.", {}),
+    ask("hub", "Makes one of these requests to the hub. The value is a `HubAnswer`, also when the hub refuses: a problem only says that there was no answer.", { call: HubCall }),
   ]),
   "What a module asks of the host. Not in the list, and never to be added: allowing a request, a key, a command to run.",
 );
 export type Ask = z.infer<typeof Ask>;
+
+export const HubAnswer = named(
+  "HubAnswer",
+  z.object({ status: z.number().int().describe("The HTTP status."), body: z.unknown().describe("The JSON of the answer, unchanged; null when it is none.") }),
+  "The value of the service `hub`.",
+);
+export type HubAnswer = z.infer<typeof HubAnswer>;
 
 export const InterfaceChoice = named(
   "InterfaceChoice",
@@ -129,8 +203,8 @@ const command = <N extends string, S extends z.ZodRawShape>(name: N, about: stri
 const event = <N extends string, S extends z.ZodRawShape>(name: N, about: string, shape: S) =>
   z.object({ type: z.literal(name), ...shape }).describe(about);
 
-const Done = Result.options[0].describe("A command was done. The fields beside `ok` belong to actions of the session contract.");
-const Failed = event("result", "A command failed.", { id: z.string(), ok: z.literal(false), problem: Trouble, message: z.string().optional().describe("For a log, not to show.") });
+const Done = Result.options[0].extend({ folder: z.string().optional().describe("Id of the folder that `folder_new` made.") }).describe("A command was done. The fields beside `ok` belong to actions of the session contract.");
+const Failed = event("result", "A command failed.", { id: z.string(), ok: z.literal(false), problem: Trouble, message: z.string().optional().describe("For a log, not to show."), refusal: Refusal.optional() });
 
 export const Shell = event("shell", "Where the app is: after `attach` and on each change.", {
   modules: z.array(z.object({ id: z.string(), title: z.string(), icon: z.string().describe("A name; each interface has its own drawing for it.") })).describe("To switch between, in this order."),

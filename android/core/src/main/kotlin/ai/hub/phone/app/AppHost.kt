@@ -420,7 +420,7 @@ class AppHost(
             null
         }
         // The hub has routes for them; their modules come later.
-        Ask.Inbox, Ask.Schedules, Ask.Workspaces, Ask.Unknown -> throw Unanswered(AskProblem.UNAVAILABLE)
+        Ask.Inbox, Ask.Schedules, Ask.Workspaces, is Ask.Hub, Ask.Unknown -> throw Unanswered(AskProblem.UNAVAILABLE)
     }
 
     private suspend fun openMicrophone() {

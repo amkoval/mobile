@@ -53,11 +53,11 @@ describe("app contract", () => {
       if (typeof value !== "object" || value === null) return [];
       return Object.entries(value).flatMap(([key, inner]) => [...(key === "properties" ? Object.keys(inner as object) : []), ...fields(inner)]);
     };
-    const words = [$defs.AppCommand, $defs.DashboardAction, $defs.SessionsAction, $defs.Ask].flatMap(fields);
+    const words = [$defs.AppCommand, $defs.DashboardAction, $defs.SessionsAction, $defs.Ask, $defs.HubCall].flatMap(fields);
     expect(words).toContain("note");
     for (const word of ["allow", "decision", "password", "offer", "payload", "signature", "key", "command", "again"]) expect(words).not.toContain(word);
     const services = $defs.Ask.oneOf.map((one: any) => one.properties.service.const);
-    expect(services.sort()).toEqual(["dictation", "inbox", "interface", "link", "microphone", "objectives", "permission", "review", "schedules", "workspaces"]);
+    expect(services.sort()).toEqual(["dictation", "hub", "inbox", "interface", "link", "microphone", "objectives", "permission", "review", "schedules", "workspaces"]);
   });
 
   it("does not let an interface speak as the host", async () => {
@@ -116,6 +116,14 @@ describe("the way through the app", () => {
     expect(at(next)).toEqual(["sessions/a", true]);
     await next.do({ do: "switch", module: "dashboard" });
     expect(at(next)).toEqual(["dashboard/garden", true]);
+  });
+
+  it("starts on the dashboard, or on the place a host gives for a first visit", async () => {
+    expect(at(await open())).toEqual(["dashboard", false]);
+    // What the web page gives when nothing is kept.
+    const web = await open(MODULES, { shell: JSON.stringify({ visits: ["sessions"], histories: {} }) });
+    expect(at(web)).toEqual(["sessions", false]);
+    expect(web.shell().modules.map((m) => m.id)).toEqual(["dashboard", "sessions"]);
   });
 
   it("goes back to where it came from in another module, also after a restart", async () => {

@@ -1,14 +1,14 @@
 // contract/app/v1.schema.json. What the session contract defines already is referred to there, not repeated.
 import * as z from "zod";
 import { jsonSchema as sessionSchema } from "../contract.ts";
-import { APP_CONTRACT, InterfaceChoice, messages, Service } from "./contract.ts";
+import { APP_CONTRACT, HubAnswer, InterfaceChoice, messages, Service } from "./contract.ts";
 import type { Definition } from "./module.ts";
 import { MODULES } from "./registry.ts";
 
 const SESSION = "../v1.schema.json#/$defs/";
 
 export function appSchema(modules: readonly Definition[] = MODULES): object {
-  const { $schema, $defs = {} } = z.toJSONSchema(z.object({ ...messages(modules), Service, InterfaceChoice }), { io: "input" });
+  const { $schema, $defs = {} } = z.toJSONSchema(z.object({ ...messages(modules), Service, InterfaceChoice, HubAnswer }), { io: "input" });
   const theirs = new Set(Object.keys((sessionSchema() as { $defs: object }).$defs));
   const refer = (value: unknown): unknown => {
     if (Array.isArray(value)) return value.map(refer);

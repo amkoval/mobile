@@ -209,13 +209,19 @@ export const Item = named(
   "Item",
   z.object({
     seq: z.number().int().describe("Key and position in one conversation: show in rising order."),
-    at: time,
+    at: time.describe("When it was changed last, ISO 8601, UTC: for a tool call that is over, when it ended."),
     turn: z.string().nullable(),
     kind: z.enum(["me", "agent", "thinking", "tool", "message", "todo", "error", "notice", "compaction", "other"]),
     text: z.string().describe("Plain text; for a tool call one line on what it is about. The source text for copying."),
     blocks: z.array(Block).optional().describe("Set for agent and message: draw these instead of `text`."),
     from: z.string().optional().describe("For message: the title of the session that sent it."),
-    tool: z.object({ name: z.string(), status: z.enum(["running", "completed", "failed", "canceled"]) }).optional(),
+    tool: z
+      .object({
+        name: z.string(),
+        status: z.enum(["running", "completed", "failed", "canceled"]),
+        ms: z.number().int().optional().describe("How long it took, with the time it waited for a permission. Only when it is known: the history does not tell it, so most steps from before the conversation was opened have none. Show nothing then."),
+      })
+      .optional(),
     todo: z.array(z.object({ text: z.string(), done: z.boolean() })).optional(),
   }),
 );

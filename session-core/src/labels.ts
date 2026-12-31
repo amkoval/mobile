@@ -9,6 +9,7 @@ const ROLE = "ai-hub.role";
 const WARM = "ai-hub.warm";
 const TASK = "ai-hub.task";
 const PARENT = "paseo.parent-agent-id";
+const FOLDER = "ai-hub.folder";
 const INTERNAL_ROLES = new Set(["warm", "router", "reviewer"]);
 
 export const SYSTEM_LABELS = ["persistent", "keep"] as const;
@@ -33,5 +34,6 @@ export function readLabels(raw: RawLabels) {
     coordinator: raw[ROLE] === "observer",
     hubTask: raw[TASK] || null,
     parent: raw[PARENT] || null,
+    folder: raw[FOLDER] || null,
   };
 }
