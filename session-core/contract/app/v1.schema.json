@@ -2445,6 +2445,11 @@
               ],
               "description": "Set when there is no connection to the computer, a few seconds after it was lost: the states of the agents are those of `since`. Say so, whatever the hub says about the computer."
             },
+            "readOnly": {
+              "description": "Set when nothing may be changed, neither at the hub nor on the computer. Every `can` is empty then and each change is refused: offer none, also not for folders, and say so.",
+              "type": "boolean",
+              "const": true
+            },
             "foldersKnown": {
               "type": "boolean",
               "description": "False: the folders were never read. Then every agent seems to be in none: say that they are not known."
@@ -3651,6 +3656,24 @@
           ],
           "additionalProperties": false,
           "description": "The host closed the microphone by itself, such as when the window left or the device was unplugged. What was said becomes the text."
+        },
+        {
+          "type": "object",
+          "properties": {
+            "do": {
+              "type": "string",
+              "const": "read_only"
+            },
+            "on": {
+              "type": "boolean"
+            }
+          },
+          "required": [
+            "do",
+            "on"
+          ],
+          "additionalProperties": false,
+          "description": "Whether the user asked that nothing is changed. Holds for the hub too, also without a computer; `connect` with `readOnly` does the same while it is connected so. Before `connect`. Not sent: false."
         }
       ],
       "description": "From the host only, as in the session contract. `connect` carries the secrets; `answer` carries what the requester decided in the host's own window. `sound` and `silent` belong to the service `microphone`."

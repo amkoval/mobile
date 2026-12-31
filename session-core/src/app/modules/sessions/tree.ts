@@ -24,6 +24,7 @@ export interface Given {
   problem: Trouble | null;
   at: string | null;
   lost: AgentsPart["lost"];
+  readOnly: boolean;
   filter: Filter;
   /** What is not as usual: folders are open, helpers are not. */
   folded: Readonly<Record<string, boolean>>;
@@ -88,7 +89,7 @@ export function buildAgents(given: Given): AgentsPart {
         depth,
       })),
       // One whose starter is archived stands alone here, but the hub still takes it for a helper.
-      can: actions.filter((a) => a !== "move" || root.parent === null),
+      can: given.readOnly ? [] : actions.filter((a) => a !== "move" || root.parent === null),
       shown: (filter.labels.length === 0 || filter.labels.some((l) => labels.some((own) => sameText(own, l)))) && (wanted.length === 0 || wanted.includes(state.code)),
       open: isOpen(key),
     };
@@ -102,6 +103,7 @@ export function buildAgents(given: Given): AgentsPart {
     problem: given.problem,
     at: given.at,
     lost: given.lost,
+    ...(given.readOnly ? { readOnly: true as const } : {}),
     foldersKnown: given.folders !== null,
     most: given.folders?.max ?? MOST,
     hosts,
@@ -201,7 +203,7 @@ function hostsOf({ server, name, hosts, fresh, waiting }: Given): Host[] {
  * The requests in the sessions of this computer come from Paseo, which knows them at once; everything else from the hub.
  * While the computer is away and the hub knows better, all of it comes from the hub.
  */
-function waitingOf({ server, sessions, waiting, current }: Given, family: Family, hosts: readonly Host[]) {
+function waitingOf({ server, sessions, waiting, current, readOnly }: Given, family: Family, hosts: readonly Host[]) {
   const live = current || !hosts.some((h) => h.here && h.waitingKnown);
   const listed = new Map(sessions.filter((s) => !s.internal).map((s) => [s.id, s]));
   const ofRoot = new Map<string, WaitingFor[]>();
@@ -249,7 +251,7 @@ function waitingOf({ server, sessions, waiting, current }: Given, family: Family
       for (const request of session.requests) {
         const { id, questions } = request;
         const asks = request.kind === "question" && questions.length > 0;
-        const can: WaitingFor["can"] = !current || request.route === "hub" ? [] : asks ? ["reply", "deny"] : ["deny"];
+        const can: WaitingFor["can"] = !current || readOnly || request.route === "hub" ? [] : asks ? ["reply", "deny"] : ["deny"];
         const kind = kindOf(request.kind === "question" ? "question" : "permission");
         put(root, { ...one, id: pathOf("request", server ?? "", session.id, id), kind, text: textOf(request), request: id, questions, can });
       }

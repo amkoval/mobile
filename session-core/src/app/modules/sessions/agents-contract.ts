@@ -126,6 +126,8 @@ export const AgentsPart = z.object({
   at: time.nullable().describe("When the hub was read last."),
   lost: z.object({ since: time.nullable().describe("Null: not known.") }).nullable()
     .describe("Set when there is no connection to the computer, a few seconds after it was lost: the states of the agents are those of `since`. Say so, whatever the hub says about the computer."),
+  readOnly: z.literal(true).optional()
+    .describe("Set when nothing may be changed, neither at the hub nor on the computer. Every `can` is empty then and each change is refused: offer none, also not for folders, and say so."),
   foldersKnown: z.boolean().describe("False: the folders were never read. Then every agent seems to be in none: say that they are not known."),
   most: z.number().int().describe("How many folders there can be."),
   hosts: z.array(Host),

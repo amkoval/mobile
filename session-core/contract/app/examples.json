@@ -62,6 +62,7 @@
     { "id": "h5", "do": "tell", "module": "sessions", "command": { "do": "answer", "session": "a", "request": "r2", "allow": false } },
     { "id": "h7", "do": "tell", "module": "sessions", "command": { "do": "sound", "audio": "AQACAA==" } },
     { "id": "h8", "do": "tell", "module": "sessions", "command": { "do": "silent" } },
+    { "id": "h9", "do": "tell", "module": "sessions", "command": { "do": "read_only", "on": true } },
     { "do": "interface", "message": { "id": "1", "do": "attach", "contract": 1 } },
     { "do": "interface", "message": { "id": "2", "do": "go", "path": "sessions/a" }, "again": true },
     { "do": "answer", "ask": "ask1", "ok": true, "value": { "granted": true } },

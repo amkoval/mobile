@@ -69,6 +69,8 @@ export class Agents {
   private linkTimer: ReturnType<typeof setTimeout> | undefined;
   /** What the timer is for. */
   private linking: "lost" | "back" | null = null;
+  /** What the host said of itself, and of its connection to the computer. */
+  private readonly only = { host: false, computer: false };
 
   constructor(context: Context<AgentsPart>, paseo: () => Pick<Paseo, "listed">) {
     this.context = context;
@@ -115,6 +117,12 @@ export class Agents {
     if (!this.on) return;
     if (cut) this.hear(true);
     this.link();
+  }
+
+  /** With one of them only what is read reaches the hub, and nothing is offered. */
+  readOnly(of: "host" | "computer", on: boolean): void {
+    this.only[of] = on;
+    this.show();
   }
 
   /** The computer is taken out of the app: nothing of it stays. */
@@ -206,7 +214,17 @@ export class Agents {
     }
   }
 
+  private get reads(): boolean {
+    return this.only.host || this.only.computer;
+  }
+
+  /** Called before everything that changes something. */
+  mayChange(): void {
+    if (this.reads) throw new AppProblem("refused", "This connection may only read.");
+  }
+
   private async change(call: HubCall): Promise<unknown> {
+    this.mayChange();
     try {
       const body = changed(await this.ask(call));
       if (call.do.startsWith("folder_")) {
@@ -369,6 +387,7 @@ export class Agents {
       sessions: sessions.map((s) => s.session),
       fresh: this.fresh,
       lost: this.lost ? { since: this.heard } : null,
+      readOnly: this.reads,
       loading: this.reading !== null,
       problem: SOURCES.map((source) => this.problems[source]).find((p) => p !== null) ?? null,
       ...this.view,

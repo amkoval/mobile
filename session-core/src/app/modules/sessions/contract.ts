@@ -93,7 +93,7 @@ export type Part = z.infer<typeof Part>;
 
 const HOST = ["connect", "disconnect", "forget", "answer"] as const;
 type HostOnly = Extract<Command, { do: (typeof HOST)[number] }>;
-type Sound = { do: "sound"; audio: string } | { do: "silent" };
+type Own = { do: "sound"; audio: string } | { do: "silent" } | { do: "read_only"; on: boolean };
 type NoId<C> = C extends { id: string } ? Omit<C, "id"> : never;
 export const Told = named(
   "SessionsTold",
@@ -107,7 +107,9 @@ export const Told = named(
       .concat([
         z.strictObject({ do: z.literal("sound"), audio: z.base64().describe("16 kHz, 16 bit, lower byte first, one channel.") }).describe("A piece from the open microphone, in order. Never saved."),
         z.strictObject({ do: z.literal("silent") }).describe("The host closed the microphone by itself, such as when the window left or the device was unplugged. What was said becomes the text."),
-      ] as never) as unknown as z.ZodType<NoId<HostOnly> | Sound>[],
+        z.strictObject({ do: z.literal("read_only"), on: z.boolean() })
+          .describe("Whether the user asked that nothing is changed. Holds for the hub too, also without a computer; `connect` with `readOnly` does the same while it is connected so. Before `connect`. Not sent: false."),
+      ] as never) as unknown as z.ZodType<NoId<HostOnly> | Own>[],
   ),
   "From the host only, as in the session contract. `connect` carries the secrets; `answer` carries what the requester decided in the host's own window. `sound` and `silent` belong to the service `microphone`.",
 );

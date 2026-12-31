@@ -84,6 +84,8 @@ class Sessions implements Module<Action, Told> {
 
   async act(action: Action, again: boolean): Promise<Done | void> {
     if (isAgentAction(action)) return this.agents.act(action);
+    // The computer refuses too, but a message would wait here, and go out with a later connection that may write.
+    if (WRITES.has(action.do)) this.agents.mayChange();
     switch (action.do) {
       case "reply": {
         const request = this.request(action.session, action.request);
@@ -126,6 +128,9 @@ class Sessions implements Module<Action, Told> {
   async tell(command: Told): Promise<void> {
     if (command.do === "sound") return this.dictating.add(command.audio);
     if (command.do === "silent") return this.dictating.write();
+    if (command.do === "read_only") return this.agents.readOnly("host", command.on);
+    if (command.do === "connect") this.agents.readOnly("computer", command.readOnly === true);
+    if (command.do === "answer") this.agents.mayChange();
     if (command.do === "forget") this.opened = null;
     await this.run(command);
     if (command.do === "forget") this.agents.forget();
@@ -205,3 +210,4 @@ class Sessions implements Module<Action, Told> {
 }
 
 const COORDINATOR = "\0coordinator";
+const WRITES = new Set<string>(["reply", "deny", "send", "release", "resend", "stop"]);

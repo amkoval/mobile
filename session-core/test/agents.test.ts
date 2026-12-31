@@ -27,8 +27,8 @@ async function connected(saved: Record<string, string> = {}): Promise<void> {
   await open(saved);
   await connect();
 }
-async function connect(): Promise<void> {
-  const command = { do: "connect", offer: daemon.offer, clientId: "test" };
+async function connect(more: object = {}): Promise<void> {
+  const command = { do: "connect", offer: daemon.offer, clientId: "test", ...more };
   await host.say({ do: "tell", module: "sessions", command });
   await vi.waitFor(() => expect(host.part("sessions", "sessions")?.current).toBe(true));
   expect(await act({ do: "agents" })).toMatchObject({ ok: true });
@@ -237,6 +237,52 @@ describe("a change", () => {
       hub.instead = (call) => (call.do === "keep" ? { status, body } : undefined);
       expect((await refused({ do: "keep", ...at, agent: "bike", on: true }))[0], `${status}`).toBe(code);
     }
+  });
+});
+
+describe("to read only", () => {
+  const changes = [
+    { do: "folder_new", name: "Balcony", request: randomUUID() },
+    { do: "folder_change", folder: "garden", rev: 1, name: "Big garden" },
+    { do: "folder_delete", folder: "garden", rev: 1 },
+    { do: "move", ...at, agent: "bike", folder: "trips" },
+    { do: "label", ...at, agent: "bike", add: ["spring"], remove: [] },
+    { do: "keep", ...at, agent: "bike", on: true },
+    { do: "persistent", ...at, agent: "bike", on: true },
+  ];
+  const onlyRead = (on: boolean): { do: string } & Record<string, unknown> => ({ do: "read_only", on });
+  const refusals = async () => {
+    for (const change of changes) expect(await act(change), change.do).toMatchObject({ ok: false, problem: { code: "refused" } });
+    expect([...new Set(hub.calls.map((c) => c.do))].sort()).toEqual(["folders", "hosts", "waiting"]);
+  };
+
+  it("changes nothing at the hub and offers nothing, but reads, filters and folds", async () => {
+    await open();
+    await connect({ readOnly: true });
+    expect(part()).toMatchObject({ readOnly: true, counts: { agents: 12, waiting: 3 } });
+    expect(part().agents.flatMap((a) => [...a.can, ...a.waiting.flatMap((w) => w.can)])).toEqual([]);
+    await refusals();
+    for (const write of [{ do: "send", session: "bike", message: randomUUID(), text: "Go on" }, { do: "stop", session: "bike" }, { do: "deny", session: "bike", request: "r1" }])
+      expect(await act(write), write.do).toMatchObject({ ok: false, problem: { code: "refused" } });
+    expect(await act({ do: "filter", labels: [], waiting: true })).toMatchObject({ ok: true });
+    expect(await act({ do: "fold", row: folder("garden").key, open: false })).toMatchObject({ ok: true });
+    expect([part().counts.shown, folder("garden").open]).toEqual([3, false]);
+
+    await connect();
+    expect(part().readOnly).toBeUndefined();
+    expect(agent("bike").can).toContain("keep");
+    expect(await act({ do: "keep", ...at, agent: "bike", on: true })).toMatchObject({ ok: true });
+  });
+
+  it("holds for the hub also without a computer, when the host says so", async () => {
+    await open();
+    await host.say({ do: "tell", module: "sessions", command: onlyRead(true) });
+    await act({ do: "agents" });
+    expect(part()).toMatchObject({ readOnly: true, foldersKnown: true });
+    await refusals();
+    await host.say({ do: "tell", module: "sessions", command: onlyRead(false) });
+    expect(part().readOnly).toBeUndefined();
+    expect(await act(changes[1]!)).toMatchObject({ ok: true });
   });
 });
 

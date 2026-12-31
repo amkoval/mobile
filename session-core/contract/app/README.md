@@ -42,6 +42,7 @@ The part `agents` of the module `sessions`: every agent in nested folders, a hel
 - **Offer only what `can` has.** An older hub has no folders: all agents are in the folder without `id`, and `can` has no change of the hub.
 - `server` null means that the computer is not known, never "this one". `waitingKnown: false` means not known, never "nothing waits".
 - `lost` is there when the connection to the computer is gone for more than 5 seconds, also after a start without it, and also while the hub says that the computer runs. The states are then those of `since`. The hub is asked about the computers once then and once when the connection is back, never by a timer.
+- **`readOnly`** is there when the user connected to read only. The core then refuses every change of a folder or an agent before the hub is asked, and every `can` is empty. Offer no change, also none of folders, and nothing to write or answer. Reading, the filter and opening folders stay.
 - **A refusal** has its own `code`, and in `refusal` what is needed to act, such as the folder as it is now after `stale`. Keep what the user wrote. `no_answer` means that it may have been done.
 - **`folder_new`:** choose a UUID as `request` and keep it while the user tries the same again; then no second folder appears.
 - The filter and the opened folders are kept by the core. It takes agents in any of the chosen states, and of those the ones with one of the labels. `waitingHidden` counts who waits and is not shown.
@@ -68,6 +69,7 @@ The part `agents` of the module `sessions`: every agent in nested folders, a hel
 - **Decide** what the requester allows in a window of the host, and send it with `tell`. No service and no event does that.
 - **Review:** `about` says only where the thing is and which one: `inbox` with `id` and `requestId`, an entry of `GET /phone/inbox`; `item` with `id`, a recorded item that is not in that inbox; or `session`, what a provider asks within a session. The host reads from the hub what its window shows and the `check` an answer needs. It takes neither from the core.
 - **Microphone:** give each piece of sound with `tell` and `sound`, in order, and the last one before the answer to `open: false`. Close it when the window leaves, the device is gone or the core ends, and `tell` `silent` if the core did not ask for that. Never save or log the sound.
+- **To read only:** `tell` `read_only` before `connect`, and `connect` with `readOnly`. The first one covers the hub, also without a computer; the second one makes the computer refuse too.
 - **`tell`** carries the pairing link and the password. Never log it, and never show it to the interface.
 
 ### Services
