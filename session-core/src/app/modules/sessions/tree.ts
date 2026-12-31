@@ -34,7 +34,7 @@ const MOST = 500;
 const LINE = 200;
 const TEXT = 1_000;
 const STATES = { needs_input: "waiting", running: "working", failed: "failed", attention: "done", done: "idle" } as const;
-const NEEDS: Record<(typeof CAN)[number], string> = { move: "agents.move", label: "sessions.label", keep: "sessions.keep", persistent: "sessions.label" };
+const NEEDS: Record<(typeof CAN)[number], string> = { move: "agents.move", label: "sessions.label", keep: "sessions.keep", persistent: "sessions.label", archive: "sessions.archive" };
 const OWN = ["keep", "persistent"];
 const NONE = "folder";
 

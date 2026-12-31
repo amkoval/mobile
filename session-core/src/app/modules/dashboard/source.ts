@@ -1,4 +1,4 @@
-// The only place that knows how the hub writes the objectives: GET /phone/objectives, version 1.27 of its contract, with
+// The only place that knows how the hub writes the objectives: GET /phone/objectives, version 1.28 of its contract, with
 // or without `?asks=1`. When that changes, change this file and the fake in test/app/objectives.ts, and nothing else.
 // Fields not read here may come and go; of what is read, a word that is not known gets no meaning made up for it.
 import * as z from "zod";
@@ -10,7 +10,9 @@ const Item = z.object({
   kind: z.string(),
   kind_label: z.string(),
   reason: z.string(),
+  opened_at: z.string().nullish(),
   agent_id: z.string().nullable(),
+  server_id: z.string().nullish(),
   open: z.discriminatedUnion("where", [
     z.object({ where: z.literal("inbox"), id: z.string(), request_id: z.string().nullable() }),
     z.object({ where: z.literal("item"), id: z.string() }),
@@ -33,6 +35,7 @@ const Hub = z.object({
       outside: z.array(Item),
       sessions: z.array(
         z.object({
+          server_id: z.string().nullish(),
           id: z.string(),
           title: z.string().nullable(),
           state: z.string(),
@@ -73,12 +76,17 @@ export function readObjectives(answer: unknown): Read {
   const { success, data } = Hub.safeParse(answer);
   // Not a part of it: an item that is left out could be the one that waits.
   if (!success) throw new AppProblem("bad_answer", "The objectives have another form.");
-  const waiting = (items: z.infer<typeof Item>[]) =>
-    items.map(({ kind, kind_label, reason, agent_id, open }) => ({
+  const waiting = (items: z.infer<typeof Item>[], sessions: { id: string; title: string | null }[] = []) =>
+    items.map(({ kind, kind_label, reason, opened_at, agent_id, server_id, open }) => ({
       id: open.where === "item" ? pathOf(open.where, open.id) : pathOf(open.where, open.id, ...(open.request_id === null ? [] : [open.request_id])),
       kind: { code: KINDS.find((k) => k === kind) ?? ("other" as const), label: kind_label },
       reason,
       session: agent_id === null ? null : pathOf("sessions", agent_id),
+      since: opened_at ?? null,
+      server: server_id ?? null,
+      agent: agent_id,
+      title: sessions.find((s) => s.id === agent_id)?.title ?? null,
+      request: open.where === "item" ? null : open.request_id,
     }));
   return {
     at: data.at,
@@ -95,12 +103,13 @@ export function readObjectives(answer: unknown): Read {
         state: label(STATES, has(STATES, o.state) ? o.state : "unknown"),
         next: o.next?.trim() || null,
         who: label(WHO, o.acting?.code ?? "none"),
-        waiting: waiting(o.items),
-        outside: waiting(o.outside),
+        waiting: waiting(o.items, o.sessions),
+        outside: waiting(o.outside, o.sessions),
         sessions: o.sessions.map((a) => ({
           title: a.title ?? "Without a title",
           state: label(SESSION, has(SESSION, a.state) ? a.state : "unknown"),
           path: pathOf("sessions", a.id),
+          server: a.server_id ?? null,
           activeAt: a.last_activity_at,
           children: { total: a.children, running: a.children_running },
         })),

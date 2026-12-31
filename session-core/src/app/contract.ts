@@ -142,6 +142,7 @@ export const HubCall = named(
     call("move", "POST /phone/agents/move", { body: z.strictObject({ server_id: z.string(), agent_id: z.string(), folder_id: z.string().nullable() }) }),
     call("label", "POST /phone/sessions/label", { body: z.strictObject({ server_id: z.string(), session: z.string(), add: z.array(z.string()), remove: z.array(z.string()) }) }),
     call("keep", "POST /phone/sessions/keep", { body: z.strictObject({ server_id: z.string(), id: z.string(), keep: z.boolean() }) }),
+    call("archive", "POST /phone/sessions/archive. One agent, by its id; the route's `force` and `dead` are not to be sent.", { body: z.strictObject({ server_id: z.string(), ids: z.array(z.string()).length(1) }) }),
   ]),
   "The requests to the hub there are, each with its route. The host adds the address and its key. There is no other way to a route.",
 );

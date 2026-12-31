@@ -20,7 +20,7 @@ export const stateOf = (code: keyof typeof STATES) => label(STATES, code);
 export const hostStateOf = (code: keyof typeof HOST_STATES) => label(HOST_STATES, code);
 export const kindOf = (code: keyof typeof KINDS) => label(KINDS, code);
 
-export const CAN = ["move", "label", "keep", "persistent"] as const;
+export const CAN = ["move", "label", "keep", "persistent", "archive"] as const;
 
 export const WaitingFor = named(
   "WaitingFor",
@@ -173,6 +173,8 @@ export const AGENT_ACTIONS = [
   z.strictObject({ do: z.literal("move"), server, agent, folder: text.nullable().describe("Null: into none.") }).describe("Puts an agent into a folder."),
   z.strictObject({ do: z.literal("label"), server, agent, add: labels, remove: labels }).describe("Changes the labels of an agent. `keep` and `persistent` have actions of their own."),
   z.strictObject({ do: z.literal("keep"), server, agent, on: z.boolean() }).describe("Keeps an agent from being cleaned up."),
+  z.strictObject({ do: z.literal("archive"), server, agent })
+    .describe("Archives an agent and its helpers: they leave the lists, their history stays. Ask the user before. While one of them is active, or the agent is kept, all of it is refused as `refused`, with the hub's words in `refusal`. It cannot be taken back here."),
   z.strictObject({ do: z.literal("persistent"), server, agent, on: z.boolean() })
     .describe("Has an agent woken every 30 minutes until its work is done, which uses what its provider allows. Ask the user before it is switched on."),
 ];
@@ -185,6 +187,7 @@ export type AgentAction =
   | { do: "folder_delete"; folder: string; rev: number }
   | { do: "move"; server: string; agent: string; folder: string | null }
   | { do: "label"; server: string; agent: string; add: string[]; remove: string[] }
+  | { do: "archive"; server: string; agent: string }
   | { do: "keep" | "persistent"; server: string; agent: string; on: boolean };
 type Change = { parent?: string | null; labels?: string[]; directories?: { server: string; path: string | null }[] };
 

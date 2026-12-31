@@ -111,6 +111,29 @@ export class FakeHub {
         this.label(agent, { [LABELS]: labels.join(";"), "ai-hub.persistent": persistent ? "on" : "" });
         return { ok: true, id: session, title: agent.title, labels, hub: false, persistent, warning: null, error: null };
       }
+      case "archive": {
+        const { ids, server_id } = call.body as Json;
+        const agent = this.agent(server_id, ids[0]);
+        const below = (id: string): Json[] => [...this.daemon.agents.values()].filter((a) => a.labels[PARENT] === id).flatMap((a) => [a, ...below(a.id)]);
+        const all = [agent, ...below(agent.id)];
+        const why = (a: Json) =>
+          a.status === "running" ? "working now"
+          : a.pendingPermissions.length > 0 ? "waits for your answer to a permission request"
+          : this.items.some((i) => i.agent_id === a.id) ? "a kept message waits for your reply"
+          : a.labels["ai-hub.persistent"] === "on" ? "persistent session switched on" : null;
+        const active = all.find(why);
+        const one = { id: agent.id, title: agent.title };
+        const reason = active
+          ? `active: ${active === agent ? "" : `part of an active session: ${active.title} `}${why(active)}`
+          : agent.labels["ai-hub.keep"] === "manual" ? "marked for manual cleanup only: archive it only when the user names it, with force" : null;
+        // The real one answers with ok here too.
+        if (reason) return { ok: true, archived: [], refused: [{ ...one, reason }], server_id };
+        for (const { id } of all) {
+          this.daemon.agent(id, { archivedAt: AT });
+          this.daemon.agents.delete(id);
+        }
+        return { ok: true, archived: [one], refused: [], server_id };
+      }
       case "keep": {
         const { id, keep, server_id } = call.body as Json;
         const agent = this.agent(server_id, id);
@@ -225,6 +248,7 @@ function callOf(route: string, body: any): HubCall | null {
     "POST /phone/agents/move": { do: "move", body },
     "POST /phone/sessions/label": { do: "label", body },
     "POST /phone/sessions/keep": { do: "keep", body },
+    "POST /phone/sessions/archive": { do: "archive", body },
   };
   const [, folder, remove] = /^POST \/phone\/folders\/([^/]+)(\/delete)?$/.exec(route) ?? [];
   if (folder) return { do: remove ? "folder_delete" : "folder_change", folder: decodeURIComponent(folder), body };

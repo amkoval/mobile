@@ -97,6 +97,20 @@ export function changed({ status, body }: HubAnswer): unknown {
   throw new AppProblem(problem, "The hub refused it.", Object.keys(refusal).length > 0 ? refusal : undefined);
 }
 
+const Archived = z.object({
+  archived: z.array(z.object({ id: z.string() })).default([]),
+  refused: z.array(z.object({ id: z.string(), reason: z.string() })).default([]),
+});
+
+/** The hub answers this one with ok also when it refused the agent. */
+export function archived(body: unknown, agent: string): void {
+  const { data } = Archived.safeParse(body);
+  if (data?.archived.some((a) => a.id === agent)) return;
+  const reason = data?.refused.find((a) => a.id === agent)?.reason;
+  if (reason === undefined) throw new AppProblem("bad_answer", "The hub does not say what became of the agent.");
+  throw new AppProblem("refused", "The hub refused it.", { reason });
+}
+
 export const directoriesOf = (folder: HubFolder) =>
   Object.entries(folder.directories).flatMap(([server, path]) => (path === null ? [] : [{ server, path }]));
 

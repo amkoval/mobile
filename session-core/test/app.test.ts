@@ -260,7 +260,9 @@ describe("dashboard", () => {
     const list = host.part("dashboard", "list");
     expect(list.unlinked.waiting).toHaveLength(4);
     expect(list.committedAt).toBe("2027-01-03T18:00:00.000Z");
-    expect(list.objectives[0].waiting).toMatchObject([{ kind: { code: "question" }, session: "sessions/a" }]);
+    expect(list.objectives[0].waiting).toMatchObject([{ kind: { code: "question" }, session: "sessions/a", since: "2027-01-04T09:00:00.000Z", server: "s1", agent: "a", title: "Build the pages", request: null }]);
+    expect(list.objectives[0].sessions[0].server).toBe("s1");
+    expect(list.unlinked.waiting.map((w: any) => [w.agent, w.title, w.request])).toEqual([[null, null, null], ["b", null, null], ["b", null, "r1"], ["b", null, "r2"]]);
     expect(list.objectives[1].main.why).toEqual({ code: "gone", label: expect.stringContaining("Choose another") });
     const failed = objectives();
     Object.assign(failed.objectives[1]!.main!, { why: "error" });

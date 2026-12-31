@@ -4,7 +4,7 @@ import * as z from "zod";
 import { AppProblem, HubAnswer, type HubCall, type Trouble, trouble } from "../../contract.ts";
 import type { Context, Done, Paseo } from "../../module.ts";
 import { type AgentAction, type AgentsPart, Filter } from "./agents-contract.ts";
-import { applied, changed, type HubFolders, type HubHosts, type HubWaiting, idOf, readFolders, readHosts, readWaiting } from "./hub.ts";
+import { applied, archived, changed, type HubFolders, type HubHosts, type HubWaiting, idOf, readFolders, readHosts, readWaiting } from "./hub.ts";
 import { buildAgents, openByDefault, sameText } from "./tree.ts";
 
 const VIEW = "agents-view";
@@ -207,6 +207,8 @@ export class Agents {
       case "keep":
         await this.change({ do: "keep", body: { server_id: action.server, id: action.agent, keep: action.on } });
         return;
+      case "archive":
+        return archived(await this.change({ do: "archive", body: { server_id: action.server, ids: [action.agent] } }), action.agent);
       case "persistent": {
         const label = ["persistent"];
         await this.change({ do: "label", body: { server_id: action.server, session: action.agent, add: action.on ? label : [], remove: action.on ? [] : label } });

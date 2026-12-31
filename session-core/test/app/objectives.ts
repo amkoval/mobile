@@ -1,13 +1,13 @@
-// The hub's answer to GET /phone/objectives, invented, in the form of version 1.21 of its contract. Read by
+// The hub's answer to GET /phone/objectives, invented, in the form of version 1.28 of its contract. Read by
 // src/app/modules/dashboard/source.ts.
 const AT = "2027-01-04T09:00:00.000Z";
 const word = (code: string) => code[0]!.toUpperCase() + code.slice(1);
 
 const item = (id: string, kind: string, kind_label: string, reason: string, objective: string | null = null, agent_id: string | null = null, open: object = { where: "inbox", id, request_id: null }) => ({
-  id, kind, kind_label, reason, opened_at: AT, objective, agent_id, open,
+  id, kind, kind_label, reason, opened_at: AT, objective, agent_id, server_id: agent_id === null ? null : "s1", open,
 });
 const session = (id: string, title: string | null, state = "idle", children = 0) => ({
-  id, title, state, state_label: word(state), last_activity_at: AT, workspace: "w1", children, children_running: 0,
+  server_id: "s1", id, title, state, state_label: word(state), last_activity_at: AT, workspace: "w1", children, children_running: 0,
 });
 const main = (state: string, agent_id: string | null, title: string | null) => ({
   workspace: "w1", workspace_name: "Home", state, state_label: word(state), why: state === "unavailable" ? "gone" : null, checked: true, server_id: "s1",

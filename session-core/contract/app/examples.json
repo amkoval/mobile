@@ -27,6 +27,7 @@
     { "id": "25", "do": "act", "module": "sessions", "action": { "do": "move", "server": "s1", "agent": "a", "folder": null } },
     { "id": "26", "do": "act", "module": "sessions", "action": { "do": "label", "server": "s1", "agent": "a", "add": ["autumn"], "remove": [] } },
     { "id": "27", "do": "act", "module": "sessions", "action": { "do": "keep", "server": "s1", "agent": "a", "on": true } },
+    { "id": "29", "do": "act", "module": "sessions", "action": { "do": "archive", "server": "s1", "agent": "a" } },
     { "id": "28", "do": "act", "module": "sessions", "action": { "do": "persistent", "server": "s1", "agent": "a", "on": false } }
   ],
   "AppEvent": [

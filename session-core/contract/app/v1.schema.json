@@ -1013,6 +1013,30 @@
           "properties": {
             "do": {
               "type": "string",
+              "const": "archive"
+            },
+            "server": {
+              "type": "string",
+              "description": "`server` of the agent."
+            },
+            "agent": {
+              "type": "string",
+              "description": "Its `id`."
+            }
+          },
+          "required": [
+            "do",
+            "server",
+            "agent"
+          ],
+          "additionalProperties": false,
+          "description": "Archives an agent and its helpers: they leave the lists, their history stays. Ask the user before. While one of them is active, or the agent is kept, all of it is refused as `refused`, with the hub's words in `refusal`. It cannot be taken back here."
+        },
+        {
+          "type": "object",
+          "properties": {
+            "do": {
+              "type": "string",
               "const": "persistent"
             },
             "server": {
@@ -1746,6 +1770,13 @@
                 "type": "string",
                 "description": "Where `go` leads."
               },
+              "server": {
+                "description": "Its computer. Null: not known.",
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
               "activeAt": {
                 "description": "ISO 8601.",
                 "type": [
@@ -1939,6 +1970,41 @@
             }
           ],
           "description": "The session it belongs to, such as to answer a question there."
+        },
+        "since": {
+          "description": "ISO 8601. Null: not known.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "server": {
+          "description": "The computer of the session. Null: not known, which does not mean this one.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "agent": {
+          "description": "The id of the session. With `server` and `request` it finds the same thing in the part `agents` of the module sessions.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "title": {
+          "description": "The title of the session, when it is one of the objective's own.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "request": {
+          "description": "The request in the session.",
+          "type": [
+            "string",
+            "null"
+          ]
         }
       },
       "required": [
@@ -2705,7 +2771,8 @@
                   "move",
                   "label",
                   "keep",
-                  "persistent"
+                  "persistent",
+                  "archive"
                 ]
               }
             },
@@ -3045,7 +3112,8 @@
               "move",
               "label",
               "keep",
-              "persistent"
+              "persistent",
+              "archive"
             ]
           },
           "description": "The actions its computer can do for it. Offer no other. `actions` of the computer tells why one is missing."
@@ -4465,6 +4533,42 @@
           ],
           "additionalProperties": false,
           "description": "POST /phone/sessions/keep"
+        },
+        {
+          "type": "object",
+          "properties": {
+            "do": {
+              "type": "string",
+              "const": "archive"
+            },
+            "body": {
+              "type": "object",
+              "properties": {
+                "server_id": {
+                  "type": "string"
+                },
+                "ids": {
+                  "minItems": 1,
+                  "maxItems": 1,
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  }
+                }
+              },
+              "required": [
+                "server_id",
+                "ids"
+              ],
+              "additionalProperties": false
+            }
+          },
+          "required": [
+            "do",
+            "body"
+          ],
+          "additionalProperties": false,
+          "description": "POST /phone/sessions/archive. One agent, by its id; the route's `force` and `dead` are not to be sent."
         }
       ],
       "description": "The requests to the hub there are, each with its route. The host adds the address and its key. There is no other way to a route."

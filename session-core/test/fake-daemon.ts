@@ -1,5 +1,5 @@
 // A daemon for the tests: Paseo's wire messages over a real socket, with invented sessions and no agent behind it.
-import { type AddressInfo, createServer } from "node:net";
+import type { AddressInfo } from "node:net";
 import { exportPublicKey, generateKeyPair, createDaemonChannel, openDaemonSecureChannel } from "@getpaseo/relay/e2ee";
 import { type WebSocket, WebSocketServer } from "ws";
 
@@ -70,10 +70,10 @@ export class FakeDaemon {
   }
 
   async start(): Promise<this> {
-    this.port ||= await freePort();
     const server = new WebSocketServer({ host: "127.0.0.1", port: this.port });
     this.server = server;
-    await new Promise((resolve) => server.once("listening", resolve));
+    await new Promise((resolve, reject) => server.once("listening", resolve).once("error", reject));
+    this.port = (server.address() as AddressInfo).port;
     server.on("connection", (socket) => void this.accept(socket));
     this.url = `ws://127.0.0.1:${this.port}/ws`;
     const offer = { v: 2, serverId: "srv_test", daemonPublicKeyB64: exportPublicKey(this.keys.publicKey), relay: { endpoint: `127.0.0.1:${this.port}`, useTls: false } };
@@ -373,15 +373,6 @@ function rowsOf(events: Event[]) {
     row.sourceSeqRanges.push({ startSeq: seq, endSeq: seq });
   });
   return rows;
-}
-
-function freePort(): Promise<number> {
-  return new Promise((resolve) => {
-    const probe = createServer().listen(0, "127.0.0.1", () => {
-      const { port } = probe.address() as AddressInfo;
-      probe.close(() => resolve(port));
-    });
-  });
 }
 
 export const me = (text: string, clientMessageId?: string) => ({ type: "user_message", text, ...(clientMessageId ? { clientMessageId } : {}) });

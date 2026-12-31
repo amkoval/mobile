@@ -21,7 +21,9 @@ afterEach(async () => {
 
 async function open(saved: Record<string, string> = {}): Promise<void> {
   host = await Host.open({}, saved);
-  host.services.hub = (ask) => hub.call((ask as { call: HubCall }).call);
+  // A host of an earlier test can still ask: not the hub of this one.
+  const own = hub;
+  host.services.hub = (ask) => own.call((ask as { call: HubCall }).call);
 }
 async function connected(saved: Record<string, string> = {}): Promise<void> {
   await open(saved);
@@ -66,7 +68,7 @@ describe("agents in folders", () => {
       [0, "No folder", 2, ["Photo archive sorter", "Bike repair guide"]],
     ]);
     expect(folder("seeds").names).toEqual(["House", "Garden", "Seed library"]);
-    expect(agent("planting")).toMatchObject({ persistent: true, labels: ["autumn", "research"], can: ["move", "label", "keep", "persistent"] });
+    expect(agent("planting")).toMatchObject({ persistent: true, labels: ["autumn", "research"], can: ["move", "label", "keep", "persistent", "archive"] });
     expect(agent("planting").helpers.map((h) => [h.title, h.state.code, h.depth]).sort()).toEqual([["Bed layout", "idle", 1], ["Frost dates", "working", 1], ["Soil data", "done", 1]]);
     expect(agent("heating")).toMatchObject({ keep: true, state: { code: "waiting" }, line: "Which rooms should stay warm at night?", waiting: [{ request: "ask", agent: "heating", can: ["reply", "deny"] }] });
     expect(agent("search")).toMatchObject({ line: "Run a command: npm run reindex", waiting: [{ kind: { code: "permission" }, can: ["deny"] }] });
@@ -206,6 +208,45 @@ describe("a change", () => {
     expect(calls("label")).toHaveLength(2);
   });
 
+  it("archives an agent with its helpers, and says why when the hub does not", async () => {
+    await connected();
+    const archive = async (id: string) => {
+      const { ok, problem, refusal } = (await act({ do: "archive", ...at, agent: id })) as any;
+      return ok ? "done" : [problem.code, refusal?.reason];
+    };
+    expect(await archive("planting")).toEqual(["refused", "active: working now"]);
+    daemon.agent("planting", { status: "idle", labels: { "ai-hub.folder": "garden" } });
+    expect(await archive("planting")).toEqual(["refused", "active: part of an active session: Frost dates working now"]);
+    expect(await archive("photos")).toEqual(["refused", "active: a kept message waits for your reply"]);
+    daemon.agent("bill", { labels: { "ai-hub.keep": "manual" } });
+    expect((await archive("bill"))[1]).toContain("manual cleanup only");
+    expect(part().counts.agents).toBe(12);
+
+    daemon.agent("frost", { status: "idle" });
+    // Its open conversation stays: only the lists change.
+    await host.do({ do: "go", path: "sessions/planting" });
+    expect(await archive("planting")).toBe("done");
+    await vi.waitFor(() => expect(part().counts.agents).toBe(11));
+    expect(JSON.stringify(part())).not.toMatch(/Planting planner|Frost dates/);
+    expect(host.shell().path).toBe("sessions/planting");
+    expect(calls("archive").at(-1)).toEqual({ do: "archive", body: { server_id: "srv_test", ids: ["planting"] } });
+    expect(await archive("planting")).toEqual(["agent_unknown", expect.any(String)]);
+
+    // Ok without a word about this agent is no promise that it was done.
+    hub.instead = (call) => (call.do === "archive" ? { status: 200, body: { ok: true, archived: [{ id: "other", title: "" }], refused: [] } } : undefined);
+    expect(await archive("bike")).toEqual(["bad_answer", undefined]);
+  });
+
+  it("offers to archive only when the computer is known to do it", async () => {
+    await connected();
+    const { functions } = hub.hosts[0]!;
+    for (const now of [functions.filter((f: string) => f !== "sessions.archive"), null]) {
+      hub.hosts[0]!.functions = now;
+      await act({ do: "agents" });
+      expect(agent("bike").can).not.toContain("archive");
+    }
+  });
+
   it("tells each refusal with what is needed to act on it", async () => {
     await connected();
     hub.folder("other", "Garden");
@@ -249,6 +290,7 @@ describe("to read only", () => {
     { do: "label", ...at, agent: "bike", add: ["spring"], remove: [] },
     { do: "keep", ...at, agent: "bike", on: true },
     { do: "persistent", ...at, agent: "bike", on: true },
+    { do: "archive", ...at, agent: "bike" },
   ];
   const onlyRead = (on: boolean): { do: string } & Record<string, unknown> => ({ do: "read_only", on });
   const refusals = async () => {
