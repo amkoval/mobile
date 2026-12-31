@@ -59,7 +59,12 @@ const PROBLEMS = {
   already_running: "It is already running.",
   agent_busy: "Its agent is working now. Try again when it is done.",
   schedule_finished: "This schedule is finished and cannot run any more.",
-  not_allowed: "The computer does not allow this connection to use schedules.",
+  schedule_changed: "This schedule was changed elsewhere. Nothing was done; look at it and try again.",
+  too_often: "That was asked for too often. Nothing was done; wait a while.",
+  list_behind: "The computer does not have the newest list yet. Nothing was done; try again soon.",
+  not_allowed: "AI Hub does not allow this here.",
+  no_longer_open: "This was answered already, or has changed.",
+  no_reason: "AI Hub gives no reason to the agent. Refuse without one.",
   no_answer: "The computer did not answer. It may have been done; look before you try again.",
   failed: "Something went wrong.",
 } satisfies Record<ProblemCode, string> & Record<string, string>;
@@ -71,7 +76,7 @@ export const AppProblemCode = named(
   "What went wrong: the codes of the session contract, and those of the app. not_declared: the module did not declare the service. " +
     "unavailable: this host does not have it. no_hub: the user has not connected this app to the hub. not_known: the hub was reached, but has not been told yet. " +
     "no_microphone, no_sound, no_dictation, no_words: why a dictation gave no text. low_memory: the host does not let one start now. interrupted: the core ended before it was done; it was not tried again. " +
-    "invalid to no_answer: why the hub refused a change of a folder or an agent; see `refusal` of the result. already_running to not_allowed: why a schedule was not run, paused or resumed.",
+    "invalid to no_answer: why the hub refused a change of a folder or an agent; see `refusal` of the result. already_running to not_allowed: why a schedule was not run, paused or resumed. no_longer_open, no_reason: why a request at the hub was not refused.",
 );
 
 /** A code with its text. */
@@ -126,6 +131,8 @@ const ask = <N extends string, S extends z.ZodRawShape>(service: N, about: strin
   z.strictObject({ service: z.literal(service), ...shape }).describe(about);
 
 const folderId = z.string().describe("Id of a folder.");
+const scheduleId = z.string().describe("Id of a schedule.");
+const computer = z.string().optional().describe("Without it, and without the query: the home machine.");
 const change = {
   labels: z.array(z.string()).optional(),
   directories: z.record(z.string(), z.string().nullable()).optional(),
@@ -137,7 +144,18 @@ export const HubCall = named(
     call("folders", "GET /phone/folders", {}),
     call("hosts", "GET /phone/hosts", {}),
     call("waiting", "GET /phone/waiting", {}),
-    call("schedules", "GET /phone/schedules?ended=true. Only read: there is no request that changes one.", {}),
+    call("schedules", "GET /phone/schedules?ended=true: those of the AI Hub app. Only read: there is no request that changes one.", {}),
+    call("agent_schedules", "GET /phone/agent-schedules?server_id={server_id}: those of the agents of one computer.", { server_id: computer }),
+    call("agent_schedule", "GET /phone/agent-schedules/{schedule}?server_id={server_id}: one with its runs.", { schedule: scheduleId, server_id: computer }),
+    call("schedule_act", "POST /phone/agent-schedules/{schedule}/act. There is no request that makes, changes or deletes one.", {
+      schedule: scheduleId,
+      body: z.strictObject({ request_id: z.uuid(), server_id: z.string(), action: z.enum(["pause", "resume", "run"]), check: z.string() }),
+    }),
+    call("inbox", "GET /phone/inbox", {}),
+    call("permission_deny", "POST /permissions/{permission}/deny. It can only refuse; there is no request that allows.", {
+      permission: z.string().describe("Id of an entry of the inbox."),
+      body: z.strictObject({ request_id: z.uuid(), permission_id: z.string().optional().describe("`request_id` of the entry. One of the kind `claude_code` has none."), check: z.string() }),
+    }),
     call("folder_new", "POST /phone/folders", { body: z.strictObject({ name: z.string(), parent: z.string().nullable().optional(), ...change, request_id: z.uuid() }) }),
     call("folder_change", "POST /phone/folders/{folder}", {
       folder: folderId,

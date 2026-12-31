@@ -27,7 +27,7 @@ One JSON text per message, in order. The channel between core and host is the on
 
 A status is always `{code, label}`: draw the label, choose the colour by the code. The words for the codes of the session contract are in the part `labels` of `sessions`.
 
-**An interface cannot allow a request.** `reply` answers a question, `deny` refuses, and `review` asks the host to open its own window, where the requester decides. The result of `review` says only that the window opened. `unavailable` means: it is answered in AI Hub. For `review` send the `id` of what waits as it is; it also says where the thing is kept, so two with the same number at the hub stay apart.
+**An interface cannot allow a request.** `reply` answers a question, `deny` refuses (without a `note` when the entry has `refuse` in `can`: such a request is at the hub, which gives no reason to the agent, and a note is answered with `no_reason`), and `review` asks the host to open its own window, where the requester decides. The result of `review` says only that the window opened. `unavailable` means: it is answered in AI Hub. For `review` send the `id` of what waits as it is; it also says where the thing is kept, so two with the same number at the hub stay apart.
 
 **Dictation:** offer `dictate` only when the host has a microphone, which it tells the interface at its start. The result comes when it is over, and its `text` belongs into the message field of the session where it was started. Never send it. While the part `dictation` says `listening`, show on every screen that the microphone is on, with a way to end it (`dictated`) and to drop it (`undictate`).
 
@@ -68,7 +68,7 @@ The part `agents` of the module `sessions`: every agent in nested folders, a hel
 - **Answer** each `ask` exactly once. `no_hub` is for an app that has no hub yet, `not_known` for a hub that answers 503: it was reached, but has not been told yet. The core does not wait for a limited time.
 - **After a crash** start again, `attach` again, and give the interface messages without a `result` once more with `again: true`. The core repeats only what is harmless and reports the others as `interrupted`.
 - **Decide** what the requester allows in a window of the host, and send it with `tell`. No service and no event does that.
-- **Review:** `about` says only where the thing is and which one: `inbox` with `id` and `requestId`, an entry of `GET /phone/inbox`; `item` with `id`, a recorded item that is not in that inbox; or `session`, what a provider asks within a session. The host reads from the hub what its window shows and the `check` an answer needs. It takes neither from the core.
+- **Review:** `about` says only where the thing is and which one: `inbox` with `id` and `requestId`, an entry of `GET /phone/inbox`; `item` with `id`, a recorded item that is not in that inbox; or `session`, what a provider asks within a session. The host reads from the hub what its window shows and the `check` an answer needs. It takes neither from the core. For an entry of the inbox of the kind `permission` the window can offer to refuse: `tell` sessions `refuse` with `id` as `task`, `request_id` as `request`, and the `check` of what it showed. The core sends it once, also when the button is pressed twice; after no answer it gives the same request once more after two seconds, and `no_answer` then means that it may have been done. `no_longer_open`: it was answered already, or is another one now. `use_hub`: this hub cannot do it from here.
 - **Microphone:** give each piece of sound with `tell` and `sound`, in order, and the last one before the answer to `open: false`. Close it when the window leaves, the device is gone or the core ends, and `tell` `silent` if the core did not ask for that. Never save or log the sound.
 - **To read only:** `tell` `read_only` before `connect`, and `connect` with `readOnly`. The first one covers the hub, also without a computer; the second one makes the computer refuse too.
 - **`tell`** carries the pairing link and the password. Never log it, and never show it to the interface.
@@ -80,7 +80,7 @@ The part `agents` of the module `sessions`: every agent in nested folders, a hel
 | `paseo` | The session core, inside the core and without a message to the host | sessions |
 | `save` | Texts of this module only | dashboard, sessions |
 | `objectives` | The hub's answer to `GET /phone/objectives`, as it is | dashboard |
-| `hub` | One named call to the hub about folders, computers, what waits, its schedules (only read), and the labels of agents. The value is `{status, body}`, also when the hub refuses. A host without it answers `unavailable` | sessions |
+| `hub` | One named call to the hub about folders, computers, what waits, schedules, the labels of agents, and refusing a permission. The value is `{status, body}`, also when the hub refuses. A host without it answers `unavailable` | sessions |
 | `inbox`, `schedules`, `workspaces` | The same for later modules; `unavailable` until the modules exist (`GET /phone/inbox`, `/phone/schedules`, `/phone/workspaces`) | |
 | `link` | Opens `http`, `https` or `mailto` outside the app | sessions |
 | `review` | Opens the approval window | dashboard, sessions |
@@ -91,19 +91,21 @@ The part `agents` of the module `sessions`: every agent in nested folders, a hel
 
 A module gets only what it declared; anything else fails with `not_declared` before the host hears of it. There is no service that allows a request, gives a key or runs a command, and there must not be one. Changing a reminder is not a plain service either: it is a signed `POST /phone/schedules`, which the host makes after the requester has confirmed it in the host's window.
 
-**Why `hub` is a service of named calls:** the rules for folders and refusals are the same on the web, on Android and on Windows, so the core has them once. The host keeps the key and the address, and turns each name of the closed list `HubCall` (`src/app/contract.ts`) into one route. The core cannot name a path, so it reaches nothing else at the hub, and nothing there allows a request.
+**Why `hub` is a service of named calls:** the rules for folders and refusals are the same on the web, on Android and on Windows, so the core has them once. The host keeps the key and the address, and turns each name of the closed list `HubCall` (`src/app/contract.ts`) into one route. The core cannot name a path, so it reaches nothing else at the hub. `permission_deny` refuses a request; nothing there allows one.
 
 **The interface setting** belongs to the host: the names in it come from there. A choice counts when the window opens again. If the build lacks the chosen interface, the first one opens.
 
 ### Schedules
 
-`sessions/schedules` is one list from two sources: the schedules of the agents, from Paseo, and those of the AI Hub app, from the hub (`HubCall` `schedules`). The parts `schedules` and `schedule` come only while one of their places is open.
+`sessions/schedules` is one list from two sources, both through the hub: the schedules of the agents (`HubCall` `agent_schedules`) and those of the AI Hub app (`schedules`). The parts `schedules` and `schedule` come only while one of their places is open.
 
-- **The right:** Paseo gives its schedules only with `automation.manage`, also to read them, and that right could make, change and delete them too. So it is off. A host that wants them says `tell` `schedules` with `on: true` before `connect`; this is the only place where it is asked for, and never together with `readOnly`. Without it the hub's schedules are shown, and `why` of the source says why the others are not.
-- **What there is:** `run_now`, `pause` and `resume`, for a schedule of Paseo. Nothing here makes, changes or deletes one. With the right, only this closed list holds that back, not the computer and not the host: these calls go straight to Paseo.
-- **`run_now`** is done when the run has started. It is sent once. `no_answer` means that it may have started: `doing.state` is `unknown`, a second one is refused, and after the next connection the schedule is read to see.
-- **No timer:** the lists are read when the place is opened, one schedule after an action and when its agent starts or stops. The last runs come after the list, three at a time.
-- `skipped` and `asks` are runs that Paseo records as failed. They are set only when its exact words name the agent of that schedule; any other text stays `failed`.
+- **The right** to the schedules of the agents is at the hub alone. The core never asks Paseo for `automation.manage`, which could also make, change and delete them.
+- **What there is:** `run_now`, `pause` and `resume`, for a schedule of an agent. Nothing here makes, changes or deletes one, and the hub has no route for it. `readOnly` leaves only the reading.
+- **Which computer:** the connected one. Without one the hub answers for its home machine; the list is read again when another computer is connected.
+- **`why`** of a source says that its schedules cannot be shown there, such as by a hub that is too old. It is no error, and the other source stays.
+- **`run_now`** is done when the run has started. `no_answer` means that it may have started: `doing.state` is `unknown`, a second one is refused, and after two seconds the same request is given once more with its id, so the hub does it only once. Then the schedule is read to see. What it says after the core has ended is not known; reading the list shows it.
+- **`schedule_changed`:** the hub compares what was read with what is there now. The schedule was read again when this comes.
+- **No timer:** the lists are read when the place is opened, one schedule after an action and when its agent starts or stops. The last runs and the texts come after the list, three at a time; until then a schedule without a name has a neutral title.
 
 ## Adding a module
 

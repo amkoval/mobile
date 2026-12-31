@@ -141,9 +141,6 @@ export class FakePaseo implements Paseo {
   dictate = (): never => {
     throw new Problem("not_connected", "No computer here.");
   };
-  askSchedules = () => {};
-  scheduleRight = () => "not_asked" as const;
-  scheduleLink = () => null;
   coordinator = () => this.rows.find((r) => r.coordinator).id;
 
   async handle(command: any): Promise<void> {

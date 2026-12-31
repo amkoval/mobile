@@ -264,6 +264,9 @@ class AppHostTest {
         assertEquals("""{"do":"answer","ask":"ask1","ok":false,"problem":"failed"}""", ask("""{"service":"permission","permission":"microphone"}""").toString())
         assertEquals("no_hub", ask("""{"service":"objectives"}""").text("problem"))
         for (service in listOf("inbox", "allow", "key", "run")) assertEquals("unavailable", ask("""{"service":"$service"}""").text("problem"), service)
+        for (call in listOf("""{"do":"agent_schedules"}""", """{"do":"schedule_act","schedule":"s","body":{"action":"run"}}""", """{"do":"permission_deny","permission":"t","body":{}}""", """{"do":"of_a_newer_core"}""")) {
+            assertEquals("unavailable", ask("""{"service":"hub","call":$call}""").text("problem"), call)
+        }
     }
 
     @Test

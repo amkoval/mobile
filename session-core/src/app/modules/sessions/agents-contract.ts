@@ -35,7 +35,7 @@ export const WaitingFor = named(
     path: text.nullable().describe("The place to open; null when there is none in this app."),
     request: text.nullable().describe("For `reply` and `deny`, together with `agent` as the session."),
     questions: z.array(Question).describe("What `reply` answers."),
-    can: z.array(z.enum(["reply", "deny"])).describe("What can be done here. A permission can be refused, never given: that takes the AI Hub app on the phone, as does everything without an entry here."),
+    can: z.array(z.enum(["reply", "deny", "refuse"])).describe("What can be done here. `refuse` is the action `deny` without a `note`, for a request at the hub: it has no way to give a reason. A permission can be refused, never given: that takes the AI Hub app on the phone, as does everything without an entry here."),
   }),
 );
 export type WaitingFor = z.infer<typeof WaitingFor>;

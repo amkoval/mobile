@@ -90,6 +90,14 @@ class RealAppCoreTest {
                     screen.next { it["type"] == JsonPrimitive("shell") && it["path"] == JsonPrimitive("sessions/a") }
                     screen.say("""{"id":"4","do":"back"}""")
                     screen.next { it["path"] == JsonPrimitive(path) }
+
+                    // This host has none of the calls for agents and schedules: the core says so and goes on.
+                    screen.say("""{"id":"5","do":"go","path":"sessions/schedules"}""")
+                    val schedules = screen.part("schedules") { it["loading"] == JsonPrimitive(false) }
+                    assertEquals(listOf("unavailable", "unavailable"), schedules.getValue("sources").jsonArray.map { it.jsonObject.getValue("problem").jsonObject.getValue("code").jsonPrimitive.content })
+                    screen.say("""{"id":"6","do":"go","path":"$path"}""")
+                    screen.next { it["path"] == JsonPrimitive(path) }
+                    assertEquals(1, node.processes.count { it.isAlive })
                     assertTrue(app.end())
                 }
             }

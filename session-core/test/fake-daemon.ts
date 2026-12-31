@@ -27,14 +27,11 @@ export interface Options {
   echo?: boolean;
   /** What it understands of any speech. Not set: it cannot take dictation. */
   dictation?: string;
-  /** The rights it gives. Not set: all that were asked for. */
-  gives?: string[];
   /** Sessions per page of the list. */
   page?: number;
 }
 
 const WRITES = ["send_agent_message_request", "agent_permission_response", "cancel_agent_request", "clear_agent_attention"];
-const AUTOMATION = "automation.manage";
 const NO_DICTATION = "Dictation is unavailable: speech-to-text service is not ready.";
 const AT = "2026-01-01T10:00:00.000Z";
 const project = (name: string) => ({
@@ -55,11 +52,6 @@ export class FakeDaemon {
   connections = 0;
   /** Cuts the connection after taking the next message, before saying so. */
   cutAfterSend = false;
-  readonly schedules = new Map<string, Json>();
-  /** What happens to the next run that is asked for: it starts and the connection is cut, or nothing at all is heard of it. */
-  nextRun: "cut" | "lost" | null = null;
-  /** Called before a schedule is read. */
-  beforeInspect: ((id: string) => void) | null = null;
   /** Called before a history page is answered. */
   beforePage: ((request: Json) => void) | null = null;
   url = "";
@@ -67,8 +59,6 @@ export class FakeDaemon {
   now = AT;
   offer = "";
   private readonly peers = new Set<Peer>();
-  /** Runs that go on: Paseo answers the one who asked for a run when it is over. */
-  private readonly over = new Map<string, () => void>();
   private readonly options: Options;
   private readonly keys = generateKeyPair();
   private server: WebSocketServer | undefined;
@@ -170,25 +160,6 @@ export class FakeDaemon {
     }
   }
 
-  schedule(id: string, change: Json = {}): Json {
-    const schedule = {
-      id, name: id, prompt: `Look after ${id}.`, cadence: { type: "every", everyMs: 3_600_000 }, target: { type: "new-agent", config: { provider: "claude", cwd: "/work/hub" } },
-      status: "active", createdAt: AT, updatedAt: AT, nextRunAt: "2026-01-01T11:00:00.000Z", lastRunAt: null, pausedAt: null, expiresAt: null, maxRuns: null, runs: [],
-      ...this.schedules.get(id),
-      ...change,
-    };
-    this.schedules.set(id, schedule);
-    return schedule;
-  }
-
-  /** The run that goes on is over. */
-  endRun(id: string, change: Json = {}): void {
-    const { runs } = this.schedules.get(id)!;
-    this.schedule(id, { runs: runs.map((r: Json) => (r.status === "running" ? { ...r, status: "succeeded", endedAt: AT, ...change } : r)) });
-    this.over.get(id)?.();
-    this.over.delete(id);
-  }
-
   asked(type: string): Json[] {
     return this.requests.filter((r) => r.type === type);
   }
@@ -244,8 +215,7 @@ export class FakeDaemon {
         return peer.socket.close(4401);
       }
       this.peers.add(peer);
-      const { gives } = this.options;
-      peer.permissions = gives ? (message.sessionPermissions ?? gives).filter((one: string) => gives.includes(one)) : message.sessionPermissions;
+      peer.permissions = message.sessionPermissions;
       peer.socket.on("close", () => this.peers.delete(peer));
       return peer.send({
         type: "status",
@@ -254,7 +224,6 @@ export class FakeDaemon {
           serverId: "srv_test",
           hostname: "test-pc",
           version: "0.18.1",
-          ...(this.options.gives ? { permissions: peer.permissions } : {}),
           features: { ownedSubscriptions: true, agentRequestReceipts: this.options.receipts !== false, wholeTurnTimeline: true },
         },
       });
@@ -269,8 +238,7 @@ export class FakeDaemon {
     const reply = (type: string, payload: Json) => peer.send({ type, payload: { requestId: r.requestId, ...payload } });
     // As the real one: it does not say that it is not allowed.
     if (r.type.startsWith("dictation_") && peer.permissions && !peer.permissions.includes("workspace.write")) return;
-    const needs = WRITES.includes(r.type) ? "workspace.write" : r.type.startsWith("schedule/") ? AUTOMATION : null;
-    if (needs && peer.permissions && !peer.permissions.includes(needs)) {
+    if (WRITES.includes(r.type) && peer.permissions && !peer.permissions.includes("workspace.write")) {
       return reply("rpc_error", { requestType: r.type, error: `Session is not authorized for ${r.type}`, code: "access_denied" });
     }
     switch (r.type) {
@@ -331,28 +299,6 @@ export class FakeDaemon {
       case "clear_agent_attention":
         this.agent(r.agentId, { requiresAttention: false });
         return reply("clear_agent_attention_response", { agentId: r.agentId, agents: [] });
-      case "schedule/list":
-        return reply("schedule/list/response", { schedules: [...this.schedules.values()].map(({ runs: _, ...schedule }) => schedule), error: null });
-      case "schedule/inspect":
-        this.beforeInspect?.(r.scheduleId);
-        return this.answerSchedule(reply, r, () => {});
-      case "schedule/pause":
-        return this.answerSchedule(reply, r, (id) => this.schedule(id, { status: "paused", nextRunAt: null, pausedAt: AT }));
-      case "schedule/resume":
-        return this.answerSchedule(reply, r, (id) => this.schedule(id, { status: "active", nextRunAt: "2026-01-01T12:00:00.000Z", pausedAt: null }));
-      case "schedule/run-once": {
-        const { nextRun } = this;
-        this.nextRun = null;
-        if (nextRun === "lost") return;
-        const schedule = this.schedules.get(r.scheduleId);
-        const refusal = !schedule ? `Schedule not found: ${r.scheduleId}` : schedule.runs.some((x: Json) => x.status === "running") ? `Schedule ${r.scheduleId} is already running` : schedule.status === "completed" ? `Schedule ${r.scheduleId} is already completed` : null;
-        if (refusal) return reply("schedule/run-once/response", { schedule: null, error: refusal });
-        const run = { id: `run-${++this.ids}`, scheduledFor: this.now, startedAt: this.now, endedAt: null, status: "running", agentId: null, workspaceId: null, output: null, error: null };
-        this.schedule(r.scheduleId, { runs: [...schedule!.runs, run], lastRunAt: this.now });
-        if (nextRun === "cut") return peer.socket.terminate();
-        this.over.set(r.scheduleId, () => reply("schedule/run-once/response", { schedule: this.schedules.get(r.scheduleId), error: null }));
-        return;
-      }
       case "dictation_stream_start":
       case "dictation_stream_chunk":
       case "dictation_stream_finish": {
@@ -372,12 +318,6 @@ export class FakeDaemon {
       default:
         return reply("rpc_error", { requestType: r.type, error: `the test daemon does not know ${r.type}` });
     }
-  }
-
-  private answerSchedule(reply: (type: string, payload: Json) => void, r: Json, change: (id: string) => void): void {
-    const known = this.schedules.has(r.scheduleId);
-    if (known) change(r.scheduleId);
-    reply(`${r.type}/response`, { schedule: this.schedules.get(r.scheduleId) ?? null, error: known ? null : `Schedule not found: ${r.scheduleId}` });
   }
 
   private pageOf(r: Json): Json {

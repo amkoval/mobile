@@ -1136,7 +1136,7 @@
             "do"
           ],
           "additionalProperties": false,
-          "description": "Reads the schedules again. Opening the place reads them anyway."
+          "description": "Reads the schedules again. Opening the place reads them anyway. While another place is in front, the list is sent once, without the state of the last runs that were not read yet."
         },
         {
           "type": "object",
@@ -1147,7 +1147,7 @@
             },
             "id": {
               "type": "string",
-              "description": "`id` of a schedule of `paseo`."
+              "description": "`id` of a schedule of the source `paseo`."
             }
           },
           "required": [
@@ -1166,7 +1166,7 @@
             },
             "id": {
               "type": "string",
-              "description": "`id` of a schedule of `paseo`."
+              "description": "`id` of a schedule of the source `paseo`."
             }
           },
           "required": [
@@ -1185,7 +1185,7 @@
             },
             "id": {
               "type": "string",
-              "description": "`id` of a schedule of `paseo`."
+              "description": "`id` of a schedule of the source `paseo`."
             }
           },
           "required": [
@@ -1786,11 +1786,16 @@
         "already_running",
         "agent_busy",
         "schedule_finished",
+        "schedule_changed",
+        "too_often",
+        "list_behind",
         "not_allowed",
+        "no_longer_open",
+        "no_reason",
         "no_answer",
         "failed"
       ],
-      "description": "What went wrong: the codes of the session contract, and those of the app. not_declared: the module did not declare the service. unavailable: this host does not have it. no_hub: the user has not connected this app to the hub. not_known: the hub was reached, but has not been told yet. no_microphone, no_sound, no_dictation, no_words: why a dictation gave no text. low_memory: the host does not let one start now. interrupted: the core ended before it was done; it was not tried again. invalid to no_answer: why the hub refused a change of a folder or an agent; see `refusal` of the result. already_running to not_allowed: why a schedule was not run, paused or resumed."
+      "description": "What went wrong: the codes of the session contract, and those of the app. not_declared: the module did not declare the service. unavailable: this host does not have it. no_hub: the user has not connected this app to the hub. not_known: the hub was reached, but has not been told yet. no_microphone, no_sound, no_dictation, no_words: why a dictation gave no text. low_memory: the host does not let one start now. interrupted: the core ended before it was done; it was not tried again. invalid to no_answer: why the hub refused a change of a folder or an agent; see `refusal` of the result. already_running to not_allowed: why a schedule was not run, paused or resumed. no_longer_open, no_reason: why a request at the hub was not refused."
     },
     "Objective": {
       "type": "object",
@@ -2872,7 +2877,7 @@
                   },
                   "current": {
                     "type": "boolean",
-                    "description": "False: not read yet, or from before the connection was lost."
+                    "description": "False: not read yet, or the last reading failed."
                   },
                   "at": {
                     "anyOf": [
@@ -2904,9 +2909,8 @@
                           "code": {
                             "type": "string",
                             "enum": [
-                              "not_asked",
-                              "read_only",
-                              "not_given"
+                              "not_yet",
+                              "not_here"
                             ]
                           },
                           "label": {
@@ -2922,7 +2926,7 @@
                         "type": "null"
                       }
                     ],
-                    "description": "Set when its schedules are not shown because of a missing right. To show as one line; it is no error."
+                    "description": "Set when its schedules cannot be shown there. To show as one line; it is no error."
                   }
                 },
                 "required": [
@@ -3163,7 +3167,7 @@
               "description": "Null when not `loading`: it does not exist, or cannot be read; see `sources`."
             },
             "message": {
-              "description": "What the agent gets, or the text of the reminder or task.",
+              "description": "What the agent gets, or the text of the reminder or task. Null: not read yet.",
               "type": [
                 "string",
                 "null"
@@ -3240,9 +3244,7 @@
                         "enum": [
                           "running",
                           "succeeded",
-                          "failed",
-                          "skipped",
-                          "asks"
+                          "failed"
                         ]
                       },
                       "label": {
@@ -3252,11 +3254,10 @@
                     "required": [
                       "code",
                       "label"
-                    ],
-                    "description": "skipped and asks are no failures, and only set when the words of Paseo leave no doubt. asks: what was recorded when the run ended; the label says whether the agent still waits."
+                    ]
                   },
                   "text": {
-                    "description": "The first 200 characters of its result, or of the words of Paseo why it failed.",
+                    "description": "The first 200 characters of its result, or of the reason why it failed.",
                     "type": [
                       "string",
                       "null"
@@ -3284,7 +3285,7 @@
                   "archived"
                 ]
               },
-              "description": "The newest first, at most 50. Empty for one of the hub."
+              "description": "The newest first, at most 20. Empty for one of the hub."
             },
             "hub": {
               "anyOf": [
@@ -3363,7 +3364,7 @@
                   "type": "null"
                 }
               ],
-              "description": "Only for one of the hub. It is changed in the AI Hub app."
+              "description": "Only for one of the AI Hub app. It is changed in the AI Hub app."
             }
           },
           "required": [
@@ -3920,10 +3921,11 @@
             "type": "string",
             "enum": [
               "reply",
-              "deny"
+              "deny",
+              "refuse"
             ]
           },
-          "description": "What can be done here. A permission can be refused, never given: that takes the AI Hub app on the phone, as does everything without an entry here."
+          "description": "What can be done here. `refuse` is the action `deny` without a `note`, for a request at the hub: it has no way to give a reason. A permission can be refused, never given: that takes the AI Hub app on the phone, as does everything without an entry here."
         }
       },
       "required": [
@@ -4097,9 +4099,7 @@
                           "enum": [
                             "running",
                             "succeeded",
-                            "failed",
-                            "skipped",
-                            "asks"
+                            "failed"
                           ]
                         },
                         "label": {
@@ -4109,8 +4109,7 @@
                       "required": [
                         "code",
                         "label"
-                      ],
-                      "description": "skipped and asks are no failures, and only set when the words of Paseo leave no doubt. asks: what was recorded when the run ended; the label says whether the agent still waits."
+                      ]
                     },
                     {
                       "type": "null"
@@ -4141,7 +4140,7 @@
               "resume"
             ]
           },
-          "description": "What can be done now. Nothing for one of the hub, with `readOnly`, or while `doing` is there."
+          "description": "What can be done now. Nothing for one of the AI Hub app, with `readOnly`, or while `doing` is there."
         },
         "runNote": {
           "description": "To say before `run_now`: that it uses up one of a limited number of runs.",
@@ -4180,7 +4179,7 @@
               "type": "null"
             }
           ],
-          "description": "unknown: there was no answer, so it may have been done. It is looked up once when the connection is back, and never sent again."
+          "description": "unknown: there was no answer, so it may have been done. The same request is given once more, which the hub never does twice; then the schedule is read."
         }
       },
       "required": [
@@ -4687,18 +4686,29 @@
           "properties": {
             "do": {
               "type": "string",
-              "const": "schedules"
+              "const": "refuse"
             },
-            "on": {
-              "type": "boolean"
+            "task": {
+              "type": "string"
+            },
+            "request": {
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "check": {
+              "type": "string"
             }
           },
           "required": [
             "do",
-            "on"
+            "task",
+            "request",
+            "check"
           ],
           "additionalProperties": false,
-          "description": "Whether `connect` asks the computer for the right to its schedules (`automation.manage` of Paseo, which would also allow to make, change and delete them; the core has no call for that). Only with the user's consent. Before `connect`; without effect with `readOnly`. Not sent: false."
+          "description": "The user refused a request for a permission in the host's own window: `id`, `request_id` and `check` of the entry of `GET /phone/inbox` that the window showed; `request` is null for one of the kind `claude_code`. Nothing here allows one."
         }
       ],
       "description": "From the host only, as in the session contract. `connect` carries the secrets; `answer` carries what the requester decided in the host's own window. `sound` and `silent` belong to the service `microphone`."
@@ -5230,7 +5240,155 @@
             "do"
           ],
           "additionalProperties": false,
-          "description": "GET /phone/schedules?ended=true. Only read: there is no request that changes one."
+          "description": "GET /phone/schedules?ended=true: those of the AI Hub app. Only read: there is no request that changes one."
+        },
+        {
+          "type": "object",
+          "properties": {
+            "do": {
+              "type": "string",
+              "const": "agent_schedules"
+            },
+            "server_id": {
+              "description": "Without it, and without the query: the home machine.",
+              "type": "string"
+            }
+          },
+          "required": [
+            "do"
+          ],
+          "additionalProperties": false,
+          "description": "GET /phone/agent-schedules?server_id={server_id}: those of the agents of one computer."
+        },
+        {
+          "type": "object",
+          "properties": {
+            "do": {
+              "type": "string",
+              "const": "agent_schedule"
+            },
+            "schedule": {
+              "type": "string",
+              "description": "Id of a schedule."
+            },
+            "server_id": {
+              "description": "Without it, and without the query: the home machine.",
+              "type": "string"
+            }
+          },
+          "required": [
+            "do",
+            "schedule"
+          ],
+          "additionalProperties": false,
+          "description": "GET /phone/agent-schedules/{schedule}?server_id={server_id}: one with its runs."
+        },
+        {
+          "type": "object",
+          "properties": {
+            "do": {
+              "type": "string",
+              "const": "schedule_act"
+            },
+            "schedule": {
+              "type": "string",
+              "description": "Id of a schedule."
+            },
+            "body": {
+              "type": "object",
+              "properties": {
+                "request_id": {
+                  "type": "string",
+                  "format": "uuid",
+                  "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                },
+                "server_id": {
+                  "type": "string"
+                },
+                "action": {
+                  "type": "string",
+                  "enum": [
+                    "pause",
+                    "resume",
+                    "run"
+                  ]
+                },
+                "check": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "request_id",
+                "server_id",
+                "action",
+                "check"
+              ],
+              "additionalProperties": false
+            }
+          },
+          "required": [
+            "do",
+            "schedule",
+            "body"
+          ],
+          "additionalProperties": false,
+          "description": "POST /phone/agent-schedules/{schedule}/act. There is no request that makes, changes or deletes one."
+        },
+        {
+          "type": "object",
+          "properties": {
+            "do": {
+              "type": "string",
+              "const": "inbox"
+            }
+          },
+          "required": [
+            "do"
+          ],
+          "additionalProperties": false,
+          "description": "GET /phone/inbox"
+        },
+        {
+          "type": "object",
+          "properties": {
+            "do": {
+              "type": "string",
+              "const": "permission_deny"
+            },
+            "permission": {
+              "type": "string",
+              "description": "Id of an entry of the inbox."
+            },
+            "body": {
+              "type": "object",
+              "properties": {
+                "request_id": {
+                  "type": "string",
+                  "format": "uuid",
+                  "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                },
+                "permission_id": {
+                  "description": "`request_id` of the entry. One of the kind `claude_code` has none.",
+                  "type": "string"
+                },
+                "check": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "request_id",
+                "check"
+              ],
+              "additionalProperties": false
+            }
+          },
+          "required": [
+            "do",
+            "permission",
+            "body"
+          ],
+          "additionalProperties": false,
+          "description": "POST /permissions/{permission}/deny. It can only refuse; there is no request that allows."
         },
         {
           "type": "object",

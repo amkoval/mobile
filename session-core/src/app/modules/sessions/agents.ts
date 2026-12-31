@@ -4,7 +4,8 @@ import * as z from "zod";
 import { AppProblem, HubAnswer, type HubCall, type Trouble, trouble } from "../../contract.ts";
 import type { Context, Done, Paseo } from "../../module.ts";
 import { type AgentAction, type AgentsPart, Filter } from "./agents-contract.ts";
-import { applied, archived, changed, type HubFolders, type HubHosts, type HubWaiting, idOf, readFolders, readHosts, readWaiting } from "./hub.ts";
+import { applied, archived, changed, type HubFolders, type HubHosts, type HubWaiting, idOf, readCheck, readFolders, readHosts, readWaiting } from "./hub.ts";
+import { Refusing } from "./refusing.ts";
 import { buildAgents, openByDefault, sameText } from "./tree.ts";
 
 const VIEW = "agents-view";
@@ -71,6 +72,10 @@ export class Agents {
   private linking: "lost" | "back" | null = null;
   /** What the host said of itself, and of its connection to the computer. */
   private readonly only = { host: false, computer: false };
+  private readonly refusing = new Refusing(
+    (call) => this.change(call),
+    async (id, request) => readCheck(await this.ask({ do: "inbox" }), id, request),
+  );
 
   constructor(context: Context<AgentsPart>, paseo: () => Pick<Paseo, "listed">) {
     this.context = context;
@@ -223,6 +228,16 @@ export class Agents {
   /** Called before everything that changes something. */
   mayChange(): void {
     if (this.reads) throw new AppProblem("refused", "This connection may only read.");
+  }
+
+  /** A request for a permission of a task at the hub. */
+  async refuse(task: string, request: string | null, check?: string): Promise<void> {
+    this.mayChange();
+    try {
+      await this.refusing.refuse(task, request, check);
+    } finally {
+      if (this.on) void this.again("waiting");
+    }
   }
 
   private async change(call: HubCall): Promise<unknown> {
@@ -390,6 +405,7 @@ export class Agents {
       fresh: this.fresh,
       lost: this.lost ? { since: this.heard } : null,
       readOnly: this.reads,
+      refuses: this.hosts?.find((h) => h.server_id === server)?.functions?.includes("permissions.deny") ?? !this.refusing.missing,
       loading: this.reading !== null,
       problem: SOURCES.map((source) => this.problems[source]).find((p) => p !== null) ?? null,
       ...this.view,

@@ -21,15 +21,24 @@ class Refused {
 }
 
 export class FakeHub {
-  readonly server: string;
+  server: string;
   readonly calls: HubCall[] = [];
   folders: Json[] = [];
   moved: Record<string, string | null> = {};
   hosts: Json[];
   /** What waits besides the requests in the sessions, as items of the hub. */
   items: Json[] = [];
+  /** The requests for a permission in the inbox: `id`, `request_id` (none for the kind `claude_code`), `check`, `title`, `text`. */
+  requests: Json[] = [];
   /** What `/phone/schedules` gives. */
   schedules: Json[] = [];
+  /** The schedules of the agents, each with its `prompt` and `runs`. */
+  readonly agentSchedules = new Map<string, Json>();
+  /** The next act has no answer: it was done ("lost"), or it never came to the computer ("unheard"). */
+  nextAct: "lost" | "unheard" | null = null;
+  private readonly acts = new Map<string, { body: string; answer: Json }>();
+  /** The time of what happens next. */
+  now = AT;
   /** The automatic work is stopped. */
   stopped = false;
   /** Agents of other computers with what waits there. */
@@ -47,7 +56,7 @@ export class FakeHub {
     this.daemon = daemon;
     this.server = server;
     this.hosts = [
-      { server_id: server, name, home: true, state: "running", problem: null, last_seen: AT, version: "1", contract: "1.28", functions: ["agents.move", "sessions.label", "sessions.keep", "sessions.archive"] },
+      { server_id: server, name, home: true, state: "running", problem: null, last_seen: AT, version: "1", contract: "1.28", functions: ["agents.move", "sessions.label", "sessions.keep", "sessions.archive", "permissions.deny"] },
     ];
   }
 
@@ -55,6 +64,23 @@ export class FakeHub {
     const folder = { id, name, parent, labels: [], directories: {}, order: 0, rev: 1, created_at: AT, updated_at: AT, ...more };
     this.folders.push(folder);
     return folder;
+  }
+
+  schedule(id: string, change: Json = {}): Json {
+    const before = this.agentSchedules.get(id);
+    const schedule = {
+      name: id, status: "active", does: "starts", agent_id: null, provider: "claude", model: null, mode: null, directory: "/work/hub", cadence: { every_ms: 3_600_000 },
+      next_run_at: AT, last_run_at: null, expires_at: null, max_runs: null, prompt: `Look after ${id}.`, runs: [], ...before, ...change, id,
+    } as Json;
+    const { prompt, does, agent_id, cadence, max_runs, expires_at } = schedule;
+    schedule.check = JSON.stringify([prompt, does, agent_id, cadence, max_runs, expires_at]);
+    this.agentSchedules.set(id, schedule);
+    return schedule;
+  }
+
+  /** The run that goes on is over. */
+  endRun(id: string, change: Json = {}): void {
+    this.schedule(id, { runs: this.agentSchedules.get(id)!.runs.map((r: Json) => (r.status === "running" ? { ...r, status: "succeeded", ended_at: this.now, ...change } : r)) });
   }
 
   call(call: HubCall): HubAnswer {
@@ -96,8 +122,20 @@ export class FakeHub {
         return { hosts: this.hosts };
       case "waiting":
         return this.waiting();
+      case "inbox":
+        return { waiting: this.requests.map((r) => ({ kind: "permission", risk: "medium", ...r })) };
+      case "permission_deny":
+        return this.deny(call.permission, call.body);
       case "schedules":
         return { schedules: this.schedules, stopped: this.stopped, home: null };
+      case "agent_schedules":
+        return { server_id: this.computer(call.server_id), at: AT, schedules: [...this.agentSchedules.values()].map(({ prompt, runs: _, ...schedule }) => ({ ...schedule, preview: prompt.replace(/\s+/g, " ").slice(0, 80) })) };
+      case "agent_schedule": {
+        const { runs, ...schedule } = this.scheduleOf(call.server_id, call.schedule);
+        return { server_id: this.server, at: AT, schedule, runs: runs.slice(-20).reverse() };
+      }
+      case "schedule_act":
+        return this.act(call.schedule, call.body);
       case "folder_new":
         return this.create(call.body as Json);
       case "folder_change":
@@ -147,6 +185,65 @@ export class FakeHub {
         return { ok: true, id, title: agent.title, keep };
       }
     }
+  }
+
+  private computer(server = this.server): string {
+    const host = this.hosts.find((h) => h.server_id === server);
+    if (!host) throw new Refused(501, "server_not_supported", "AI Hub does not run there.");
+    if (host.state !== "running") throw new Refused(503, "server_offline", "This computer does not answer.");
+    return server;
+  }
+
+  private scheduleOf(server: string | undefined, id: string): Json {
+    this.computer(server);
+    const schedule = this.agentSchedules.get(id);
+    if (!schedule) throw new Refused(404, "schedule_unknown", "There is no such schedule.");
+    return schedule;
+  }
+
+  /** Does a request with one id once. */
+  private once(id: string, body: Json, work: () => Json): Json {
+    const lost = this.nextAct;
+    this.nextAct = null;
+    if (lost === "unheard") throw new Refused(504, "no_answer", "The computer did not answer.");
+    const text = JSON.stringify([id, body]);
+    const { request_id } = body;
+    const before = this.acts.get(request_id);
+    if (before) {
+      if (before.body !== text) throw new Refused(409, "request_id_used", "This id belongs to another request.");
+      return before.answer;
+    }
+    const answer = work();
+    this.acts.set(request_id, { body: text, answer });
+    if (lost) throw new Refused(504, "no_answer", "The computer did not answer.");
+    return answer;
+  }
+
+  private deny(id: string, body: Json): Json {
+    return this.once(id, body, () => {
+      const request = this.requests.find((r) => r.id === id && r.request_id === body.permission_id);
+      if (!request) throw new Refused(404, "request_unknown", "There is no such request.");
+      if (request.check !== body.check) throw new Refused(409, "no_longer_open", "It is another one now.");
+      this.requests = this.requests.filter((r) => r !== request);
+      return { ok: true };
+    });
+  }
+
+  private act(id: string, body: Json): Json {
+    return this.once(id, body, () => this.actOn(id, body));
+  }
+
+  private actOn(id: string, { server_id, action, check }: Json): Json {
+    const schedule = this.scheduleOf(server_id, id);
+    if (check !== schedule.check) throw new Refused(409, "schedule_changed", "The schedule is another one now.");
+    if (schedule.status === "finished") throw new Refused(409, "schedule_finished", "The schedule is finished.");
+    if (action === "run") {
+      if (schedule.runs.some((r: Json) => r.status === "running")) throw new Refused(409, "already_running", "It runs already.");
+      const run = { id: `run-${++this.ids}`, started_at: this.now, ended_at: null, status: "running", agent_id: null, text: null };
+      this.schedule(id, { runs: [...schedule.runs, run], last_run_at: this.now });
+    } else this.schedule(id, action === "pause" ? { status: "paused", next_run_at: null } : { status: "active", next_run_at: AT });
+    const { runs: _, prompt: __, ...now } = this.agentSchedules.get(id)!;
+    return { ok: true, schedule: now };
   }
 
   private waiting(): Json {
@@ -250,6 +347,7 @@ function callOf(route: string, body: any): HubCall | null {
     "GET /phone/folders": { do: "folders" },
     "GET /phone/hosts": { do: "hosts" },
     "GET /phone/waiting": { do: "waiting" },
+    "GET /phone/inbox": { do: "inbox" },
     "GET /phone/schedules?ended=true": { do: "schedules" },
     "POST /phone/folders": { do: "folder_new", body },
     "POST /phone/agents/move": { do: "move", body },
@@ -257,6 +355,14 @@ function callOf(route: string, body: any): HubCall | null {
     "POST /phone/sessions/keep": { do: "keep", body },
     "POST /phone/sessions/archive": { do: "archive", body },
   };
+  const [, schedule, act, server] = /^(?:GET|POST) \/phone\/agent-schedules(?:\/([\w-]+)(\/act)?)?(?:\?server_id=(.+))?$/.exec(route) ?? [];
+  if (route.startsWith("GET /phone/agent-schedules")) {
+    const of = server ? { server_id: decodeURIComponent(server) } : {};
+    return schedule ? { do: "agent_schedule", schedule, ...of } : { do: "agent_schedules", ...of };
+  }
+  const [, permission] = /^POST \/permissions\/([\w-]+)\/deny$/.exec(route) ?? [];
+  if (permission) return { do: "permission_deny", permission, body };
+  if (schedule && act) return { do: "schedule_act", schedule, body };
   const [, folder, remove] = /^POST \/phone\/folders\/([^/]+)(\/delete)?$/.exec(route) ?? [];
   if (folder) return { do: remove ? "folder_delete" : "folder_change", folder: decodeURIComponent(folder), body };
   return reads[route] ?? null;

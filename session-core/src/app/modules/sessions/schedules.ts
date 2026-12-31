@@ -1,13 +1,12 @@
-// One list of schedules from two sources: those of the requester's agents, from Paseo, and those of the AI Hub app, from
-// the hub. The rules for what may be done with one are here and nowhere else. Nothing is read by a timer: the lists are
-// read when their place is opened, and one schedule after an action or when its agent starts or stops.
+// One list of schedules from two sources, both through the hub: those of the requester's agents, and those of the AI Hub
+// app. The rules for what may be done with one are here and nowhere else. Nothing is read by a timer: the lists are read
+// when their place is opened, and one schedule after an action or when its agent starts or stops.
 import * as z from "zod";
-import { AppProblem, HubAnswer, trouble, type Trouble } from "../../contract.ts";
-import { type Context, type Done, pathOf, type Paseo, type PaseoSchedule, type PaseoScheduleRuns, type Place, type ScheduleLink, ScheduleRefusal } from "../../module.ts";
-import { read } from "./hub.ts";
+import { AppProblem, HubAnswer, type HubCall, trouble, type Trouble } from "../../contract.ts";
+import { type Context, type Done, pathOf, type Paseo, type Place } from "../../module.ts";
+import { AGAIN, type AgentRun, type AgentSchedule, codeOf, isUnsure, read, readActed, readAgentSchedule, readAgentSchedules, RUNS_GIVEN } from "./hub.ts";
 import {
-  ASKS_NOW, DOES, type Does, RUN_STATES, type RunState, type RunStateLabel, type Schedule, type ScheduleAction, type ScheduleFilter, type SchedulePart, SCHEDULE_STATES, type SchedulesPart,
-  SHOWN_STATES, SOURCES, WHY, type Why,
+  DOES, type Does, RUN_STATES, type Schedule, type ScheduleAction, type ScheduleFilter, type SchedulePart, SCHEDULE_STATES, type SchedulesPart, SHOWN_STATES, SOURCES, WHY, type Why,
 } from "./schedules-contract.ts";
 import { cronInWords, everyInWords, hubRuleInWords } from "./schedule-rules.ts";
 
@@ -16,11 +15,8 @@ export const SCHEDULE_ROUTES = ["sessions/schedules", "sessions/schedules/:sourc
 const AT_ONCE = 3;
 /** Archiving an agent finishes its schedule, so there can be many of these. */
 const FINISHED_READ = 20;
-const RUNS_SHOWN = 50;
 const TEXT = 200;
-/** Paseo answers a run only when it is over. After these times it is looked up whether it has started. */
-const LOOKS = [300, 700, 2_000, 4_000];
-/** Paseo writes the end of a run down a little after its agent has stopped. */
+/** The end of a run is written down a little after its agent has stopped. */
 const AFTER_AGENT = 1_000;
 
 const HubSchedules = z.object({
@@ -44,11 +40,12 @@ const HubSchedules = z.object({
   stopped: z.boolean().default(false),
 });
 type HubSchedules = z.infer<typeof HubSchedules>;
-type Run = PaseoScheduleRuns["runs"][number];
 type Doing = { action: "run_now" | "pause" | "resume"; state: "sending" | "unknown" };
+type Act = Extract<HubCall, { do: "schedule_act" }>;
 type Source = keyof typeof SOURCES;
 const HUB_DOES: Record<HubSchedules["schedules"][number]["kind"], Does> = { reminder: "reminds", home: "home", chat: "chat" };
 const label = <T extends string>(texts: Record<T, string>, code: T) => ({ code, label: texts[code] });
+const UNNAMED = "A schedule without a name";
 const unread = () => ({ current: false, at: null, problem: null });
 
 export class Schedules {
@@ -59,18 +56,25 @@ export class Schedules {
   private active = false;
   private opened: { path: string; source: string; id: string } | null = null;
   private filter: ScheduleFilter = { source: null, does: null, state: null };
-  private readonly own = new Map<string, PaseoSchedule>();
-  private readonly runs = new Map<string, Run[]>();
+  /** The computer the schedules are of, as the hub says; null: none are here. */
+  private server: string | null = null;
+  /** The one that was asked for; null: the home machine, undefined: none yet. */
+  private asked: string | null | undefined;
+  private readonly own = new Map<string, AgentSchedule>();
+  private readonly runs = new Map<string, AgentRun[]>();
   /** Why the runs of one could not be read. */
   private readonly unreadable = new Map<string, Trouble>();
   private hub: HubSchedules | null = null;
   private readonly info: Record<Source, { current: boolean; at: string | null; problem: Trouble | null }> = { paseo: unread(), hub: unread() };
-  /** The computer refused the right although it was asked for. */
-  private refused = false;
+  /** Why the schedules of the agents cannot be there. */
+  private why: Why | null = null;
   private readonly doing = new Map<string, Doing>();
   private reading: Promise<void> | null = null;
+  private readings = 0;
   /** Counts the readings of the list: what an older one still wants is dropped. */
   private round = 0;
+  /** The last runs were not all read, because another place came or was in front. */
+  private cut = false;
   /** Of each schedule: whether its agent worked when last seen, and the run that went on then. */
   private readonly working = new Map<string, { run: string | null; works: boolean }>();
   private readonly timers = new Map<string, ReturnType<typeof setTimeout>>();
@@ -90,7 +94,10 @@ export class Schedules {
     const came = here && !this.active;
     this.active = here;
     if (!here) return this.leave();
-    if (came) void this.load();
+    if (came) void this.load().then(() => {
+      // The reading had begun before the place was in front.
+      if (this.cut && this.active) void this.fill(this.round);
+    });
     else if (this.opened && this.opened.path !== before) void this.look(this.opened.id);
     this.show();
   }
@@ -102,40 +109,40 @@ export class Schedules {
 
   /** "Only read" was set or taken away. */
   rights(): void {
-    if (this.active && !this.why() && !this.info.paseo.current) void this.loadOwn();
     this.show();
   }
 
   stop(): void {
     this.active = false;
     this.leave();
+    this.doing.clear();
   }
 
   /** The computer is another one, or none: nothing of it stays. */
   forget(): void {
     this.round += 1;
+    this.server = null;
+    this.asked = undefined;
     this.own.clear();
     this.runs.clear();
     this.unreadable.clear();
     this.doing.clear();
     this.working.clear();
-    this.refused = false;
+    this.why = null;
     this.info.paseo = unread();
     this.show();
   }
 
-  connection(online: boolean): void {
-    if (!online) this.info.paseo.current = false;
-    else if (!this.info.paseo.current) {
-      if (this.active) void this.loadOwn();
-      // What had no answer is looked up also when he has left the place.
-      for (const id of this.doing.keys()) void this.settle(id);
-    }
-    this.show();
+  /** The connected computer may be another one now. The hub does not need the connection. */
+  computer(): void {
+    const server = this.connected();
+    if (server !== null && server !== this.server && server !== this.asked) this.forget();
+    if (this.active && this.asked === undefined) void this.loadOwn();
   }
 
   /** The agents are others now: one that starts or stops may do so for its schedule. */
   sessions(): void {
+    this.computer();
     if (!this.active) return;
     for (const id of this.own.keys()) this.watch(id);
     this.show();
@@ -144,7 +151,7 @@ export class Schedules {
   /** Reads a schedule once more when its agent has started or stopped since. */
   private watch(id: string): void {
     const agent = this.agentOf(id);
-    if (!this.active || !agent || !this.link()?.online) return;
+    if (!this.active || !agent || !this.isHere()) return;
     const works = this.paseo().session(agent)?.busy === true;
     const run = this.runs.get(id)?.find((r) => r.status === "running")?.id ?? null;
     const seen = this.working.get(id);
@@ -163,68 +170,56 @@ export class Schedules {
       this.filter = { source: action.source, does: action.does, state: action.state };
       return this.show();
     }
-    if (action.do === "schedules_reload") return this.load();
+    if (action.do === "schedules_reload") {
+      await this.load();
+      // Beside another place the list is sent once, when it is read.
+      return this.show(true);
+    }
     this.rule.mayChange();
     const { id, do: what } = action;
-    if (!this.own.has(id)) throw new AppProblem(this.hub?.schedules.some((s) => s.id === id) ? "refused" : "not_found", "Not a schedule of Paseo.");
-    const link = this.link();
-    if (!link?.online) throw new AppProblem("not_connected");
+    const schedule = this.own.get(id);
+    if (!schedule) throw new AppProblem(this.hub?.schedules.some((s) => s.id === id) ? "refused" : "not_found", "Not a schedule of an agent.");
     const before = this.doing.get(id);
     if (before) throw new AppProblem(before.state === "unknown" ? "no_answer" : "already_running", "The action before is not over.");
+    // Its run would only fail.
+    if (what === "run_now" && schedule.does === "wakes" && this.sessionOf(schedule.agent_id)?.busy) throw new AppProblem("agent_busy");
+    const call: Act = { do: "schedule_act", schedule: id, body: { request_id: crypto.randomUUID(), server_id: this.server!, action: what === "run_now" ? "run" : what, check: schedule.check } };
     const now: Doing = { action: what, state: "sending" };
     this.doing.set(id, now);
     this.show();
-    let ended = true;
     try {
-      if (what === "run_now") await this.run(link, id);
-      else await (what === "pause" ? link.pauseSchedule(id) : link.resumeSchedule(id));
+      await this.send(call);
+      if (what === "run_now") await this.look(id);
     } catch (error) {
-      const code = codeOf(error);
-      if (code === "no_answer") now.state = "unknown";
-      // Its own problem: the run was not seen yet, but the call still goes on.
-      ended = what !== "run_now" || !(error instanceof AppProblem);
-      throw error instanceof AppProblem ? error : new AppProblem(code, error instanceof Error ? error.message : undefined);
+      if (isUnsure(error)) {
+        now.state = "unknown";
+        this.show();
+        void this.again(call, now);
+        throw new AppProblem("no_answer");
+      }
+      await this.look(id);
+      throw error;
     } finally {
-      if (now.state === "sending") {
-        await this.look(id);
-        if (this.doing.get(id) === now) this.doing.delete(id);
-      } else if (ended) void this.settle(id);
+      if (now.state === "sending" && this.doing.get(id) === now) this.doing.delete(id);
       this.show();
     }
   }
 
-  /** Sent once. Done as soon as the new run is there. */
-  private async run(link: ScheduleLink, id: string): Promise<void> {
-    let before: PaseoScheduleRuns;
-    try {
-      before = await link.schedule(id);
-    } catch (error) {
-      // Only a reading: nothing was sent yet.
-      throw codeOf(error) === "no_answer" ? new AppProblem("not_connected") : error;
-    }
-    if (before.status === "completed") throw new AppProblem("schedule_finished");
-    if (before.runs.some((r) => r.status === "running")) throw new AppProblem("already_running");
-    if (before.target.type === "agent" && this.paseo().session(before.target.agentId)?.busy) throw new AppProblem("agent_busy");
-    // Both may be others since the reading.
-    this.rule.mayChange();
-    if (!link.online) throw new AppProblem("not_connected");
-    const old = new Set(before.runs.map((r) => r.id));
-    const over = link.runSchedule(id).then(() => ({ error: null }), (error: unknown) => ({ error }));
-    for (const time of LOOKS) {
-      const end = await Promise.race([over, new Promise<null>((resolve) => setTimeout(() => resolve(null), time))]);
-      if (end?.error) throw end.error;
-      if (end) return;
-      const found = await link.schedule(id).catch(() => null);
-      if (!found?.runs.some((r) => !old.has(r.id))) continue;
-      // The end of a short run comes this way; that of a long one with its agent.
-      void over.then(() => this.look(id));
-      return;
-    }
-    void over.then(() => this.settle(id));
-    throw new AppProblem("no_answer");
+  private async send(call: Act): Promise<void> {
+    const schedule = readActed(await this.ask(call));
+    if (call.body.server_id === this.server) this.take(schedule);
   }
 
-  /** Whether that without an answer was done shows in the schedule itself. It is not sent again. */
+  /** The hub does a request only once, so the same one again tells what became of it. */
+  private async again(call: Act, doing: Doing): Promise<void> {
+    await new Promise((resolve) => setTimeout(resolve, AGAIN));
+    if (this.doing.get(call.schedule) !== doing) return;
+    // "Only read" may have been set since.
+    if (!this.rule.reads()) await this.send(call).catch(() => {});
+    await this.settle(call.schedule);
+  }
+
+  /** What became of it shows in the schedule. */
   private async settle(id: string): Promise<void> {
     const doing = this.doing.get(id);
     if (doing?.state !== "unknown" || !(await this.look(id))) return;
@@ -238,92 +233,120 @@ export class Schedules {
     this.working.clear();
   }
 
-  private link(): ScheduleLink | null {
-    return this.why() ? null : this.paseo().scheduleLink();
+  private connected(): string | null {
+    return this.paseo().listed().computer?.server ?? null;
   }
 
-  /** Why the schedules of Paseo are not there; null: they may be read. */
-  private why(): Why | null {
-    if (this.rule.reads()) return "read_only";
-    const right = this.paseo().scheduleRight();
-    return right === "not_asked" ? right : this.refused || right === "not_given" ? "not_given" : null;
+  /** Whether the agents of the list are those of the schedules. */
+  private isHere(): boolean {
+    return this.server !== null && this.connected() === this.server;
+  }
+
+  private sessionOf(agent: string | null) {
+    return agent !== null && this.isHere() ? this.paseo().session(agent) : undefined;
+  }
+
+  private async ask(call: HubCall): Promise<HubAnswer> {
+    const { success, data } = HubAnswer.safeParse(await this.context.ask({ service: "hub", call }));
+    if (!success) throw new AppProblem("bad_answer");
+    return data;
   }
 
   private load(): Promise<void> {
     this.reading ??= Promise.all([this.loadOwn(), this.loadHub()]).then(() => {
       this.reading = null;
-      this.show();
     });
-    this.show();
     return this.reading;
   }
 
   private async loadHub(): Promise<void> {
+    this.readings += 1;
+    this.show();
     try {
-      const { success, data } = HubAnswer.safeParse(await this.context.ask({ service: "hub", call: { do: "schedules" } }));
-      if (!success) throw new AppProblem("bad_answer");
-      this.hub = read(HubSchedules, data);
+      this.hub = read(HubSchedules, await this.ask({ do: "schedules" }));
       this.info.hub = { current: true, at: new Date().toISOString(), problem: null };
     } catch (error) {
       this.info.hub = { ...this.info.hub, current: false, problem: trouble(codeOf(error)) };
     }
+    this.readings -= 1;
     this.show();
   }
 
   private async loadOwn(): Promise<void> {
     const round = ++this.round;
-    // The right may have been given on the computer since.
-    this.refused = false;
-    if (this.why()) return;
-    const link = this.link();
+    const server = (this.asked = this.connected());
+    this.readings += 1;
+    this.show();
     try {
-      if (!link?.online) throw new AppProblem("not_connected");
-      const list = await link.schedules();
+      const list = readAgentSchedules(await this.ask({ do: "agent_schedules", ...of(server) }));
       if (round !== this.round) return;
+      const before = new Map(this.own);
       this.own.clear();
-      for (const schedule of list) this.own.set(schedule.id, schedule);
+      for (const schedule of list.schedules) {
+        const { check, prompt } = before.get(schedule.id) ?? {};
+        this.own.set(schedule.id, { ...schedule, prompt: check === schedule.check ? prompt : null });
+      }
       for (const id of this.runs.keys()) if (!this.own.has(id)) this.runs.delete(id);
       this.unreadable.clear();
-      this.info.paseo = { current: true, at: new Date().toISOString(), problem: null };
+      this.server = list.server_id;
+      this.why = null;
+      this.info.paseo = { current: true, at: list.at, problem: null };
     } catch (error) {
       if (round !== this.round) return;
       const code = codeOf(error);
-      this.refused = code === "not_allowed";
-      this.info.paseo = { ...this.info.paseo, current: false, problem: trouble(code === "no_answer" ? "not_connected" : code) };
-      return this.show();
+      this.why = code === "not_known" || code === "not_supported" ? "not_yet" : code === "server_not_supported" ? "not_here" : null;
+      this.info.paseo = this.why ? unread() : { ...this.info.paseo, current: false, problem: trouble(code) };
+      if (this.why) this.own.clear();
+      return;
+    } finally {
+      this.readings -= 1;
+      this.show();
     }
-    this.show();
+    for (const id of this.doing.keys()) void this.settle(id);
     void this.fill(round);
   }
 
   /** The last runs, a few at a time; the list is shown already. */
   private async fill(round: number): Promise<void> {
+    this.cut = false;
     const all = [...this.own.values()];
-    const finished = all.filter((s) => s.status === "completed").sort((a, b) => (b.lastRunAt ?? "").localeCompare(a.lastRunAt ?? ""));
-    const wanted = [...all.filter((s) => s.status !== "completed"), ...finished.slice(0, FINISHED_READ)].map((s) => s.id);
+    const finished = all.filter((s) => s.status === "finished").sort((a, b) => (b.last_run_at ?? "").localeCompare(a.last_run_at ?? ""));
+    const wanted = [...all.filter((s) => s.status !== "finished"), ...finished.slice(0, FINISHED_READ)].map((s) => s.id);
     const opened = this.opened?.id;
     const queue = [...new Set(opened !== undefined && this.own.has(opened) ? [opened, ...wanted] : wanted)];
     const worker = async () => {
-      for (let id = queue.shift(); id !== undefined && this.active && round === this.round && this.link()?.online; id = queue.shift()) await this.look(id);
+      for (let id = queue.shift(); id !== undefined && round === this.round; id = queue.shift()) {
+        if (!this.active) {
+          this.cut = true;
+          return;
+        }
+        // Without the hub or the computer the others would fail too.
+        if (!(await this.look(id)) && isAway(this.unreadable.get(id)?.code)) queue.length = 0;
+      }
     };
     await Promise.all(Array.from({ length: AT_ONCE }, worker));
   }
 
-  /** Reads one schedule of Paseo with its runs. False when it could not be read. */
+  private take(schedule: AgentSchedule): void {
+    if (this.own.has(schedule.id)) this.own.set(schedule.id, { ...this.own.get(schedule.id)!, ...schedule });
+  }
+
+  /** Reads one schedule of an agent with its runs. False when it could not be read. */
   private async look(id: string): Promise<boolean> {
-    const link = this.link();
-    if (!link?.online || !this.own.has(id)) return false;
+    const { server } = this;
+    if (!this.own.has(id)) return false;
     try {
-      const { runs, ...schedule } = await link.schedule(id);
-      if (!this.own.has(id)) return false;
-      this.own.set(id, schedule);
+      const { schedule, runs } = readAgentSchedule(await this.ask({ do: "agent_schedule", schedule: id, ...of(server) }));
+      if (server !== this.server || !this.own.has(id)) return false;
+      this.take(schedule);
       this.runs.set(id, runs);
       this.unreadable.delete(id);
       this.watch(id);
     } catch (error) {
+      if (server !== this.server) return false;
       const code = codeOf(error);
       if (code !== "not_found") {
-        this.unreadable.set(id, trouble(code === "no_answer" ? "not_connected" : code));
+        this.unreadable.set(id, trouble(code));
         this.show();
         return false;
       }
@@ -336,52 +359,44 @@ export class Schedules {
 
   /** The agent a schedule wakes, or the new one that works for it now. */
   private agentOf(id: string): string | null {
-    const { target } = this.own.get(id)!;
-    return target.type === "agent" ? target.agentId : (this.runs.get(id)?.find((r) => r.status === "running")?.agentId ?? null);
+    const { does, agent_id } = this.own.get(id)!;
+    return does === "wakes" ? agent_id : (this.runs.get(id)?.find((r) => r.status === "running")?.agent_id ?? null);
   }
 
-  private newest(id: string): Run[] {
-    return [...(this.runs.get(id) ?? [])].sort((a, b) => b.startedAt.localeCompare(a.startedAt));
+  private newest(id: string): AgentRun[] {
+    return [...(this.runs.get(id) ?? [])].sort((a, b) => b.started_at.localeCompare(a.started_at));
   }
 
-  private stateOf(schedule: PaseoSchedule, run: Run, last: boolean): RunStateLabel {
-    const code = runState(schedule, run);
-    const agent = agentOfRun(schedule, run);
-    const waits = code === "asks" && last && agent !== null && this.paseo().listed().current && (this.paseo().session(agent)?.requests.length ?? 0) > 0;
-    return waits ? { code, label: ASKS_NOW } : label(RUN_STATES, code);
-  }
-
-  private ownRow(s: PaseoSchedule): Schedule {
+  private ownRow(s: AgentSchedule): Schedule {
     const last = this.newest(s.id)[0];
     const doing = this.doing.get(s.id);
-    const state = ({ active: "active", paused: "paused", completed: "finished" } as const)[s.status];
-    const { target, cadence } = s;
-    const may = state !== "finished" && !doing && this.info.paseo.current;
+    const { status: state, cadence, max_runs: times } = s;
+    const may = state !== "finished" && !doing && this.info.paseo.current && !this.rule.reads();
     return {
       id: s.id,
       path: pathOf("sessions", "schedules", "paseo", s.id),
       source: label(SOURCES, "paseo"),
-      title: s.name?.trim() || s.prompt.trim().split("\n")[0]!.slice(0, 80),
+      title: s.name?.trim() || (s.prompt ?? s.preview)?.replace(/\s+/g, " ").trim().slice(0, 80) || UNNAMED,
       state: label(SCHEDULE_STATES, state),
-      does: label(DOES, target.type === "agent" ? "wakes" : "starts"),
-      agent: target.type === "agent" ? { path: pathOf("sessions", target.agentId), title: this.paseo().session(target.agentId)?.title ?? null } : null,
-      rule: `${cadence.type === "every" ? everyInWords(cadence.everyMs) : cronInWords(cadence.expression)}${s.maxRuns ? `, ${s.maxRuns} time${s.maxRuns === 1 ? "" : "s"}` : ""}`,
-      zone: cadence.type === "cron" ? (cadence.timezone ?? null) : null,
-      next: state === "active" ? s.nextRunAt : null,
+      does: label(DOES, s.does),
+      agent: s.does === "wakes" && s.agent_id !== null ? { path: pathOf("sessions", s.agent_id), title: this.sessionOf(s.agent_id)?.title ?? null } : null,
+      rule: `${"cron" in cadence ? cronInWords(cadence.cron) : everyInWords(cadence.every_ms)}${times ? `, ${times} time${times === 1 ? "" : "s"}` : ""}`,
+      zone: "cron" in cadence ? (cadence.timezone ?? null) : null,
+      next: state === "active" ? s.next_run_at : null,
       startsNothing: false,
-      last: last ? { known: true, at: last.startedAt, state: this.stateOf(s, last, true) } : s.lastRunAt ? { known: true, at: s.lastRunAt, state: null } : null,
+      last: last ? { known: true, at: last.started_at, state: label(RUN_STATES, last.status) } : s.last_run_at ? { known: true, at: s.last_run_at, state: null } : null,
       can: may ? [...(last?.status === "running" ? [] : (["run_now"] as const)), state === "paused" ? "resume" : "pause"] : [],
       runNote: state === "finished" ? null : this.noteOf(s),
       doing: doing ? { ...doing } : null,
     };
   }
 
-  private noteOf({ id, maxRuns }: PaseoSchedule): string | null {
-    if (!maxRuns) return null;
+  private noteOf({ id, max_runs: times }: AgentSchedule): string | null {
+    if (!times) return null;
     const runs = this.runs.get(id);
-    if (!runs) return `This uses up one of its ${maxRuns} runs.`;
-    const left = maxRuns - runs.filter((r) => r.status !== "running").length;
-    return left <= 1 ? "This uses up its last run. After it the schedule is finished." : `This uses up one of its ${maxRuns} runs; ${left} are left.`;
+    if (!runs || runs.length >= RUNS_GIVEN) return `This uses up one of its ${times} runs.`;
+    const left = times - runs.filter((r) => r.status !== "running").length;
+    return left <= 1 ? "This uses up its last run. After it the schedule is finished." : `This uses up one of its ${times} runs; ${left} are left.`;
   }
 
   private hubRow(s: HubSchedules["schedules"][number]): Schedule {
@@ -405,10 +420,10 @@ export class Schedules {
     };
   }
 
-  private show(): void {
-    if (!this.active) return;
-    const why = this.why();
-    const rows = [...(why ? [] : [...this.own.values()].map((s) => this.ownRow(s))), ...(this.hub?.schedules ?? []).map((s) => this.hubRow(s))];
+  private show(beside = false): void {
+    if (!this.active && !beside) return;
+    const { why } = this;
+    const rows = [...[...this.own.values()].map((s) => this.ownRow(s)), ...(this.hub?.schedules ?? []).map((s) => this.hubRow(s))];
     const is = (s: Schedule, state: keyof typeof SHOWN_STATES) => (state === "failed" ? s.last?.state?.code === "failed" : s.state.code === state);
     const { source, does, state } = this.filter;
     const count = <T extends string>(texts: Record<T, string>, fits: (s: Schedule, code: T) => boolean) =>
@@ -416,11 +431,11 @@ export class Schedules {
     const order = { active: 0, paused: 1, finished: 2 };
     const time = (a: Schedule, b: Schedule) =>
       a.state.code === "active" ? (a.next ?? "~").localeCompare(b.next ?? "~") : a.state.code === "finished" ? (b.last?.at ?? "").localeCompare(a.last?.at ?? "") : 0;
-    const loading = this.reading !== null;
+    const loading = this.readings > 0;
     this.give({
       type: "schedules",
       sources: [
-        { source: label(SOURCES, "paseo"), ...(why ? { ...unread(), why: label(WHY, why) } : { ...this.info.paseo, why: null }) },
+        { source: label(SOURCES, "paseo"), ...this.info.paseo, why: why && label(WHY, why) },
         { source: label(SOURCES, "hub"), ...this.info.hub, why: null },
       ],
       loading,
@@ -463,19 +478,18 @@ export class Schedules {
       ...part,
       loading: loading || (!this.runs.has(id) && !problem && this.info.paseo.current),
       problem,
-      message: s.prompt,
-      ends: s.expiresAt || s.maxRuns ? { at: s.expiresAt, times: s.maxRuns } : null,
-      runs: this.newest(id).slice(0, RUNS_SHOWN).map((run, i) => {
-        const state = this.stateOf(s, run, i === 0);
-        const agent = agentOfRun(s, run);
+      message: s.prompt ?? null,
+      ends: s.expires_at || s.max_runs ? { at: s.expires_at, times: s.max_runs } : null,
+      runs: this.newest(id).map((run) => {
+        const agent = run.agent_id ?? (s.does === "wakes" ? s.agent_id : null);
         return {
           id: run.id,
-          at: run.startedAt,
-          ended: run.endedAt,
-          state,
-          text: state.code === "skipped" || state.code === "asks" ? null : oneLine(run.error ?? run.output),
-          session: agent ? pathOf("sessions", agent) : null,
-          archived: agent !== null && current && !this.paseo().session(agent),
+          at: run.started_at,
+          ended: run.ended_at,
+          state: label(RUN_STATES, run.status),
+          text: oneLine(run.text),
+          session: agent !== null && this.isHere() ? pathOf("sessions", agent) : null,
+          archived: agent !== null && this.isHere() && current && !this.paseo().session(agent),
         };
       }),
     };
@@ -489,20 +503,10 @@ export class Schedules {
   }
 }
 
-/** Paseo writes no id of an agent into the failed run of one that it only wakes. */
-const agentOfRun = ({ target }: PaseoSchedule, { agentId }: Run) => agentId ?? (target.type === "agent" ? target.agentId : null);
-
-/** Paseo records these two as failed. Only its exact words, about the very agent of this run, make them something else. */
-function runState(schedule: PaseoSchedule, run: Run): RunState {
-  const agent = agentOfRun(schedule, run);
-  if (run.status !== "failed" || agent === null) return run.status;
-  if (schedule.target.type === "agent" && run.error === `Agent ${agent} already has an active run`) return "skipped";
-  return run.error === `Scheduled agent ${agent} is waiting for permission` ? "asks" : "failed";
-}
-
 function oneLine(text: string | null): string | null {
   const line = (text ?? "").replace(/^\s*(#+|[-*>])\s+/gm, "").replace(/\s+/g, " ").trim();
   return line === "" ? null : line.length > TEXT ? `${line.slice(0, TEXT - 1)}…` : line;
 }
 
-const codeOf = (error: unknown) => (error instanceof AppProblem || error instanceof ScheduleRefusal ? error.code : "failed");
+const isAway = (code: string | undefined) => code === "unreachable" || code === "server_offline";
+const of = (server: string | null) => (server === null ? {} : { server_id: server });

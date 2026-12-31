@@ -103,8 +103,16 @@ class Sessions implements Module<Action, Told> {
         if (request.kind !== "question" || request.questions.length === 0) throw new AppProblem("bad_command", "Only a question takes a reply.");
         return this.run({ do: "answer", session: action.session, request: action.request, allow: true, answers: action.answers });
       }
-      case "deny":
+      case "deny": {
+        const request = this.request(action.session, action.request);
+        if (request.route === "hub") {
+          const { hubTask } = this.core.session(action.session)!;
+          if (!hubTask || request.kind === "question") throw new AppProblem("use_hub");
+          if (action.note) throw new AppProblem("no_reason");
+          return this.agents.refuse(hubTask, request.id);
+        }
         return this.run({ do: "answer", session: action.session, request: action.request, allow: false, ...(action.note ? { note: action.note } : {}) });
+      }
       case "review": {
         const request = this.request(action.session, action.request);
         const { title, hubTask } = this.core.session(action.session)!;
@@ -142,7 +150,7 @@ class Sessions implements Module<Action, Told> {
       this.agents.readOnly("host", command.on);
       return this.schedules.rights();
     }
-    if (command.do === "schedules") return this.core.askSchedules(command.on);
+    if (command.do === "refuse") return this.agents.refuse(command.task, command.request, command.check);
     if (command.do === "connect") this.agents.readOnly("computer", command.readOnly === true);
     if (command.do === "answer") this.agents.mayChange();
     if (command.do === "forget") this.opened = null;
@@ -150,6 +158,7 @@ class Sessions implements Module<Action, Told> {
     if (command.do === "connect" || command.do === "forget") this.schedules.forget();
     await this.run(command);
     if (command.do === "forget") this.agents.forget();
+    this.schedules.computer();
     this.follow();
   }
 
@@ -220,7 +229,7 @@ class Sessions implements Module<Action, Told> {
       case "connection":
         this.keep(event);
         this.agents.connection(event.status.state === "online");
-        return this.schedules.connection(event.status.state === "online");
+        return this.schedules.computer();
       default:
         return this.keep(event);
     }

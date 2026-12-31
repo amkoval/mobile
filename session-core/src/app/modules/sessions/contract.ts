@@ -96,7 +96,7 @@ export type Part = z.infer<typeof Part>;
 
 const HOST = ["connect", "disconnect", "forget", "answer"] as const;
 type HostOnly = Extract<Command, { do: (typeof HOST)[number] }>;
-type Own = { do: "sound"; audio: string } | { do: "silent" } | { do: "read_only" | "schedules"; on: boolean };
+type Own = { do: "sound"; audio: string } | { do: "silent" } | { do: "read_only"; on: boolean } | { do: "refuse"; task: string; request: string | null; check: string };
 type NoId<C> = C extends { id: string } ? Omit<C, "id"> : never;
 export const Told = named(
   "SessionsTold",
@@ -112,8 +112,8 @@ export const Told = named(
         z.strictObject({ do: z.literal("silent") }).describe("The host closed the microphone by itself, such as when the window left or the device was unplugged. What was said becomes the text."),
         z.strictObject({ do: z.literal("read_only"), on: z.boolean() })
           .describe("Whether the user asked that nothing is changed. Holds for the hub too, also without a computer; `connect` with `readOnly` does the same while it is connected so. Before `connect`. Not sent: false."),
-        z.strictObject({ do: z.literal("schedules"), on: z.boolean() })
-          .describe("Whether `connect` asks the computer for the right to its schedules (`automation.manage` of Paseo, which would also allow to make, change and delete them; the core has no call for that). Only with the user's consent. Before `connect`; without effect with `readOnly`. Not sent: false."),
+        z.strictObject({ do: z.literal("refuse"), task: z.string(), request: z.string().nullable(), check: z.string() })
+          .describe("The user refused a request for a permission in the host's own window: `id`, `request_id` and `check` of the entry of `GET /phone/inbox` that the window showed; `request` is null for one of the kind `claude_code`. Nothing here allows one."),
       ] as never) as unknown as z.ZodType<NoId<HostOnly> | Own>[],
   ),
   "From the host only, as in the session contract. `connect` carries the secrets; `answer` carries what the requester decided in the host's own window. `sound` and `silent` belong to the service `microphone`.",

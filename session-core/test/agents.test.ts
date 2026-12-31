@@ -432,3 +432,114 @@ describe("without a full answer", () => {
   });
 
 });
+
+describe("a request for a permission at the hub", () => {
+  const waits = { id: "t1", request_id: "r1", check: "c1", title: "Leaf sorter", text: "npm publish" };
+  /** The agent of a task at the hub, which asks for a permission. */
+  async function asks(): Promise<void> {
+    daemon.agent("leaf", {
+      title: "Leaf sorter", status: "running", labels: { "ai-hub.task": "t1" },
+      pendingPermissions: [{ id: "r1", provider: "claude", name: "Bash", kind: "tool", title: "Run a command", input: { command: "npm publish" } }],
+    });
+    hub.requests = [{ ...waits, id: "t2" }, { ...waits, request_id: "r2" }, waits];
+    await connected();
+  }
+  const deny = (more: object = {}) => act({ do: "deny", session: "leaf", request: "r1", ...more });
+  const refuse = (more: object = {}) => host.say({ do: "tell", module: "sessions", command: { do: "refuse", task: "t1", request: "r1", check: "c1", ...more } as { do: string } });
+  const problem = (code: string) => ({ ok: false, problem: { code } });
+  const denials = () => calls("permission_deny") as Extract<HubCall, { do: "permission_deny" }>[];
+  const open = () => hub.requests.map((r) => `${r.id}/${r.request_id}`);
+  const others = ["t2/r1", "t1/r2"];
+
+  it("is refused with the check of the hub, once for two presses, and what waits is read again", async () => {
+    await asks();
+    expect(agent("leaf").waiting).toMatchObject([{ request: "r1", can: ["refuse"] }]);
+    const read = calls("waiting").length;
+    expect(await Promise.all([deny(), deny()])).toMatchObject([{ ok: true }, { ok: true }]);
+    expect(denials()).toEqual([{ do: "permission_deny", permission: "t1", body: { request_id: expect.stringMatching(/^[0-9a-f-]{36}$/), permission_id: "r1", check: "c1" } }]);
+    expect(open()).toEqual(others);
+    await vi.waitFor(() => expect(calls("waiting").length).toBeGreaterThan(read));
+    expect(await deny()).toMatchObject(problem("no_longer_open"));
+    expect(denials()).toHaveLength(1);
+  });
+
+  it("is refused from the host's window only as it was shown there", async () => {
+    await asks();
+    expect(await refuse({ check: "c0" })).toMatchObject(problem("no_longer_open"));
+    expect(open()).toHaveLength(3);
+    expect(await refuse({ allow: true })).toMatchObject({ ok: false });
+    expect(denials()).toHaveLength(1);
+    expect(await refuse()).toMatchObject({ ok: true });
+    expect(open()).toEqual(others);
+    expect(await refuse({ task: "t9" })).toMatchObject(problem("no_longer_open"));
+  });
+
+  it("takes no reason, and never an answer that allows", async () => {
+    await asks();
+    expect(await deny({ note: "Not now" })).toMatchObject(problem("no_reason"));
+    expect(await act({ do: "reply", session: "leaf", request: "r1", answers: {} })).toMatchObject(problem("use_hub"));
+    expect(hub.calls.filter((c) => c.do === "inbox" || c.do === "permission_deny")).toEqual([]);
+  });
+
+  it("stays as it is with only read", async () => {
+    await asks();
+    await host.say({ do: "tell", module: "sessions", command: { do: "read_only", on: true } as { do: string } });
+    expect(agent("leaf").waiting).toMatchObject([{ can: [] }]);
+    expect(await deny()).toMatchObject(problem("refused"));
+    expect(await refuse()).toMatchObject(problem("refused"));
+    expect(calls("inbox")).toEqual([]);
+    expect(denials()).toEqual([]);
+  });
+
+  it("is left to AI Hub when the hub cannot refuse it, and then not offered again", async () => {
+    await asks();
+    hub.hosts[0]!.functions = null;
+    await act({ do: "agents" });
+    hub.instead = (call) => (call.do === "permission_deny" ? { status: 404, body: {} } : undefined);
+    expect(await deny()).toMatchObject(problem("use_hub"));
+    expect(denials()).toHaveLength(1);
+    await vi.waitFor(() => expect(agent("leaf").waiting).toMatchObject([{ can: [] }]));
+  });
+
+  it("is offered without a try only when the hub lists that it can refuse", async () => {
+    await asks();
+    hub.hosts[0]!.functions = ["agents.move"];
+    await act({ do: "agents" });
+    expect(agent("leaf").waiting).toMatchObject([{ can: [] }]);
+    hub.hosts[0]!.functions = ["permissions.deny"];
+    await act({ do: "agents" });
+    expect(agent("leaf").waiting).toMatchObject([{ can: ["refuse"] }]);
+    expect(denials()).toEqual([]);
+  });
+
+  it("of Claude Code is refused by the id of its entry alone", async () => {
+    await asks();
+    hub.requests.push({ kind: "claude_code", id: "t1", check: "c3", title: "Leaf sorter", text: "npm test" });
+    expect(await refuse({ request: null, check: "c1" })).toMatchObject(problem("no_longer_open"));
+    expect(await refuse({ request: null, check: "c3" })).toMatchObject({ ok: true });
+    expect(denials().at(-1)!.body).toEqual({ request_id: expect.any(String), check: "c3" });
+    expect(hub.requests).toHaveLength(3);
+  });
+
+  it.each(["lost", "unheard"] as const)("without an answer is given again as the same request: %s", async (how) => {
+    await asks();
+    hub.nextAct = how;
+    expect(await deny()).toMatchObject({ ok: true });
+    expect(denials()).toHaveLength(2);
+    expect(denials()[1]).toEqual(denials()[0]);
+    expect(open()).toEqual(others);
+  });
+
+  it("without any answer may have been done, and the next press is still the same request", async () => {
+    await asks();
+    hub.instead = (call) => (call.do === "permission_deny" ? { status: 504, body: null } : undefined);
+    expect(await refuse()).toMatchObject(problem("no_answer"));
+    expect(open()).toHaveLength(3);
+    hub.instead = () => undefined;
+    expect(await refuse()).toMatchObject({ ok: true });
+    expect(new Set(denials().map((c) => JSON.stringify(c))).size).toBe(1);
+    // Before anything was sent it cannot have been done.
+    hub.instead = (call) => (call.do === "inbox" ? { status: 504, body: null } : undefined);
+    expect(await deny()).toMatchObject(problem("unreachable"));
+  });
+});

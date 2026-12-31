@@ -8,13 +8,8 @@ import { FakeDaemon } from "./fake-daemon.ts";
 import { FakeHub } from "./fake-hub.ts";
 
 const SOIL = "5b0c1d6e-0000-4000-8000-000000000001";
-const BUSY = `Agent ${SOIL} already has an active run`;
-const ASKS = `Scheduled agent ${SOIL} is waiting for permission`;
 const at = (hour: number) => `2026-01-01T${String(hour).padStart(2, "0")}:00:00.000Z`;
-const run = (id: string, hour: number, status: string, more: object = {}) => ({
-  id, scheduledFor: at(hour), startedAt: at(hour), endedAt: status === "running" ? null : at(hour), status, agentId: null, workspaceId: null, output: null, error: null, ...more,
-});
-const wakes = { target: { type: "agent", agentId: SOIL } };
+const run = (id: string, hour: number, status: string, more: object = {}) => ({ id, started_at: at(hour), ended_at: status === "running" ? null : at(hour), status, agent_id: null, text: null, ...more });
 const HUB = [
   { id: "bins", kind: "reminder", title: "Put the bins out", text: "The green one.", state: "active", when: "weekly", rule: { type: "weekly", days: ["tue"], at: ["19:30"] }, zone: "Europe/Kyiv", next_at: at(9) },
   { id: "blinds", kind: "home", title: "Close the blinds", text: "All of them.", state: "active", when: "every day at 21:00", next_at: at(20) },
@@ -23,25 +18,24 @@ const HUB = [
 let daemon: FakeDaemon;
 let hub: FakeHub;
 let host: Host;
-afterEach(async () => {
-  vi.useRealTimers();
-  await daemon.stop();
-});
+afterEach(() => daemon.stop());
 
-/** On the list of the schedules, connected. `right`: whether the host lets the core ask for it. */
-async function open({ right = true, gives, connect = {} }: { right?: boolean; gives?: string[]; connect?: object } = {}): Promise<void> {
-  daemon = await new FakeDaemon(gives ? { gives } : {}).start();
+/** On the list of the schedules, connected. */
+async function open({ connect = {}, before = () => {} }: { connect?: object | null; before?: () => void } = {}): Promise<void> {
+  daemon = await new FakeDaemon().start();
   daemon.agent(SOIL, { title: "Soil data" });
-  daemon.schedule("soil", { name: "Soil sensor check", nextRunAt: at(12), lastRunAt: at(8), runs: [run("r1", 7, "succeeded", { output: "## All is\n well." }), run("r2", 8, "failed", { error: BUSY })], ...wakes });
-  daemon.schedule("seeds", { name: null, prompt: "Count the seeds\nand write it down.", nextRunAt: at(10) });
-  daemon.schedule("prices", { name: "Tool prices", status: "paused", nextRunAt: null, lastRunAt: at(6), runs: [run("p1", 6, "failed", { error: "The shop did not answer." })] });
   hub = new FakeHub(daemon);
   hub.schedules = HUB;
+  hub.schedule("soil", { name: "Soil sensor check", does: "wakes", agent_id: SOIL, next_run_at: at(12), last_run_at: at(8), runs: [run("r1", 7, "failed"), run("r2", 8, "succeeded", { text: "## All is\n well." })] });
+  hub.schedule("seeds", { name: null, prompt: "Count the seeds\nand write it down.", next_run_at: at(10) });
+  hub.schedule("prices", { name: "Tool prices", status: "paused", next_run_at: null, last_run_at: at(6), runs: [run("p1", 6, "failed", { text: "The shop did not answer." })] });
+  before();
   host = await Host.open();
-  host.services.hub = (ask) => hub.call((ask as { call: HubCall }).call);
-  if (right) await tell({ do: "schedules", on: true });
-  await tell({ do: "connect", url: daemon.url, clientId: "test", ...connect });
-  await vi.waitFor(() => expect(host.part("sessions", "sessions")?.current).toBe(true));
+  host.services.hub = async (ask) => hub.call((ask as { call: HubCall }).call);
+  if (connect) {
+    await tell({ do: "connect", url: daemon.url, clientId: "test", ...connect });
+    await vi.waitFor(() => expect(host.part("sessions", "sessions")?.current).toBe(true));
+  }
   await host.do({ do: "go", path: "sessions/schedules" });
   await vi.waitFor(() => expect(list()).toMatchObject({ loading: false }));
 }
@@ -50,183 +44,242 @@ const act = (action: { do: string } & Record<string, unknown>) => host.act("sess
 const list = (): SchedulesPart => host.part("sessions", "schedules");
 const one = (): SchedulePart => host.part("sessions", "schedule");
 const row = (id: string): Schedule => list().schedules.find((s) => s.id === id)!;
-const filled = () => vi.waitFor(() => expect([row("soil").last?.state?.code, row("prices").last?.state?.code]).toEqual(["skipped", "failed"]));
-const sent = (what: string) => daemon.asked(`schedule/${what}`).length;
-/** The hub is asked, but not the computer. */
-const onlyHub = (why: string) => {
-  expect(list().schedules.map((s) => s.id)).toEqual(["bins", "blinds"]);
-  expect(list().sources).toMatchObject([{ source: { code: "paseo" }, why: { code: why }, problem: null }, { source: { code: "hub" }, current: true, why: null }]);
+const filled = () => vi.waitFor(() => expect([row("soil").last?.state?.code, row("prices").last?.state?.code, row("seeds").last]).toEqual(["succeeded", "failed", null]));
+const sent = <N extends HubCall["do"]>(what: N) => hub.calls.filter((c): c is Extract<HubCall, { do: N }> => c.do === what);
+const refused = (code: string) => ({ ok: false, problem: { code } });
+const refuse = (what: HubCall["do"], status: number, body: unknown) => {
+  hub.instead = (call) => (call.do === what ? { status, body } : undefined);
 };
 
 describe("schedules", () => {
-  it("of the agents are not asked for until the host says so; those of the hub are there", async () => {
-    await open({ right: false });
-    onlyHub("not_asked");
-    expect(await act({ do: "run_now", id: "soil" })).toMatchObject({ ok: false, problem: { code: "not_found" } });
-    expect(await act({ do: "pause", id: "bins" })).toMatchObject({ ok: false, problem: { code: "refused" } });
-    expect(daemon.requests.filter((r) => r.type.startsWith("schedule/"))).toEqual([]);
-  });
-
-  it("of the agents are neither asked for nor changed with \"Only read\"", async () => {
-    await open({ connect: { readOnly: true } });
-    onlyHub("read_only");
-    expect(list().readOnly).toBe(true);
-    for (const what of ["run_now", "pause", "resume"]) expect(await act({ do: what, id: "soil" })).toMatchObject({ ok: false, problem: { code: "refused" } });
-    expect(daemon.requests.filter((r) => r.type.startsWith("schedule/"))).toEqual([]);
-  });
-
-  it("offer nothing more once \"Only read\" is set on a connection that has the right", async () => {
-    await open();
-    await tell({ do: "read_only", on: true });
-    onlyHub("read_only");
-    expect(await act({ do: "run_now", id: "soil" })).toMatchObject({ ok: false, problem: { code: "refused" } });
-    expect(sent("run-once")).toBe(0);
-    await tell({ do: "read_only", on: false });
-    expect(list().schedules).toHaveLength(5);
-  });
-
-  it("say that the computer does not give the right", async () => {
-    await open({ gives: ["daemon.read", "workspace.read", "workspace.write"] });
-    onlyHub("not_given");
-  });
-
   it("come in one list, the next run first, before their last runs are read", async () => {
     await open();
     const first = host.shown.flatMap((e: any) => (e.part?.type === "schedules" && e.part.schedules.some((s: Schedule) => s.id === "soil") ? [e.part as SchedulesPart] : []))[0]!;
     expect(first.schedules.find((s) => s.id === "soil")!.last).toEqual({ known: true, at: at(8), state: null });
+    expect(first.schedules.find((s) => s.id === "seeds")!.title).toBe("Count the seeds and write it down.");
     await filled();
     expect(list().schedules.map((s) => [s.title, s.does.code, s.next])).toEqual([
-      ["Put the bins out", "reminds", at(9)], ["Count the seeds", "starts", at(10)], ["Soil sensor check", "wakes", at(12)], ["Close the blinds", "home", at(20)], ["Tool prices", "starts", null],
+      ["Put the bins out", "reminds", at(9)], ["Count the seeds and write it down.", "starts", at(10)], ["Soil sensor check", "wakes", at(12)], ["Close the blinds", "home", at(20)], ["Tool prices", "starts", null],
     ]);
     expect(row("soil")).toMatchObject({ rule: "Every hour", can: ["run_now", "pause"], agent: { path: `sessions/${SOIL}`, title: "Soil data" }, runNote: null });
     expect(row("prices").can).toEqual(["run_now", "resume"]);
     expect(row("seeds").last).toBeNull();
     expect(row("bins")).toMatchObject({ can: [], rule: "Every Tuesday at 19:30", last: { known: false } });
+    expect(await act({ do: "pause", id: "bins" })).toMatchObject(refused("refused"));
     expect(await act({ do: "schedules_filter", source: null, does: null, state: "failed" })).toMatchObject({ ok: true });
     expect(list().schedules.map((s) => s.id)).toEqual(["prices"]);
     expect(list()).toMatchObject({ total: 5, choices: { state: [{ count: 4 }, { count: 1 }, { count: 1 }, { count: 0 }] } });
   });
 
-  it("are read a few at a time, and not again without a reason", async () => {
-    await open({ right: false });
-    for (let i = 0; i < 9; i += 1) daemon.schedule(`more-${i}`);
-    let open_ = 0;
-    let most = 0;
-    daemon.beforeInspect = () => {
-      most = Math.max(most, ++open_);
-      setImmediate(() => (open_ -= 1));
-    };
-    await tell({ do: "schedules", on: true });
-    await tell({ do: "connect", url: daemon.url, clientId: "test" });
-    await vi.waitFor(() => expect(sent("inspect")).toBe(12));
-    expect(most).toBeLessThanOrEqual(3);
-    await new Promise((resolve) => setTimeout(resolve, 300));
-    expect([sent("list"), sent("inspect")]).toEqual([1, 12]);
+  it("are read but not changed with \"Only read\"", async () => {
+    await open({ connect: { readOnly: true } });
+    await filled();
+    expect(list()).toMatchObject({ readOnly: true, total: 5, sources: [{ why: null, current: true }, { current: true }] });
+    expect(list().schedules.flatMap((s) => s.can)).toEqual([]);
+    for (const what of ["run_now", "pause", "resume"]) expect(await act({ do: what, id: "soil" })).toMatchObject(refused("refused"));
+    expect(sent("schedule_act")).toEqual([]);
   });
 
-  it("show their runs; a busy agent and a permission are no failures, other words are", async () => {
+  it.each([
+    ["not_yet", 404, null],
+    ["not_yet", 501, { ok: false, code: "not_supported", error: "Too old." }],
+    ["not_here", 501, { ok: false, code: "server_not_supported", error: "Not there." }],
+  ])("of the agents are missing without an error where the hub does not have them: %s, %i", async (why, status, body) => {
+    await open({ before: () => refuse("agent_schedules", status, body) });
+    expect(list().schedules.map((s) => s.id)).toEqual(["bins", "blinds"]);
+    expect(list().sources).toMatchObject([{ why: { code: why }, problem: null }, { current: true, why: null }]);
+  });
+
+  it("stay as they were read when the computer does not answer the next time", async () => {
     await open();
-    daemon.schedule("soil", { runs: [
-      run("r1", 5, "succeeded", { output: "## All is\n well." }), run("r2", 6, "failed", { error: BUSY }), run("r3", 7, "failed", { error: `${BUSY}!` }), run("r4", 8, "failed", { error: ASKS }),
-    ] });
+    await filled();
+    refuse("agent_schedules", 504, { ok: false, code: "no_answer", error: "" });
+    await act({ do: "schedules_reload" });
+    expect(list()).toMatchObject({ total: 5, sources: [{ current: false, problem: { code: "server_offline" } }, { current: true }] });
+    expect(row("soil").can).toEqual([]);
+  });
+
+  it("are sent once beside another place, without their runs, which are read when the place is opened", async () => {
+    await open({ before: () => refuse("agent_schedules", 504, null) });
+    await host.do({ do: "go", path: "dashboard" });
+    hub.instead = () => undefined;
+    hub.calls.length = 0;
+    const from = host.shown.length;
+    const parts = () => host.shown.slice(from).flatMap((e: any) => (["schedules", "schedule"].includes(e.part?.type) ? [e.part] : []));
+    expect(await act({ do: "schedules_reload" })).toMatchObject({ ok: true });
+    await new Promise((resolve) => setTimeout(resolve, 50));
+    expect(parts()).toMatchObject([{ type: "schedules", loading: false, total: 5, sources: [{ current: true }, { current: true }] }]);
+    expect(row("soil").last).toEqual({ known: true, at: at(8), state: null });
+    expect(hub.calls.map((c) => c.do).filter((what) => /schedule/.test(what)).sort()).toEqual(["agent_schedules", "schedules"]);
+
+    // Opened while the list of the hub is still being read.
+    let answer = () => {};
+    const waits = new Promise<void>((resolve) => (answer = resolve));
+    host.services.hub = async (ask) => {
+      const { call } = ask as { call: HubCall };
+      if (call.do === "schedules") await waits;
+      return hub.call(call);
+    };
+    const reload = act({ do: "schedules_reload" });
+    await new Promise((resolve) => setTimeout(resolve, 50));
+    await host.do({ do: "go", path: "sessions/schedules" });
+    answer();
+    await reload;
+    await filled();
+    expect(sent("agent_schedule")).toHaveLength(3);
+  });
+
+  it("are those of the home machine without a computer, then those of the connected one", async () => {
+    await open({ connect: null });
+    expect(sent("agent_schedules")).toEqual([{ do: "agent_schedules" }]);
+    expect(row("soil").agent).toMatchObject({ title: null });
+    await tell({ do: "connect", url: daemon.url, clientId: "test" });
+    await vi.waitFor(() => expect(row("soil")?.agent).toMatchObject({ title: "Soil data" }));
+    await tell({ do: "forget" });
+    hub.server = "srv_other";
+    hub.hosts = [{ server_id: "srv_other", state: "running" }];
+    await act({ do: "schedules_reload" });
+    expect(list().total).toBe(5);
+    await tell({ do: "connect", url: daemon.url, clientId: "test" });
+    await vi.waitFor(() => expect(list().sources[0]).toMatchObject({ why: { code: "not_here" } }));
+    expect(sent("agent_schedules").at(-1)).toEqual({ do: "agent_schedules", server_id: "srv_test" });
+    expect(list().total).toBe(2);
+  });
+
+  it("are read a few at a time, and not again without a reason", async () => {
+    let going = 0;
+    let most = 0;
+    await open({ before: () => { for (let i = 0; i < 9; i += 1) hub.schedule(`more-${i}`); } });
+    host.services.hub = async (ask) => {
+      most = Math.max(most, ++going);
+      await new Promise((resolve) => setImmediate(resolve));
+      going -= 1;
+      return hub.call((ask as { call: HubCall }).call);
+    };
+    await vi.waitFor(() => expect(sent("agent_schedule")).toHaveLength(12));
+    expect(most).toBeLessThanOrEqual(3);
+    for (const title of ["a", "b"]) daemon.agent(SOIL, { title });
+    await new Promise((resolve) => setTimeout(resolve, 300));
+    expect([sent("agent_schedules").length, sent("agent_schedule").length]).toEqual([1, 12]);
+  });
+
+  it("show their runs", async () => {
+    await open();
     await host.do({ do: "go", path: "sessions/schedules/paseo/soil" });
-    await vi.waitFor(() => expect(one()?.runs).toHaveLength(4));
-    expect(one().runs.map((r) => [r.state.code, r.state.label, r.text])).toEqual([
-      ["asks", "Waited for a permission", null], ["failed", "Failed", `${BUSY}!`], ["skipped", "Skipped, the agent was busy", null], ["succeeded", "Succeeded", "All is well."],
-    ]);
-    expect(one()).toMatchObject({ message: "Look after soil.", ends: null, hub: null, runs: [{ session: `sessions/${SOIL}`, archived: false }, {}, {}, {}] });
+    await vi.waitFor(() => expect(one()?.runs).toHaveLength(2));
+    expect(one().runs.map((r) => [r.state.label, r.text])).toEqual([["Succeeded", "All is well."], ["Failed", null]]);
+    expect(one()).toMatchObject({ message: "Look after soil.", ends: null, hub: null, runs: [{ session: `sessions/${SOIL}`, archived: false }, {}] });
     await host.do({ do: "go", path: "sessions/schedules/hub/bins" });
     expect(one()).toMatchObject({ path: "sessions/schedules/hub/bins", message: "The green one.", runs: [], hub: { labels: [] } });
     await host.do({ do: "go", path: "sessions/schedules/paseo/nothing" });
     expect(one()).toMatchObject({ schedule: null, loading: false });
   });
 
-  it("are paused and resumed", async () => {
+  it("are paused and resumed, with the check as it came", async () => {
     await open();
+    await filled();
+    const { check } = hub.agentSchedules.get("soil")!;
     expect(await act({ do: "pause", id: "soil" })).toMatchObject({ ok: true });
     expect(row("soil")).toMatchObject({ state: { code: "paused" }, next: null, can: ["run_now", "resume"], doing: null });
     expect(await act({ do: "resume", id: "soil" })).toMatchObject({ ok: true });
-    expect(row("soil")).toMatchObject({ state: { code: "active" }, next: at(12), can: ["run_now", "pause"] });
+    expect(row("soil")).toMatchObject({ state: { code: "active" }, can: ["run_now", "pause"] });
+    const [pause, resume] = sent("schedule_act");
+    expect(pause).toEqual({ do: "schedule_act", schedule: "soil", body: { request_id: expect.any(String), server_id: "srv_test", action: "pause", check } });
+    expect(resume!.body.request_id).not.toBe(pause!.body.request_id);
   });
 
-  it("run now is done when the run has started, not when it is over", async () => {
+  it("run now is done when the run has started, also of a paused one, and sent once for two presses", async () => {
     await open();
-    daemon.now = at(9);
-    const first = act({ do: "run_now", id: "seeds" });
-    expect(await act({ do: "run_now", id: "seeds" })).toMatchObject({ ok: false, problem: { code: "already_running" } });
+    await filled();
+    hub.now = at(9);
+    const first = act({ do: "run_now", id: "prices" });
+    expect(await act({ do: "run_now", id: "prices" })).toMatchObject(refused("already_running"));
     expect(await first).toMatchObject({ ok: true });
-    expect(row("seeds")).toMatchObject({ last: { state: { code: "running" } }, can: ["pause"], doing: null });
-    expect(await act({ do: "run_now", id: "seeds" })).toMatchObject({ ok: false, problem: { code: "already_running" } });
-    daemon.endRun("seeds");
-    await vi.waitFor(() => expect(row("seeds")).toMatchObject({ last: { state: { code: "succeeded" } }, can: ["run_now", "pause"] }));
-    expect(sent("run-once")).toBe(1);
+    expect(row("prices")).toMatchObject({ state: { code: "paused" }, last: { state: { code: "running" } }, can: ["resume"], doing: null });
+    expect(sent("schedule_act")).toHaveLength(1);
+    expect(await act({ do: "run_now", id: "prices" })).toMatchObject(refused("already_running"));
   });
 
-  it("run now is not sent for a busy agent or a finished schedule, and says when it uses up a run", async () => {
-    await open();
+  it("run now is not sent for a busy agent, and says when it uses up a run", async () => {
+    await open({ before: () => {
+      hub.schedule("seeds", { max_runs: 2, runs: [run("s1", 5, "succeeded")] });
+      hub.schedule("prices", { max_runs: 14 });
+      hub.schedule("soil", { max_runs: 90, runs: Array.from({ length: 20 }, (_, i) => run(`r${i}`, i, "succeeded")) });
+    } });
+    await vi.waitFor(() => expect(["seeds", "prices", "soil"].map((id) => row(id).runNote)).toEqual([
+      "This uses up its last run. After it the schedule is finished.", "This uses up one of its 14 runs; 13 are left.", "This uses up one of its 90 runs.",
+    ]));
     daemon.agent(SOIL, { status: "running" });
     await vi.waitFor(() => expect(JSON.stringify(host.part("sessions", "sessions"))).toContain('"busy":true'));
-    expect(await act({ do: "run_now", id: "soil" })).toMatchObject({ ok: false, problem: { code: "agent_busy" } });
-    daemon.schedule("seeds", { maxRuns: 2, runs: [run("s1", 5, "succeeded")] });
-    daemon.schedule("prices", { maxRuns: 14 });
-    await act({ do: "schedules_reload" });
-    await vi.waitFor(() => expect([row("seeds").runNote, row("prices").runNote]).toEqual(["This uses up its last run. After it the schedule is finished.", "This uses up one of its 14 runs; 13 are left."]));
-    daemon.schedule("seeds", { status: "completed" });
-    expect(await act({ do: "run_now", id: "seeds" })).toMatchObject({ ok: false, problem: { code: "schedule_finished" } });
-    await vi.waitFor(() => expect(row("seeds")).toMatchObject({ state: { code: "finished" }, can: [] }));
-    expect(sent("run-once")).toBe(0);
+    expect(await act({ do: "run_now", id: "soil" })).toMatchObject(refused("agent_busy"));
+    expect(sent("schedule_act")).toEqual([]);
   });
 
-  it("run now without an answer is not sent again, and what became of it is looked up after the reconnect", async () => {
-    await open();
-    daemon.nextRun = "cut";
-    expect(await act({ do: "run_now", id: "seeds" })).toMatchObject({ ok: false, problem: { code: "no_answer" } });
-    expect(row("seeds")).toMatchObject({ doing: { action: "run_now", state: "unknown" }, can: [] });
-    expect(await act({ do: "run_now", id: "seeds" })).toMatchObject({ ok: false });
-    await vi.waitFor(() => expect(row("seeds")).toMatchObject({ doing: null, last: { state: { code: "running" } } }), 4_000);
-    expect(sent("run-once")).toBe(1);
-  });
-
-  it("a run of a new agent that was read while it went on is over when its agent is gone, with one more reading", async () => {
+  it("are read again after a refusal", async () => {
     await open();
     await filled();
+    hub.schedule("seeds", { prompt: "Count the pots." });
+    expect(await act({ do: "run_now", id: "seeds" })).toMatchObject({ ...refused("schedule_changed"), refusal: { reason: "The schedule is another one now." } });
+    expect(row("seeds")).toMatchObject({ title: "Count the pots.", doing: null });
+    hub.schedule("seeds", { status: "finished" });
+    expect(await act({ do: "run_now", id: "seeds" })).toMatchObject(refused("schedule_finished"));
+    expect(row("seeds")).toMatchObject({ state: { code: "finished" }, can: [] });
+    hub.agentSchedules.delete("prices");
+    expect(await act({ do: "resume", id: "prices" })).toMatchObject(refused("not_found"));
+    expect(row("prices")).toBeUndefined();
+    refuse("schedule_act", 409, { ok: false, code: "agent_busy", error: "Its agent works." });
+    expect(await act({ do: "run_now", id: "soil" })).toMatchObject(refused("agent_busy"));
+    refuse("schedule_act", 429, { ok: false, code: "too_many", error: "10 an hour.", retry_after_s: 900 });
+    expect(await act({ do: "pause", id: "soil" })).toMatchObject(refused("too_often"));
+  });
+
+  it.each(["lost", "unheard"] as const)("run now without an answer is given again as the same request, and runs once: %s", async (how) => {
+    await open();
+    await filled();
+    hub.nextAct = how;
+    expect(await act({ do: "run_now", id: "seeds" })).toMatchObject(refused("no_answer"));
+    expect(row("seeds")).toMatchObject({ doing: { action: "run_now", state: "unknown" }, can: [] });
+    expect(await act({ do: "run_now", id: "seeds" })).toMatchObject(refused("no_answer"));
+    await vi.waitFor(() => expect(row("seeds")).toMatchObject({ doing: null, last: { state: { code: "running" } } }), 4_000);
+    const [first, second, ...more] = sent("schedule_act");
+    expect([second, more]).toEqual([first, []]);
+    expect(hub.agentSchedules.get("seeds")!.runs).toHaveLength(1);
+  });
+
+  it("run now without an answer is not given again once \"Only read\" is set or the list was read", async () => {
+    await open();
+    await filled();
+    hub.nextAct = "unheard";
+    await act({ do: "run_now", id: "seeds" });
+    hub.nextAct = "unheard";
+    await act({ do: "run_now", id: "prices" });
+    await tell({ do: "read_only", on: true });
+    await vi.waitFor(() => expect([row("seeds").doing, row("prices").doing]).toEqual([null, null]), 4_000);
+    await tell({ do: "read_only", on: false });
+    hub.nextAct = "unheard";
+    await act({ do: "run_now", id: "seeds" });
+    await act({ do: "schedules_reload" });
+    await vi.waitFor(() => expect(row("seeds").doing).toBeNull());
+    await new Promise((resolve) => setTimeout(resolve, 2_200));
+    expect(sent("schedule_act")).toHaveLength(3);
+  });
+
+  it("a run of a new agent is over when its agent is gone, with one more reading", async () => {
     const NEW = "5b0c1d6e-0000-4000-8000-000000000002";
+    await open();
+    await filled();
     daemon.agent(NEW, { status: "running" });
-    daemon.schedule("seeds", { runs: [run("s1", 9, "running", { agentId: NEW })] });
+    hub.schedule("seeds", { runs: [run("s1", 9, "running", { agent_id: NEW })] });
     await act({ do: "schedules_reload" });
     await vi.waitFor(() => expect(row("seeds")).toMatchObject({ last: { state: { code: "running" } }, can: ["pause"] }));
-    const before = sent("inspect");
+    await new Promise((resolve) => setTimeout(resolve, 200));
+    const before = sent("agent_schedule").length;
+    hub.endRun("seeds");
     daemon.remove(NEW);
-    // Paseo is slow to note the end: that costs one reading, however much else happens.
-    await vi.waitFor(() => expect(sent("inspect")).toBe(before + 1), 3_000);
+    await vi.waitFor(() => expect(row("seeds")).toMatchObject({ last: { state: { code: "succeeded" } }, can: ["run_now", "pause"] }), 3_000);
     for (const title of ["a", "b"]) daemon.agent(SOIL, { title });
     await new Promise((resolve) => setTimeout(resolve, 1_300));
-    expect(sent("inspect")).toBe(before + 1);
-
-    daemon.schedule("seeds", { runs: [run("s1", 9, "succeeded", { agentId: NEW }), run("s2", 10, "running", { agentId: NEW })] });
-    await act({ do: "schedules_reload" });
-    daemon.schedule("seeds", { runs: [run("s1", 9, "succeeded", { agentId: NEW }), run("s2", 10, "succeeded", { agentId: NEW })] });
-    await vi.waitFor(() => expect(row("seeds")).toMatchObject({ last: { at: at(10), state: { code: "succeeded" } }, can: ["run_now", "pause"] }), 3_000);
-  });
-
-  it("run now that nothing is heard of stays unknown and holds back the next press", async () => {
-    await open();
-    await filled();
-    daemon.nextRun = "lost";
-    const real = setTimeout;
-    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"], shouldAdvanceTime: true, advanceTimeDelta: 200 });
-    const first = act({ do: "run_now", id: "seeds" });
-    let end: Awaited<typeof first> | undefined;
-    void first.then((result) => (end = result));
-    // The computer answers in real time, so the faked one must not run away from it.
-    for (const until = Date.now() + 4_000; !end && Date.now() < until; ) {
-      await vi.advanceTimersByTimeAsync(100);
-      await new Promise((resolve) => real(resolve, 5));
-    }
-    expect(end).toMatchObject({ ok: false, problem: { code: "no_answer" } });
-    expect(await act({ do: "run_now", id: "seeds" })).toMatchObject({ ok: false, problem: { code: "no_answer" } });
-    expect(row("seeds")).toMatchObject({ doing: { state: "unknown" }, can: [] });
-    expect(sent("run-once")).toBe(1);
+    expect(sent("agent_schedule")).toHaveLength(before + 1);
   });
 
   it("have their rules in words", () => {
