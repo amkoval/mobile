@@ -57,7 +57,7 @@ export const readHosts = (answer: HubAnswer): HubHosts | null => (answer.status 
 export const readFolders = (answer: HubAnswer): HubFolders => read(Folders, answer);
 export const readWaiting = (answer: HubAnswer): HubWaiting => read(Waiting, answer);
 
-function read<T extends z.ZodType>(schema: T, { status, body }: HubAnswer): z.infer<T> {
+export function read<T extends z.ZodType>(schema: T, { status, body }: HubAnswer): z.infer<T> {
   if (status !== 200) throw new AppProblem(plainCode(status));
   const { success, data } = schema.safeParse(body);
   // Not a part of it: what is left out could be the one that waits.

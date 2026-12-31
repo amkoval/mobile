@@ -12,6 +12,9 @@ import type { Entry, Page } from "./transcript.ts";
 
 type TimelinePage = Awaited<ReturnType<DaemonClient["fetchAgentTimeline"]>>;
 export type TimelineItem = TimelinePage["entries"][number]["item"];
+type ScheduleReply = Awaited<ReturnType<DaemonClient["scheduleInspect"]>>;
+export type PaseoScheduleRuns = NonNullable<ScheduleReply["schedule"]>;
+export type PaseoSchedule = Omit<PaseoScheduleRuns, "runs">;
 type RawPermission = AgentSnapshotPayload["pendingPermissions"][number];
 export type PermissionAnswer = Parameters<DaemonClient["respondToPermission"]>[2];
 
@@ -29,6 +32,8 @@ export const PASEO_VERSION = own.dependencies["@getpaseo/client"];
 /** Everything this module is allowed to do. The daemon refuses the rest, whatever the credential could do. */
 const READ = ["daemon.read", "workspace.read"] as const;
 const PERMISSIONS = [...READ, "workspace.write"] as const;
+/** The only right with which Paseo gives its schedules, also only to read them. It allows more than this module does. */
+const SCHEDULES = "automation.manage";
 const PAGE = 200;
 /** One channel of 16-bit numbers, the lower byte first. Every piece has to name it as the start did. */
 const SOUND = "audio/pcm;rate=16000;bits=16";
@@ -46,8 +51,21 @@ export interface Dictation {
   cancel(): void;
 }
 
+/** Why a call about schedules failed. */
+export class ScheduleRefusal extends Error {
+  readonly code: "not_allowed" | "already_running" | "schedule_finished" | "not_found" | "no_answer" | "failed";
+  constructor(code: ScheduleRefusal["code"], message: string) {
+    super(message);
+    this.code = code;
+  }
+}
+
+/** All there is for schedules: none is made, changed or deleted from here. */
+export type ScheduleLink = Pick<PaseoLink, "online" | "schedules" | "schedule" | "pauseSchedule" | "resumeSchedule" | "runSchedule">;
+
 export class PaseoLink {
   readonly readOnly: boolean;
+  private readonly asksSchedules: boolean;
   private readonly client: DaemonClient;
   private readonly statusListeners = new Set<(status: ConnectionStatus) => void>();
   private refused: ConnectionStatus["problem"];
@@ -56,15 +74,17 @@ export class PaseoLink {
   /** The questions as the provider sent them; an answer returns them with the answers added. */
   private readonly questions = new Map<string, RawPermission[]>();
 
-  constructor(options: ConnectOptions) {
+  /** `schedules`: ask for the right to them. Never together with `readOnly`. */
+  constructor(options: ConnectOptions, { schedules = false } = {}) {
     const target = targetOf(options);
     this.readOnly = options.readOnly === true;
+    this.asksSchedules = schedules && !this.readOnly;
     this.client = new DaemonClient({
       ...target,
       clientId: options.clientId,
       clientType: options.clientType ?? "mobile",
       ...(options.password ? { password: options.password } : {}),
-      sessionPermissions: [...(options.readOnly ? READ : PERMISSIONS)],
+      sessionPermissions: [...(this.readOnly ? READ : PERMISSIONS), ...(this.asksSchedules ? [SCHEDULES] as const : [])],
       reconnect: { enabled: true, baseDelayMs: 1_000, maxDelayMs: 30_000 },
       suppressSendErrors: true,
       // The library logs addresses and message bodies; nothing of that belongs in an app log.
@@ -365,9 +385,59 @@ export class PaseoLink {
     };
   }
 
+  get scheduleRight(): "not_asked" | "not_given" | "asked" {
+    if (!this.asksSchedules) return "not_asked";
+    const given = this.client.getLastServerInfoMessage()?.permissions;
+    return given && !given.includes(SCHEDULES) ? "not_given" : "asked";
+  }
+
+  async schedules(): Promise<PaseoSchedule[]> {
+    const { schedules, error } = await this.askSchedules(() => this.client.scheduleList());
+    if (error) throw refusalOf(error);
+    return schedules;
+  }
+
+  /** One with its runs. */
+  async schedule(id: string): Promise<PaseoScheduleRuns> {
+    const { schedule, error } = await this.askSchedules(() => this.client.scheduleInspect({ id }));
+    if (error || !schedule) throw refusalOf(error ?? "Schedule not found");
+    return schedule;
+  }
+
+  async pauseSchedule(id: string): Promise<void> {
+    const { error } = await this.askSchedules(() => this.client.schedulePause({ id }));
+    if (error) throw refusalOf(error);
+  }
+
+  async resumeSchedule(id: string): Promise<void> {
+    const { error } = await this.askSchedules(() => this.client.scheduleResume({ id }));
+    if (error) throw refusalOf(error);
+  }
+
+  /** Answered when the run is over; `no_answer` after a minute, while it goes on. */
+  async runSchedule(id: string): Promise<void> {
+    const { error } = await this.askSchedules(() => this.client.scheduleRunOnce({ id }));
+    if (error) throw refusalOf(error);
+  }
+
+  private async askSchedules<T>(call: () => Promise<T>): Promise<T> {
+    if (!this.asksSchedules) throw new ScheduleRefusal("not_allowed", "This connection did not ask for the right to schedules.");
+    return call().catch((error: unknown) => {
+      throw refusalOf(error);
+    });
+  }
+
   async markSeen(id: string): Promise<void> {
     await this.client.clearAgentAttention(id).catch(rethrow);
   }
+}
+
+function refusalOf(error: unknown): ScheduleRefusal {
+  if ((error as { code?: unknown } | null)?.code === "access_denied") return new ScheduleRefusal("not_allowed", "The computer does not give the right to schedules.");
+  const { code, message } = problemOf(typeof error === "string" ? new Error(error) : error);
+  if (code === "not_connected") return new ScheduleRefusal("no_answer", message);
+  const found = /already running/i.test(message) ? "already_running" : /already completed/i.test(message) ? "schedule_finished" : code === "not_found" ? code : "failed";
+  return new ScheduleRefusal(found, message);
 }
 
 function targetOf(options: ConnectOptions) {

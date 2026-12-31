@@ -7,6 +7,8 @@ import { Agents } from "./agents.ts";
 import { isAgentAction } from "./agents-contract.ts";
 import { Action, LABELS, Part, Told } from "./contract.ts";
 import { Dictating } from "./dictation.ts";
+import { SCHEDULE_ROUTES, Schedules } from "./schedules.ts";
+import { isScheduleAction } from "./schedules-contract.ts";
 
 type Talk = Extract<Event, { type: "conversation" }>;
 
@@ -17,11 +19,11 @@ export const sessions = defineModule({
   order: 30,
   platforms: ["android", "windows"],
   // `sessions/coordinator` is the session of the AI Hub coordinator, whichever it is now.
-  routes: ["sessions", "sessions/coordinator", "sessions/:session"],
+  routes: ["sessions", "sessions/coordinator", ...SCHEDULE_ROUTES, "sessions/:session"],
   services: ["paseo", "save", "link", "review", "microphone", "dictation", "hub"],
   permissions: ["microphone"],
-  // Not a change of a folder, which may have been made, nor `persistent`, which starts something.
-  repeat: ["view", "draft", "send", "agents", "filter", "fold", "folder_new", "move", "label", "keep"],
+  // Not a change of a folder, which may have been made, nor `persistent` and `run_now`, which start something.
+  repeat: ["view", "draft", "send", "agents", "filter", "fold", "folder_new", "move", "label", "keep", "schedules_filter", "schedules_reload", "pause", "resume"],
   action: Action,
   part: Part,
   told: Told,
@@ -43,12 +45,14 @@ class Sessions implements Module<Action, Told> {
   private inFront = false;
   private readonly dictating: Dictating;
   private readonly agents: Agents;
+  private readonly schedules: Schedules;
 
   constructor(context: Context<Part>) {
     this.context = context;
     this.core = context.paseo((event) => this.take(event));
     this.dictating = new Dictating(context, this.core, (part) => this.keep(part));
     this.agents = new Agents(context, () => this.core);
+    this.schedules = new Schedules(context, () => this.core, { mayChange: () => this.agents.mayChange(), reads: () => this.agents.reads });
     const problems = Object.fromEntries(Codes.options.map((code) => [code, trouble(code).label])) as Record<ProblemCode, string>;
     this.keep({ type: "labels", ...LABELS, problems });
     // Without a saved computer nothing else would say it. With one, `connect` comes before a window sees this.
@@ -56,10 +60,12 @@ class Sessions implements Module<Action, Told> {
     void this.run({ do: "start", contract: CONTRACT, saved: context.saved() }).catch(context.failed);
   }
 
-  show({ route, params }: Place): void {
+  show(place: Place): void {
+    const { route, params } = place;
     if (!this.inFront) void this.run({ do: "wake" }).catch(this.context.failed);
     this.inFront = true;
     this.agents.front(true);
+    this.schedules.place(place);
     this.wanted = route === "sessions/coordinator" ? COORDINATOR : (params.session ?? null);
     this.follow();
   }
@@ -67,12 +73,14 @@ class Sessions implements Module<Action, Told> {
   hide(): void {
     this.inFront = false;
     this.agents.front(false);
+    this.schedules.place(null);
     void this.run({ do: "background" }).catch(this.context.failed);
   }
 
   stop(): void {
     this.dictating.drop();
     this.agents.off();
+    this.schedules.stop();
     void this.run({ do: "disconnect" }).catch(() => {});
   }
 
@@ -80,10 +88,12 @@ class Sessions implements Module<Action, Told> {
     this.agents.off();
     for (const part of this.parts.values()) this.context.show(part);
     if (this.talk) this.context.show({ ...this.talk, reset: true, items: [...this.items.values()], removed: [] });
+    this.schedules.attach();
   }
 
   async act(action: Action, again: boolean): Promise<Done | void> {
     if (isAgentAction(action)) return this.agents.act(action);
+    if (isScheduleAction(action)) return this.schedules.act(action);
     // The computer refuses too, but a message would wait here, and go out with a later connection that may write.
     if (WRITES.has(action.do)) this.agents.mayChange();
     switch (action.do) {
@@ -128,10 +138,16 @@ class Sessions implements Module<Action, Told> {
   async tell(command: Told): Promise<void> {
     if (command.do === "sound") return this.dictating.add(command.audio);
     if (command.do === "silent") return this.dictating.write();
-    if (command.do === "read_only") return this.agents.readOnly("host", command.on);
+    if (command.do === "read_only") {
+      this.agents.readOnly("host", command.on);
+      return this.schedules.rights();
+    }
+    if (command.do === "schedules") return this.core.askSchedules(command.on);
     if (command.do === "connect") this.agents.readOnly("computer", command.readOnly === true);
     if (command.do === "answer") this.agents.mayChange();
     if (command.do === "forget") this.opened = null;
+    // Before it: the lists are read again during the connect.
+    if (command.do === "connect" || command.do === "forget") this.schedules.forget();
     await this.run(command);
     if (command.do === "forget") this.agents.forget();
     this.follow();
@@ -198,11 +214,13 @@ class Sessions implements Module<Action, Told> {
       case "sessions":
         this.keep(event);
         this.agents.sessions();
+        this.schedules.sessions();
         if (this.wanted === COORDINATOR && !this.opened) this.follow();
         return;
       case "connection":
         this.keep(event);
-        return this.agents.connection(event.status.state === "online");
+        this.agents.connection(event.status.state === "online");
+        return this.schedules.connection(event.status.state === "online");
       default:
         return this.keep(event);
     }

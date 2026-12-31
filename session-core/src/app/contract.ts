@@ -56,6 +56,10 @@ const PROBLEMS = {
   server_not_supported: "AI Hub does not run on this computer.",
   not_supported: "AI Hub on this computer is too old for this.",
   server_offline: "The computer does not answer AI Hub.",
+  already_running: "It is already running.",
+  agent_busy: "Its agent is working now. Try again when it is done.",
+  schedule_finished: "This schedule is finished and cannot run any more.",
+  not_allowed: "The computer does not allow this connection to use schedules.",
   no_answer: "The computer did not answer. It may have been done; look before you try again.",
   failed: "Something went wrong.",
 } satisfies Record<ProblemCode, string> & Record<string, string>;
@@ -67,7 +71,7 @@ export const AppProblemCode = named(
   "What went wrong: the codes of the session contract, and those of the app. not_declared: the module did not declare the service. " +
     "unavailable: this host does not have it. no_hub: the user has not connected this app to the hub. not_known: the hub was reached, but has not been told yet. " +
     "no_microphone, no_sound, no_dictation, no_words: why a dictation gave no text. low_memory: the host does not let one start now. interrupted: the core ended before it was done; it was not tried again. " +
-    "invalid to no_answer: why the hub refused a change of a folder or an agent; see `refusal` of the result.",
+    "invalid to no_answer: why the hub refused a change of a folder or an agent; see `refusal` of the result. already_running to not_allowed: why a schedule was not run, paused or resumed.",
 );
 
 /** A code with its text. */
@@ -133,6 +137,7 @@ export const HubCall = named(
     call("folders", "GET /phone/folders", {}),
     call("hosts", "GET /phone/hosts", {}),
     call("waiting", "GET /phone/waiting", {}),
+    call("schedules", "GET /phone/schedules?ended=true. Only read: there is no request that changes one.", {}),
     call("folder_new", "POST /phone/folders", { body: z.strictObject({ name: z.string(), parent: z.string().nullable().optional(), ...change, request_id: z.uuid() }) }),
     call("folder_change", "POST /phone/folders/{folder}", {
       folder: folderId,

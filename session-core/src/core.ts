@@ -3,7 +3,7 @@ import { Command, CONTRACT, type Event, type Outgoing, Problem, type Result, typ
 import { Conversation, toItem } from "./conversation.ts";
 import { buildView, rowOf } from "./grouping.ts";
 import { Outbox } from "./outbox.ts";
-import { type Dictation, type Listed, PASEO_VERSION, PaseoLink, problemOf } from "./paseo.ts";
+import { type Dictation, type Listed, PASEO_VERSION, PaseoLink, problemOf, type ScheduleLink } from "./paseo.ts";
 
 type Done = Omit<Extract<Result, { ok: true }>, "type" | "id" | "ok">;
 type Do<N extends Command["do"]> = Extract<Command, { do: N }>;
@@ -22,6 +22,8 @@ export class SessionCore {
   private readonly emit: (event: Event) => void;
   private started = false;
   private link: PaseoLink | null = null;
+  /** The one place where the right to schedules is asked for. It stays off until the host says otherwise. */
+  private asksSchedules = false;
   private stopList: () => void = () => {};
   private readonly outbox: Outbox;
   private conversation: Conversation | null = null;
@@ -84,6 +86,19 @@ export class SessionCore {
   /** Not a command: the sound goes straight through, and is kept nowhere. */
   dictate(heard: (text: string) => void): Dictation {
     return this.connected().dictate(heard);
+  }
+
+  /** Not a command. Holds from the next `connect` on, and never for one with `readOnly`. */
+  askSchedules(on: boolean): void {
+    this.asksSchedules = on;
+  }
+
+  scheduleRight(): PaseoLink["scheduleRight"] {
+    return this.link?.scheduleRight ?? (this.asksSchedules ? "asked" : "not_asked");
+  }
+
+  scheduleLink(): ScheduleLink | null {
+    return this.link;
   }
 
   private async run(command: Command): Promise<Done | void> {
@@ -161,7 +176,7 @@ export class SessionCore {
 
   private connect(options: Do<"connect">): void {
     // Made first: a pairing link that cannot be read leaves the present connection alone.
-    const link = new PaseoLink(options);
+    const link = new PaseoLink(options, { schedules: this.asksSchedules });
     this.dropLink();
     this.link = link;
     link.onStatus((status) => {

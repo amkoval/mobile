@@ -28,6 +28,10 @@ export class FakeHub {
   hosts: Json[];
   /** What waits besides the requests in the sessions, as items of the hub. */
   items: Json[] = [];
+  /** What `/phone/schedules` gives. */
+  schedules: Json[] = [];
+  /** The automatic work is stopped. */
+  stopped = false;
   /** Agents of other computers with what waits there. */
   elsewhere: Json[] = [];
   /** What `/phone/objectives` gives. */
@@ -92,6 +96,8 @@ export class FakeHub {
         return { hosts: this.hosts };
       case "waiting":
         return this.waiting();
+      case "schedules":
+        return { schedules: this.schedules, stopped: this.stopped, home: null };
       case "folder_new":
         return this.create(call.body as Json);
       case "folder_change":
@@ -244,6 +250,7 @@ function callOf(route: string, body: any): HubCall | null {
     "GET /phone/folders": { do: "folders" },
     "GET /phone/hosts": { do: "hosts" },
     "GET /phone/waiting": { do: "waiting" },
+    "GET /phone/schedules?ended=true": { do: "schedules" },
     "POST /phone/folders": { do: "folder_new", body },
     "POST /phone/agents/move": { do: "move", body },
     "POST /phone/sessions/label": { do: "label", body },

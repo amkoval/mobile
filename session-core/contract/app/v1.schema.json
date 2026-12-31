@@ -1059,6 +1059,140 @@
           ],
           "additionalProperties": false,
           "description": "Has an agent woken every 30 minutes until its work is done, which uses what its provider allows. Ask the user before it is switched on."
+        },
+        {
+          "type": "object",
+          "properties": {
+            "do": {
+              "type": "string",
+              "const": "schedules_filter"
+            },
+            "source": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "enum": [
+                    "paseo",
+                    "hub"
+                  ]
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "does": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "enum": [
+                    "wakes",
+                    "starts",
+                    "reminds",
+                    "home",
+                    "chat"
+                  ]
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "state": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "enum": [
+                    "active",
+                    "failed",
+                    "paused",
+                    "finished"
+                  ]
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            }
+          },
+          "required": [
+            "do",
+            "source",
+            "does",
+            "state"
+          ],
+          "additionalProperties": false,
+          "description": "Filters the part `schedules`. Null: all. Not kept."
+        },
+        {
+          "type": "object",
+          "properties": {
+            "do": {
+              "type": "string",
+              "const": "schedules_reload"
+            }
+          },
+          "required": [
+            "do"
+          ],
+          "additionalProperties": false,
+          "description": "Reads the schedules again. Opening the place reads them anyway."
+        },
+        {
+          "type": "object",
+          "properties": {
+            "do": {
+              "type": "string",
+              "const": "run_now"
+            },
+            "id": {
+              "type": "string",
+              "description": "`id` of a schedule of `paseo`."
+            }
+          },
+          "required": [
+            "do",
+            "id"
+          ],
+          "additionalProperties": false,
+          "description": "Runs a schedule once, now. Done means started, not finished. `agent_busy`: its agent works, and nothing was sent. `no_answer`: it may have started."
+        },
+        {
+          "type": "object",
+          "properties": {
+            "do": {
+              "type": "string",
+              "const": "pause"
+            },
+            "id": {
+              "type": "string",
+              "description": "`id` of a schedule of `paseo`."
+            }
+          },
+          "required": [
+            "do",
+            "id"
+          ],
+          "additionalProperties": false,
+          "description": "A run that goes on is not stopped."
+        },
+        {
+          "type": "object",
+          "properties": {
+            "do": {
+              "type": "string",
+              "const": "resume"
+            },
+            "id": {
+              "type": "string",
+              "description": "`id` of a schedule of `paseo`."
+            }
+          },
+          "required": [
+            "do",
+            "id"
+          ],
+          "additionalProperties": false
         }
       ],
       "description": "Actions of the module sessions. Those of the session contract mean the same as there."
@@ -1649,10 +1783,14 @@
         "server_not_supported",
         "not_supported",
         "server_offline",
+        "already_running",
+        "agent_busy",
+        "schedule_finished",
+        "not_allowed",
         "no_answer",
         "failed"
       ],
-      "description": "What went wrong: the codes of the session contract, and those of the app. not_declared: the module did not declare the service. unavailable: this host does not have it. no_hub: the user has not connected this app to the hub. not_known: the hub was reached, but has not been told yet. no_microphone, no_sound, no_dictation, no_words: why a dictation gave no text. low_memory: the host does not let one start now. interrupted: the core ended before it was done; it was not tried again. invalid to no_answer: why the hub refused a change of a folder or an agent; see `refusal` of the result."
+      "description": "What went wrong: the codes of the session contract, and those of the app. not_declared: the module did not declare the service. unavailable: this host does not have it. no_hub: the user has not connected this app to the hub. not_known: the hub was reached, but has not been told yet. no_microphone, no_sound, no_dictation, no_words: why a dictation gave no text. low_memory: the host does not let one start now. interrupted: the core ended before it was done; it was not tried again. invalid to no_answer: why the hub refused a change of a folder or an agent; see `refusal` of the result. already_running to not_allowed: why a schedule was not run, paused or resumed."
     },
     "Objective": {
       "type": "object",
@@ -2700,6 +2838,546 @@
             "others"
           ],
           "description": "The agents in their folders. Comes after the action `agents`, and then on each change. Holds everything the first screens need."
+        },
+        {
+          "type": "object",
+          "properties": {
+            "type": {
+              "type": "string",
+              "const": "schedules"
+            },
+            "sources": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "source": {
+                    "type": "object",
+                    "properties": {
+                      "code": {
+                        "type": "string",
+                        "enum": [
+                          "paseo",
+                          "hub"
+                        ]
+                      },
+                      "label": {
+                        "type": "string"
+                      }
+                    },
+                    "required": [
+                      "code",
+                      "label"
+                    ]
+                  },
+                  "current": {
+                    "type": "boolean",
+                    "description": "False: not read yet, or from before the connection was lost."
+                  },
+                  "at": {
+                    "anyOf": [
+                      {
+                        "type": "string",
+                        "description": "ISO 8601, UTC"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ],
+                    "description": "When it was read."
+                  },
+                  "problem": {
+                    "anyOf": [
+                      {
+                        "$ref": "#/$defs/Trouble"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  },
+                  "why": {
+                    "anyOf": [
+                      {
+                        "type": "object",
+                        "properties": {
+                          "code": {
+                            "type": "string",
+                            "enum": [
+                              "not_asked",
+                              "read_only",
+                              "not_given"
+                            ]
+                          },
+                          "label": {
+                            "type": "string"
+                          }
+                        },
+                        "required": [
+                          "code",
+                          "label"
+                        ]
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ],
+                    "description": "Set when its schedules are not shown because of a missing right. To show as one line; it is no error."
+                  }
+                },
+                "required": [
+                  "source",
+                  "current",
+                  "at",
+                  "problem",
+                  "why"
+                ]
+              }
+            },
+            "loading": {
+              "type": "boolean"
+            },
+            "readOnly": {
+              "type": "boolean",
+              "const": true
+            },
+            "stopped": {
+              "type": "boolean",
+              "description": "The automatic work of AI Hub is stopped: its tasks at home start nothing."
+            },
+            "total": {
+              "type": "integer",
+              "minimum": -9007199254740991,
+              "maximum": 9007199254740991,
+              "description": "Without the filter."
+            },
+            "filter": {
+              "type": "object",
+              "properties": {
+                "source": {
+                  "anyOf": [
+                    {
+                      "type": "string",
+                      "enum": [
+                        "paseo",
+                        "hub"
+                      ]
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                },
+                "does": {
+                  "anyOf": [
+                    {
+                      "type": "string",
+                      "enum": [
+                        "wakes",
+                        "starts",
+                        "reminds",
+                        "home",
+                        "chat"
+                      ]
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                },
+                "state": {
+                  "anyOf": [
+                    {
+                      "type": "string",
+                      "enum": [
+                        "active",
+                        "failed",
+                        "paused",
+                        "finished"
+                      ]
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                }
+              },
+              "required": [
+                "source",
+                "does",
+                "state"
+              ]
+            },
+            "choices": {
+              "type": "object",
+              "properties": {
+                "source": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "properties": {
+                      "code": {
+                        "type": "string",
+                        "enum": [
+                          "paseo",
+                          "hub"
+                        ]
+                      },
+                      "label": {
+                        "type": "string"
+                      },
+                      "count": {
+                        "type": "integer",
+                        "minimum": -9007199254740991,
+                        "maximum": 9007199254740991
+                      }
+                    },
+                    "required": [
+                      "code",
+                      "label",
+                      "count"
+                    ]
+                  }
+                },
+                "does": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "properties": {
+                      "code": {
+                        "type": "string",
+                        "enum": [
+                          "wakes",
+                          "starts",
+                          "reminds",
+                          "home",
+                          "chat"
+                        ]
+                      },
+                      "label": {
+                        "type": "string"
+                      },
+                      "count": {
+                        "type": "integer",
+                        "minimum": -9007199254740991,
+                        "maximum": 9007199254740991
+                      }
+                    },
+                    "required": [
+                      "code",
+                      "label",
+                      "count"
+                    ]
+                  }
+                },
+                "state": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "properties": {
+                      "code": {
+                        "type": "string",
+                        "enum": [
+                          "active",
+                          "failed",
+                          "paused",
+                          "finished"
+                        ]
+                      },
+                      "label": {
+                        "type": "string"
+                      },
+                      "count": {
+                        "type": "integer",
+                        "minimum": -9007199254740991,
+                        "maximum": 9007199254740991
+                      }
+                    },
+                    "required": [
+                      "code",
+                      "label",
+                      "count"
+                    ]
+                  }
+                }
+              },
+              "required": [
+                "source",
+                "does",
+                "state"
+              ]
+            },
+            "schedules": {
+              "type": "array",
+              "items": {
+                "$ref": "#/$defs/Schedule"
+              },
+              "description": "Those of the filter: the next run first, then the paused ones, then the finished ones, the newest first."
+            }
+          },
+          "required": [
+            "type",
+            "sources",
+            "loading",
+            "stopped",
+            "total",
+            "filter",
+            "choices",
+            "schedules"
+          ],
+          "description": "The list. Comes while the place is `sessions/schedules` or a schedule of it."
+        },
+        {
+          "type": "object",
+          "properties": {
+            "type": {
+              "type": "string",
+              "const": "schedule"
+            },
+            "path": {
+              "type": "string"
+            },
+            "loading": {
+              "type": "boolean"
+            },
+            "problem": {
+              "anyOf": [
+                {
+                  "$ref": "#/$defs/Trouble"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Its runs could not be read."
+            },
+            "schedule": {
+              "anyOf": [
+                {
+                  "$ref": "#/$defs/Schedule"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Null when not `loading`: it does not exist, or cannot be read; see `sources`."
+            },
+            "message": {
+              "description": "What the agent gets, or the text of the reminder or task.",
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "ends": {
+              "anyOf": [
+                {
+                  "type": "object",
+                  "properties": {
+                    "at": {
+                      "anyOf": [
+                        {
+                          "type": "string",
+                          "description": "ISO 8601, UTC"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    "times": {
+                      "anyOf": [
+                        {
+                          "type": "integer",
+                          "minimum": -9007199254740991,
+                          "maximum": 9007199254740991
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    }
+                  },
+                  "required": [
+                    "at",
+                    "times"
+                  ]
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Null: never."
+            },
+            "runs": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "id": {
+                    "type": "string"
+                  },
+                  "at": {
+                    "type": "string",
+                    "description": "ISO 8601, UTC"
+                  },
+                  "ended": {
+                    "anyOf": [
+                      {
+                        "type": "string",
+                        "description": "ISO 8601, UTC"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  },
+                  "state": {
+                    "type": "object",
+                    "properties": {
+                      "code": {
+                        "type": "string",
+                        "enum": [
+                          "running",
+                          "succeeded",
+                          "failed",
+                          "skipped",
+                          "asks"
+                        ]
+                      },
+                      "label": {
+                        "type": "string"
+                      }
+                    },
+                    "required": [
+                      "code",
+                      "label"
+                    ],
+                    "description": "skipped and asks are no failures, and only set when the words of Paseo leave no doubt. asks: what was recorded when the run ended; the label says whether the agent still waits."
+                  },
+                  "text": {
+                    "description": "The first 200 characters of its result, or of the words of Paseo why it failed.",
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  },
+                  "session": {
+                    "description": "The place of its conversation.",
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  },
+                  "archived": {
+                    "type": "boolean",
+                    "description": "The agent is no longer in the list. Paseo archives one that a schedule started after its run, unless told otherwise."
+                  }
+                },
+                "required": [
+                  "id",
+                  "at",
+                  "ended",
+                  "state",
+                  "text",
+                  "session",
+                  "archived"
+                ]
+              },
+              "description": "The newest first, at most 50. Empty for one of the hub."
+            },
+            "hub": {
+              "anyOf": [
+                {
+                  "type": "object",
+                  "properties": {
+                    "activeHours": {
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
+                    "runsAs": {
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
+                    "missed": {
+                      "anyOf": [
+                        {
+                          "type": "object",
+                          "properties": {
+                            "run": {
+                              "type": "string",
+                              "enum": [
+                                "latest",
+                                "all"
+                              ]
+                            },
+                            "maxLateMin": {
+                              "type": "integer",
+                              "minimum": -9007199254740991,
+                              "maximum": 9007199254740991
+                            }
+                          },
+                          "required": [
+                            "run",
+                            "maxLateMin"
+                          ]
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    "labels": {
+                      "type": "array",
+                      "items": {
+                        "type": "string"
+                      }
+                    },
+                    "madeBy": {
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
+                    "changedBy": {
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    }
+                  },
+                  "required": [
+                    "activeHours",
+                    "runsAs",
+                    "missed",
+                    "labels",
+                    "madeBy",
+                    "changedBy"
+                  ]
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Only for one of the hub. It is changed in the AI Hub app."
+            }
+          },
+          "required": [
+            "type",
+            "path",
+            "loading",
+            "problem",
+            "schedule",
+            "message",
+            "ends",
+            "runs",
+            "hub"
+          ],
+          "description": "The opened schedule."
         }
       ],
       "description": "Parts of the module sessions: events of the session contract. `conversation` adds to the one before, as described there; the others replace it."
@@ -3262,6 +3940,267 @@
         "can"
       ]
     },
+    "Schedule": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string"
+        },
+        "path": {
+          "type": "string",
+          "description": "The place that opens it."
+        },
+        "source": {
+          "type": "object",
+          "properties": {
+            "code": {
+              "type": "string",
+              "enum": [
+                "paseo",
+                "hub"
+              ]
+            },
+            "label": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "code",
+            "label"
+          ]
+        },
+        "title": {
+          "type": "string"
+        },
+        "state": {
+          "type": "object",
+          "properties": {
+            "code": {
+              "type": "string",
+              "enum": [
+                "active",
+                "paused",
+                "finished"
+              ]
+            },
+            "label": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "code",
+            "label"
+          ]
+        },
+        "does": {
+          "type": "object",
+          "properties": {
+            "code": {
+              "type": "string",
+              "enum": [
+                "wakes",
+                "starts",
+                "reminds",
+                "home",
+                "chat"
+              ]
+            },
+            "label": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "code",
+            "label"
+          ]
+        },
+        "agent": {
+          "anyOf": [
+            {
+              "type": "object",
+              "properties": {
+                "path": {
+                  "type": "string"
+                },
+                "title": {
+                  "description": "Null: not in the list of agents.",
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                }
+              },
+              "required": [
+                "path",
+                "title"
+              ]
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "The agent it wakes."
+        },
+        "rule": {
+          "type": "string",
+          "description": "When it runs, in words."
+        },
+        "zone": {
+          "description": "The time zone of the rule.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "next": {
+          "anyOf": [
+            {
+              "type": "string",
+              "description": "ISO 8601, UTC"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "startsNothing": {
+          "type": "boolean",
+          "description": "A task at home while the automatic work of AI Hub is stopped."
+        },
+        "last": {
+          "anyOf": [
+            {
+              "type": "object",
+              "properties": {
+                "known": {
+                  "type": "boolean",
+                  "description": "False: the hub does not tell it here."
+                },
+                "at": {
+                  "anyOf": [
+                    {
+                      "type": "string",
+                      "description": "ISO 8601, UTC"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                },
+                "state": {
+                  "anyOf": [
+                    {
+                      "type": "object",
+                      "properties": {
+                        "code": {
+                          "type": "string",
+                          "enum": [
+                            "running",
+                            "succeeded",
+                            "failed",
+                            "skipped",
+                            "asks"
+                          ]
+                        },
+                        "label": {
+                          "type": "string"
+                        }
+                      },
+                      "required": [
+                        "code",
+                        "label"
+                      ],
+                      "description": "skipped and asks are no failures, and only set when the words of Paseo leave no doubt. asks: what was recorded when the run ended; the label says whether the agent still waits."
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ],
+                  "description": "Null: not read, or not read yet. The list comes first."
+                }
+              },
+              "required": [
+                "known",
+                "at",
+                "state"
+              ]
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "The last run. Null: none yet."
+        },
+        "can": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "enum": [
+              "run_now",
+              "pause",
+              "resume"
+            ]
+          },
+          "description": "What can be done now. Nothing for one of the hub, with `readOnly`, or while `doing` is there."
+        },
+        "runNote": {
+          "description": "To say before `run_now`: that it uses up one of a limited number of runs.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "doing": {
+          "anyOf": [
+            {
+              "type": "object",
+              "properties": {
+                "action": {
+                  "type": "string",
+                  "enum": [
+                    "run_now",
+                    "pause",
+                    "resume"
+                  ]
+                },
+                "state": {
+                  "type": "string",
+                  "enum": [
+                    "sending",
+                    "unknown"
+                  ]
+                }
+              },
+              "required": [
+                "action",
+                "state"
+              ]
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "unknown: there was no answer, so it may have been done. It is looked up once when the connection is back, and never sent again."
+        }
+      },
+      "required": [
+        "id",
+        "path",
+        "source",
+        "title",
+        "state",
+        "does",
+        "agent",
+        "rule",
+        "zone",
+        "next",
+        "startsNothing",
+        "last",
+        "can",
+        "runNote",
+        "doing"
+      ]
+    },
     "Refusal": {
       "type": "object",
       "properties": {
@@ -3742,6 +4681,24 @@
           ],
           "additionalProperties": false,
           "description": "Whether the user asked that nothing is changed. Holds for the hub too, also without a computer; `connect` with `readOnly` does the same while it is connected so. Before `connect`. Not sent: false."
+        },
+        {
+          "type": "object",
+          "properties": {
+            "do": {
+              "type": "string",
+              "const": "schedules"
+            },
+            "on": {
+              "type": "boolean"
+            }
+          },
+          "required": [
+            "do",
+            "on"
+          ],
+          "additionalProperties": false,
+          "description": "Whether `connect` asks the computer for the right to its schedules (`automation.manage` of Paseo, which would also allow to make, change and delete them; the core has no call for that). Only with the user's consent. Before `connect`; without effect with `readOnly`. Not sent: false."
         }
       ],
       "description": "From the host only, as in the session contract. `connect` carries the secrets; `answer` carries what the requester decided in the host's own window. `sound` and `silent` belong to the service `microphone`."
@@ -4260,6 +5217,20 @@
           ],
           "additionalProperties": false,
           "description": "GET /phone/waiting"
+        },
+        {
+          "type": "object",
+          "properties": {
+            "do": {
+              "type": "string",
+              "const": "schedules"
+            }
+          },
+          "required": [
+            "do"
+          ],
+          "additionalProperties": false,
+          "description": "GET /phone/schedules?ended=true. Only read: there is no request that changes one."
         },
         {
           "type": "object",

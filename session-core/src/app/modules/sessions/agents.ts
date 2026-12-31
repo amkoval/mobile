@@ -216,7 +216,7 @@ export class Agents {
     }
   }
 
-  private get reads(): boolean {
+  get reads(): boolean {
     return this.only.host || this.only.computer;
   }
 

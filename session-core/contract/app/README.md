@@ -80,7 +80,7 @@ The part `agents` of the module `sessions`: every agent in nested folders, a hel
 | `paseo` | The session core, inside the core and without a message to the host | sessions |
 | `save` | Texts of this module only | dashboard, sessions |
 | `objectives` | The hub's answer to `GET /phone/objectives`, as it is | dashboard |
-| `hub` | One named call to the hub about folders, computers, what waits, and the labels of agents. The value is `{status, body}`, also when the hub refuses. A host without it answers `unavailable` | sessions |
+| `hub` | One named call to the hub about folders, computers, what waits, its schedules (only read), and the labels of agents. The value is `{status, body}`, also when the hub refuses. A host without it answers `unavailable` | sessions |
 | `inbox`, `schedules`, `workspaces` | The same for later modules; `unavailable` until the modules exist (`GET /phone/inbox`, `/phone/schedules`, `/phone/workspaces`) | |
 | `link` | Opens `http`, `https` or `mailto` outside the app | sessions |
 | `review` | Opens the approval window | dashboard, sessions |
@@ -94,6 +94,16 @@ A module gets only what it declared; anything else fails with `not_declared` bef
 **Why `hub` is a service of named calls:** the rules for folders and refusals are the same on the web, on Android and on Windows, so the core has them once. The host keeps the key and the address, and turns each name of the closed list `HubCall` (`src/app/contract.ts`) into one route. The core cannot name a path, so it reaches nothing else at the hub, and nothing there allows a request.
 
 **The interface setting** belongs to the host: the names in it come from there. A choice counts when the window opens again. If the build lacks the chosen interface, the first one opens.
+
+### Schedules
+
+`sessions/schedules` is one list from two sources: the schedules of the agents, from Paseo, and those of the AI Hub app, from the hub (`HubCall` `schedules`). The parts `schedules` and `schedule` come only while one of their places is open.
+
+- **The right:** Paseo gives its schedules only with `automation.manage`, also to read them, and that right could make, change and delete them too. So it is off. A host that wants them says `tell` `schedules` with `on: true` before `connect`; this is the only place where it is asked for, and never together with `readOnly`. Without it the hub's schedules are shown, and `why` of the source says why the others are not.
+- **What there is:** `run_now`, `pause` and `resume`, for a schedule of Paseo. Nothing here makes, changes or deletes one. With the right, only this closed list holds that back, not the computer and not the host: these calls go straight to Paseo.
+- **`run_now`** is done when the run has started. It is sent once. `no_answer` means that it may have started: `doing.state` is `unknown`, a second one is refused, and after the next connection the schedule is read to see.
+- **No timer:** the lists are read when the place is opened, one schedule after an action and when its agent starts or stops. The last runs come after the list, three at a time.
+- `skipped` and `asks` are runs that Paseo records as failed. They are set only when its exact words name the agent of that schedule; any other text stays `failed`.
 
 ## Adding a module
 
